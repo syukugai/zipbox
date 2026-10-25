@@ -1,0 +1,1246 @@
+#include "ui/MainWindow.h"
+#include "app/AppSettings.h"
+#include "engine/FileScanner.h"
+#include "engine/SevenZ.h"
+#include "ui/FilePanel.h"
+#include "ui/dialogs/AddArchiveDialog.h"
+#include "ui/dialogs/BenchmarkDialog.h"
+#include "ui/dialogs/ExtractDialog.h"
+#include "ui/dialogs/OptionsDialog.h"
+#include "ui/dialogs/PasswordDialog.h"
+#include "ui/dialogs/ProgressDialog.h"
+#include "ui/dialogs/PropertiesDialog.h"
+#include "ui/viewers/FileViewer.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QInputDialog>
+#include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QProcess>
+#include <QSplitter>
+#include <QStatusBar>
+#include <QStyle>
+#include <QToolBar>
+#include <QUrl>
+#include <QVBoxLayout>
+
+namespace {
+
+QString defaultArchiveName(const QList<FileRow> &rows, const QString &dir)
+{
+    QString base = QStringLiteral("archive");
+    if (rows.size() == 1 && !rows.first().isDir) {
+        base = QFileInfo(rows.first().name).completeBaseName();
+    } else if (rows.size() == 1 && rows.first().isDir) {
+        base = rows.first().name;
+    } else if (rows.size() > 1) {
+        base = QFileInfo(dir).fileName();
+    }
+    if (base.isEmpty())
+        base = QStringLiteral("archive");
+    return QDir(dir).filePath(base + QStringLiteral(".7z"));
+}
+
+bool isArchiveFile(const QString &path)
+{
+    static const QStringList exts{
+        QStringLiteral("7z"),  QStringLiteral("zip"), QStringLiteral("rar"),
+        QStringLiteral("tar"), QStringLiteral("gz"),  QStringLiteral("tgz"),
+        QStringLiteral("bz2"), QStringLiteral("xz"),  QStringLiteral("lzma"),
+        QStringLiteral("cab"), QStringLiteral("iso"), QStringLiteral("wim"),
+        QStringLiteral("001"), QStringLiteral("7z.001"),
+    };
+    const QFileInfo info(path);
+    return exts.contains(info.suffix().toLower())
+           || exts.contains(info.completeSuffix().toLower());
+}
+
+bool copyRecursively(const QString &src, const QString &dst, QString *error)
+{
+    QFileInfo info(src);
+    if (info.isDir()) {
+        QDir dstDir(dst);
+        if (!dstDir.exists() && !QDir().mkpath(dst)) {
+            if (error)
+                *error = QObject::tr("Cannot create directory: %1").arg(dst);
+            return false;
+        }
+        const QFileInfoList entries =
+            QDir(src).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot
+                                    | QDir::Hidden | QDir::System);
+        for (const QFileInfo &child : entries) {
+            if (!copyRecursively(child.absoluteFilePath(),
+                                 QDir(dst).filePath(child.fileName()), error))
+                return false;
+        }
+        return true;
+    }
+    QFile::remove(dst);
+    if (!QFile::copy(src, dst)) {
+        if (error)
+            *error = QObject::tr("Cannot copy %1 to %2").arg(src, dst);
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent)
+{
+    setWindowTitle(tr("7zipShell File Manager"));
+    setMinimumSize(900, 560);
+    resize(1200, 760);
+
+    m_splitter = new QSplitter(Qt::Horizontal, this);
+    m_leftPanel = new FilePanel(m_splitter);
+    m_rightPanel = new FilePanel(m_splitter);
+    m_splitter->addWidget(m_leftPanel);
+    m_splitter->addWidget(m_rightPanel);
+    m_splitter->setStretchFactor(0, 1);
+    m_splitter->setStretchFactor(1, 1);
+    setCentralWidget(m_splitter);
+
+    if (!AppSettings::splitterState().isEmpty())
+        m_splitter->restoreState(AppSettings::splitterState());
+
+    buildActions();
+    buildMenus();
+    buildToolbar();
+
+    m_statusLabel = new QLabel(this);
+    statusBar()->addWidget(m_statusLabel, 1);
+
+    // Panel wiring -------------------------------------------------------
+    for (FilePanel *panel : {m_leftPanel, m_rightPanel}) {
+        connect(panel, &FilePanel::statusChanged, this, &MainWindow::updateStatus);
+        connect(panel, &FilePanel::openRequested, this,
+                &MainWindow::onOpenRequested);
+        connect(panel, &FilePanel::archiveOpenRequested, this,
+                &MainWindow::onArchiveOpenRequested);
+        connect(panel, &FilePanel::pathChanged, this,
+                [this](const QString &path) {
+                    AppSettings::setLastDirectory(path);
+                    updateStatus();
+                });
+        connect(panel, &FilePanel::contextMenuRequested, this,
+                [this, panel](const QPoint &globalPos) {
+                    showPanelContextMenu(panel, globalPos);
+                });
+    }
+
+    // The panel whose child widget owns the keyboard focus is "active",
+    // exactly like 7-Zip's focused file panel.
+    connect(qApp, &QApplication::focusChanged, this,
+            [this](QWidget *, QWidget *now) {
+                if (!now)
+                    return;
+                if (m_leftPanel->isAncestorOf(now))
+                    setActivePanel(m_leftPanel);
+                else if (m_rightPanel->isAncestorOf(now))
+                    setActivePanel(m_rightPanel);
+            });
+
+    m_active = m_leftPanel;
+    m_leftPanel->navigateTo(AppSettings::lastDirectory());
+    m_rightPanel->navigateTo(QDir::homePath());
+
+    m_dualPanelAction->setChecked(AppSettings::dualPanel());
+    m_rightPanel->setVisible(AppSettings::dualPanel());
+
+    if (!AppSettings::windowGeometry().isEmpty())
+        restoreGeometry(AppSettings::windowGeometry());
+    if (!AppSettings::windowState().isEmpty())
+        restoreState(AppSettings::windowState());
+
+    updateStatus();
+}
+
+MainWindow::~MainWindow() = default;
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    AppSettings::setWindowGeometry(saveGeometry());
+    AppSettings::setWindowState(saveState());
+    AppSettings::setSplitterState(m_splitter->saveState());
+    event->accept();
+}
+
+// ---------------------------------------------------------------------------
+// Actions / menus / toolbar
+// ---------------------------------------------------------------------------
+
+void MainWindow::buildActions()
+{
+    m_openArchiveAction = new QAction(tr("Open Archive..."), this);
+    m_openArchiveAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+O")));
+    connect(m_openArchiveAction, &QAction::triggered, this,
+            &MainWindow::openArchive);
+
+    m_closeArchiveAction = new QAction(tr("Close Archive"), this);
+    m_closeArchiveAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+W")));
+    connect(m_closeArchiveAction, &QAction::triggered, this,
+            &MainWindow::closeArchive);
+
+    m_addAction = new QAction(tr("Add to Archive..."), this);
+    m_addAction->setShortcut(QKeySequence(QStringLiteral("Alt+F5")));
+    m_addAction->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
+    connect(m_addAction, &QAction::triggered, this, &MainWindow::addToArchive);
+
+    m_extractAction = new QAction(tr("Extract / Copy..."), this);
+    m_extractAction->setShortcut(QKeySequence(Qt::Key_F5));
+    m_extractAction->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
+    connect(m_extractAction, &QAction::triggered, this,
+            &MainWindow::extractArchive);
+
+    m_testAction = new QAction(tr("Test Archive"), this);
+    m_testAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+T")));
+    m_testAction->setIcon(style()->standardIcon(QStyle::SP_DialogYesButton));
+    connect(m_testAction, &QAction::triggered, this, &MainWindow::testArchive);
+
+    m_viewAction = new QAction(tr("View"), this);
+    m_viewAction->setShortcut(QKeySequence(Qt::Key_F3));
+    m_viewAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogContentsView));
+    connect(m_viewAction, &QAction::triggered, this, &MainWindow::viewFile);
+
+    m_editAction = new QAction(tr("Edit"), this);
+    m_editAction->setShortcut(QKeySequence(Qt::Key_F4));
+    m_editAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
+    connect(m_editAction, &QAction::triggered, this, &MainWindow::editFile);
+
+    m_propertiesAction = new QAction(tr("Properties"), this);
+    m_propertiesAction->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Return));
+    m_propertiesAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogInfoView));
+    connect(m_propertiesAction, &QAction::triggered, this,
+            &MainWindow::fileProperties);
+
+    m_renameAction = new QAction(tr("Rename"), this);
+    m_renameAction->setShortcut(QKeySequence(Qt::Key_F2));
+    m_renameAction->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));
+    connect(m_renameAction, &QAction::triggered, this, &MainWindow::renameFile);
+
+    m_deleteAction = new QAction(tr("Delete"), this);
+    m_deleteAction->setShortcut(QKeySequence(Qt::Key_F8));
+    m_deleteAction->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
+    connect(m_deleteAction, &QAction::triggered, this, &MainWindow::deleteFiles);
+
+    m_newFolderAction = new QAction(tr("Create Folder"), this);
+    m_newFolderAction->setShortcut(QKeySequence(Qt::Key_F7));
+    m_newFolderAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogNewFolder));
+    connect(m_newFolderAction, &QAction::triggered, this, &MainWindow::newFolder);
+
+    m_moveAction = new QAction(tr("Move..."), this);
+    m_moveAction->setShortcut(QKeySequence(Qt::Key_F6));
+    m_moveAction->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
+    connect(m_moveAction, &QAction::triggered, this, &MainWindow::moveFiles);
+
+    auto *selectAction = new QAction(tr("Select All"), this);
+    selectAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+A")));
+    connect(selectAction, &QAction::triggered, this,
+            &MainWindow::selectAllFiles);
+
+    auto *deselectAction = new QAction(tr("Deselect All"), this);
+    deselectAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
+    connect(deselectAction, &QAction::triggered, this,
+            &MainWindow::deselectAllFiles);
+
+    auto *invertAction = new QAction(tr("Invert Selection"), this);
+    invertAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+I")));
+    connect(invertAction, &QAction::triggered, this,
+            &MainWindow::invertSelection);
+
+    auto *selectMaskAction = new QAction(tr("Select by Mask..."), this);
+    selectMaskAction->setShortcut(QKeySequence(Qt::Key_Plus | Qt::KeypadModifier));
+    connect(selectMaskAction, &QAction::triggered, this,
+            &MainWindow::selectByMask);
+
+    auto *deselectMaskAction = new QAction(tr("Deselect by Mask..."), this);
+    deselectMaskAction->setShortcut(QKeySequence(Qt::Key_Minus | Qt::KeypadModifier));
+    connect(deselectMaskAction, &QAction::triggered, this,
+            &MainWindow::deselectByMask);
+
+    m_dualPanelAction = new QAction(tr("Dual Panel"), this);
+    m_dualPanelAction->setShortcut(QKeySequence(Qt::Key_F9));
+    m_dualPanelAction->setCheckable(true);
+    m_dualPanelAction->setIcon(style()->standardIcon(QStyle::SP_TitleBarNormalButton));
+    connect(m_dualPanelAction, &QAction::triggered, this,
+            &MainWindow::toggleDualPanel);
+
+    m_hiddenAction = new QAction(tr("Show Hidden Files"), this);
+    m_hiddenAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
+    m_hiddenAction->setCheckable(true);
+    m_hiddenAction->setChecked(AppSettings::showHidden());
+    connect(m_hiddenAction, &QAction::triggered, this,
+            &MainWindow::toggleHidden);
+
+    auto *refreshAction = new QAction(tr("Refresh"), this);
+    refreshAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+R")));
+    refreshAction->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    connect(refreshAction, &QAction::triggered, this,
+            &MainWindow::refreshPanels);
+
+    m_benchmarkAction = new QAction(tr("Benchmark..."), this);
+    connect(m_benchmarkAction, &QAction::triggered, this,
+            &MainWindow::showBenchmark);
+
+    m_optionsAction = new QAction(tr("Options..."), this);
+    m_optionsAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogListView));
+    connect(m_optionsAction, &QAction::triggered, this, &MainWindow::showOptions);
+
+    addAction(selectAction);
+    addAction(deselectAction);
+    addAction(invertAction);
+    addAction(selectMaskAction);
+    addAction(deselectMaskAction);
+    addAction(refreshAction);
+
+    // Keep a reference so the Edit menu can be built in buildMenus().
+    m_selectAllAction = selectAction;
+    m_deselectAction = deselectAction;
+    m_invertAction = invertAction;
+    m_selectMaskAction = selectMaskAction;
+    m_deselectMaskAction = deselectMaskAction;
+    m_refreshAction = refreshAction;
+}
+
+void MainWindow::buildMenus()
+{
+    QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
+    fileMenu->addAction(m_openArchiveAction);
+    fileMenu->addAction(m_closeArchiveAction);
+    fileMenu->addSeparator();
+    fileMenu->addAction(m_addAction);
+    fileMenu->addAction(m_extractAction);
+    fileMenu->addAction(m_testAction);
+    fileMenu->addSeparator();
+    fileMenu->addAction(m_viewAction);
+    fileMenu->addAction(m_editAction);
+    fileMenu->addAction(m_propertiesAction);
+    fileMenu->addSeparator();
+    fileMenu->addAction(m_renameAction);
+    fileMenu->addAction(m_deleteAction);
+    fileMenu->addAction(m_newFolderAction);
+    fileMenu->addAction(m_moveAction);
+    fileMenu->addSeparator();
+    fileMenu->addAction(tr("&Exit"), this, &QWidget::close,
+                        QKeySequence(QStringLiteral("Ctrl+Q")));
+
+    QMenu *editMenu = menuBar()->addMenu(tr("&Edit"));
+    editMenu->addAction(m_selectAllAction);
+    editMenu->addAction(m_deselectAction);
+    editMenu->addAction(m_invertAction);
+    editMenu->addSeparator();
+    editMenu->addAction(m_selectMaskAction);
+    editMenu->addAction(m_deselectMaskAction);
+
+    QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
+    viewMenu->addAction(m_refreshAction);
+    viewMenu->addAction(m_dualPanelAction);
+    viewMenu->addAction(m_hiddenAction);
+    viewMenu->addSeparator();
+    QMenu *languageMenu = viewMenu->addMenu(tr("Language"));
+    languageMenu->addAction(QStringLiteral("English"), this,
+                            [this]() { changeLanguageTo(QStringLiteral("en")); });
+    languageMenu->addAction(QStringLiteral("中文 (简体)"), this,
+                            [this]() { changeLanguageTo(QStringLiteral("zh_CN")); });
+
+    QMenu *toolsMenu = menuBar()->addMenu(tr("&Tools"));
+    toolsMenu->addAction(m_benchmarkAction);
+    toolsMenu->addAction(m_optionsAction);
+
+    QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
+    helpMenu->addAction(tr("About 7zipShell"), this, [this]() {
+        QMessageBox::about(
+            this, tr("About 7zipShell"),
+            tr("<b>7zipShell</b> %1<br><br>"
+               "A Linux clone of the 7-Zip File Manager.<br>"
+               "Engine: %2<br><br>"
+               "7-Zip is created by Igor Pavlov.")
+                .arg(QApplication::applicationVersion(),
+                     SevenZ::versionBanner()));
+    });
+}
+
+void MainWindow::buildToolbar()
+{
+    QToolBar *toolbar = addToolBar(tr("Main"));
+    toolbar->setObjectName(QStringLiteral("mainToolbar"));
+    toolbar->setMovable(false);
+    toolbar->addAction(m_addAction);
+    toolbar->addAction(m_extractAction);
+    toolbar->addAction(m_testAction);
+    toolbar->addSeparator();
+    toolbar->addAction(m_viewAction);
+    toolbar->addAction(m_propertiesAction);
+    toolbar->addSeparator();
+    toolbar->addAction(m_renameAction);
+    toolbar->addAction(m_deleteAction);
+    toolbar->addAction(m_newFolderAction);
+    toolbar->addAction(m_moveAction);
+    toolbar->addSeparator();
+    toolbar->addAction(m_refreshAction);
+    toolbar->addAction(m_dualPanelAction);
+    toolbar->addSeparator();
+    toolbar->addAction(m_optionsAction);
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+FilePanel *MainWindow::activePanel() const
+{
+    return m_active ? m_active : m_leftPanel;
+}
+
+FilePanel *MainWindow::inactivePanel() const
+{
+    return activePanel() == m_leftPanel ? m_rightPanel : m_leftPanel;
+}
+
+void MainWindow::setActivePanel(FilePanel *panel)
+{
+    m_active = panel;
+    updateStatus();
+}
+
+void MainWindow::updateStatus()
+{
+    FilePanel *panel = activePanel();
+    QString text;
+    if (panel->isArchiveMode()) {
+        text = tr("Archive: %1   Folder: /%2   Engine: 7-Zip %3")
+                   .arg(panel->archiveFilePath(), panel->archiveInnerDir(),
+                        SevenZ::version());
+    } else {
+        text = tr("Folder: %1   Engine: 7-Zip %2")
+                   .arg(panel->currentPath(), SevenZ::version());
+    }
+    m_statusLabel->setText(text);
+}
+
+bool MainWindow::ensureEngineAvailable()
+{
+    if (SevenZ::isAvailable())
+        return true;
+    QMessageBox::critical(
+        this, tr("7zipShell"),
+        tr("The 7-Zip engine was not found.\n\n"
+           "Install it (e.g. `sudo apt install 7zip`) or set the path in "
+           "Tools > Options > Engine."));
+    return false;
+}
+
+QStringList MainWindow::selectedPathsForPanel(FilePanel *panel) const
+{
+    QStringList paths;
+    const QList<FileRow> rows = panel->selectedFileRows();
+    for (const FileRow &row : rows)
+        paths.append(row.fullPath);
+    return paths;
+}
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+
+void MainWindow::runJob(const ArchiveJob::Request &request)
+{
+    if (!ensureEngineAvailable())
+        return;
+
+    QString title;
+    switch (request.type) {
+    case ArchiveJob::Type::Compress:
+        title = tr("Compressing...");
+        break;
+    case ArchiveJob::Type::Extract:
+        title = tr("Extracting...");
+        break;
+    case ArchiveJob::Type::Test:
+        title = tr("Testing archive...");
+        break;
+    }
+
+    auto *job = new ArchiveJob(this);
+    auto *dialog = new ProgressDialog(title, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose, false);
+    dialog->setDescription(title);
+
+    connect(job, &ArchiveJob::progress, dialog,
+            &ProgressDialog::setProgress);
+    connect(job, &ArchiveJob::logLine, dialog, &ProgressDialog::appendLog);
+    connect(dialog, &ProgressDialog::cancelRequested, job, &ArchiveJob::cancel);
+
+    connect(job, &ArchiveJob::finished, this,
+            [this, job, dialog, request](bool ok, int exitCode,
+                                         const QString &message) {
+                if (!ok && request.type != ArchiveJob::Type::Compress
+                    && request.password.isEmpty()) {
+                    // Most likely the archive is encrypted: explain, then
+                    // offer one retry with a password.
+                    const bool looksPasswordRelated =
+                        message.contains(QLatin1String("password"),
+                                         Qt::CaseInsensitive)
+                        || message.contains(QLatin1String("encrypted"),
+                                            Qt::CaseInsensitive);
+                    dialog->setDescription(
+                        looksPasswordRelated
+                            ? tr("This archive is encrypted. Enter the password "
+                                 "to continue.")
+                            : message);
+
+                    PasswordDialog passwordDialog(PasswordDialog::Prompt, this);
+                    passwordDialog.setWindowTitle(tr("Password required"));
+                    if (passwordDialog.exec() == QDialog::Accepted
+                        && !passwordDialog.password().isEmpty()) {
+                        ArchiveJob::Request retry = request;
+                        retry.password = passwordDialog.password();
+                        dialog->close();
+                        dialog->deleteLater();
+                        job->deleteLater();
+                        runJob(retry);
+                        return;
+                    }
+                    dialog->setFinished(
+                        false, tr("Cancelled: this archive needs a password."));
+                    job->deleteLater();
+                    return;
+                }
+
+                if (ok) {
+                    // Success (also warnings, exit code 1): close the dialog
+                    // automatically and report in the status bar, like 7-Zip.
+                    dialog->close();
+                    dialog->deleteLater();
+                    QString target;
+                    switch (request.type) {
+                    case ArchiveJob::Type::Compress:
+                        target = request.archive;
+                        statusBar()->showMessage(
+                            tr("Archive created: %1").arg(target), 8000);
+                        break;
+                    case ArchiveJob::Type::Extract:
+                        target = request.outputDir;
+                        statusBar()->showMessage(
+                            tr("Extracted to: %1").arg(target), 8000);
+                        break;
+                    case ArchiveJob::Type::Test:
+                        statusBar()->showMessage(
+                            tr("Archive is OK: %1").arg(request.archive), 8000);
+                        break;
+                    }
+                } else {
+                    // Keep the dialog open so the log stays readable.
+                    dialog->setFinished(ok, message);
+                }
+
+                if (ok && request.type == ArchiveJob::Type::Compress) {
+                    const QFileInfo info(request.archive);
+                    m_active->navigateTo(info.absolutePath());
+                }
+                refreshPanels();
+                job->deleteLater();
+            });
+
+    dialog->show();
+    dialog->raise();
+    job->start(request);
+}
+
+// ---------------------------------------------------------------------------
+// File menu
+// ---------------------------------------------------------------------------
+
+void MainWindow::openArchive()
+{
+    if (!ensureEngineAvailable())
+        return;
+    const QString filter =
+        tr("Archives (*.7z *.zip *.rar *.tar *.gz *.tgz *.bz2 *.xz *.cab *.iso *.wim *.001);;"
+           "All files (*)");
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Open Archive"), activePanel()->currentPath(), filter);
+    if (path.isEmpty())
+        return;
+    activePanel()->openArchive(path);
+}
+
+void MainWindow::closeArchive()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode()) {
+        panel->closeArchive();
+        panel->navigateTo(QFileInfo(panel->archiveFilePath()).absolutePath());
+    }
+}
+
+void MainWindow::addToArchive()
+{
+    if (!ensureEngineAvailable())
+        return;
+    FilePanel *panel = activePanel();
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.isEmpty()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select the files to compress first."));
+        return;
+    }
+
+    const QString defaultPath =
+        defaultArchiveName(rows, panel->currentPath());
+    AddArchiveDialog dialog(defaultPath, selectedPathsForPanel(panel), this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    if (dialog.archivePath().isEmpty()) {
+        QMessageBox::warning(this, tr("7zipShell"), tr("Please enter an archive name."));
+        return;
+    }
+    runJob(dialog.request());
+}
+
+void MainWindow::extractArchive()
+{
+    if (!ensureEngineAvailable())
+        return;
+
+    FilePanel *panel = activePanel();
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Extract;
+
+    if (panel->isArchiveMode()) {
+        QStringList items;
+        for (const FileRow &row : panel->selectedFileRows())
+            items.append(row.fullPath);
+
+        const QString destination =
+            AppSettings::defaultExtractDir().isEmpty()
+                ? QDir::homePath()
+                : AppSettings::defaultExtractDir();
+        ExtractDialog dialog(panel->archiveFilePath(), destination, items, this);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        runJob(dialog.request());
+        return;
+    }
+
+    // Local mode: F5 behaves like a copy / move of the selected files.
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.isEmpty()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select the files to copy first."));
+        return;
+    }
+
+    // A single archive file means "extract this archive".
+    if (rows.size() == 1 && !rows.first().isDir && isArchiveFile(rows.first().fullPath)) {
+        ExtractDialog dialog(rows.first().fullPath,
+                             AppSettings::defaultExtractDir(), {}, this);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        runJob(dialog.request());
+        return;
+    }
+
+    copySelected(false);
+}
+
+void MainWindow::testArchive()
+{
+    if (!ensureEngineAvailable())
+        return;
+    FilePanel *panel = activePanel();
+    QString archivePath;
+    if (panel->isArchiveMode()) {
+        archivePath = panel->archiveFilePath();
+    } else {
+        const FileRow row = panel->currentFileRow();
+        if (!row.isDir && isArchiveFile(row.fullPath))
+            archivePath = row.fullPath;
+    }
+    if (archivePath.isEmpty()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select an archive to test."));
+        return;
+    }
+
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Test;
+    request.archive = archivePath;
+    runJob(request);
+}
+
+void MainWindow::viewFile()
+{
+    FilePanel *panel = activePanel();
+    const FileRow row = panel->currentFileRow();
+    if (row.name.isEmpty() || row.isDir) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select a file to view."));
+        return;
+    }
+    FileViewer::view(this, row,
+                     panel->isArchiveMode() ? panel->archiveFilePath()
+                                            : QString());
+}
+
+void MainWindow::editFile()
+{
+    FilePanel *panel = activePanel();
+    const FileRow row = panel->currentFileRow();
+    if (row.name.isEmpty() || row.isDir)
+        return;
+
+    if (panel->isArchiveMode()) {
+        QMessageBox::information(
+            this, tr("7zipShell"),
+            tr("Editing files inside an archive is not supported yet.\n"
+               "Extract the file first."));
+        return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(row.fullPath));
+}
+
+void MainWindow::fileProperties()
+{
+    FilePanel *panel = activePanel();
+    QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.isEmpty()) {
+        const FileRow current = panel->currentFileRow();
+        if (!current.name.isEmpty())
+            rows.append(current);
+    }
+    PropertiesDialog dialog(rows, panel->currentPath(), this);
+    dialog.exec();
+}
+
+void MainWindow::renameFile()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Renaming inside archives is not supported."));
+        return;
+    }
+    const FileRow row = panel->currentFileRow();
+    if (row.name.isEmpty() || row.isDotDot)
+        return;
+
+    bool ok = false;
+    const QString newName = QInputDialog::getText(
+        this, tr("Rename"), tr("New name:"), QLineEdit::Normal, row.name, &ok);
+    if (!ok || newName.isEmpty() || newName == row.name)
+        return;
+
+    const QString newPath = QDir(panel->currentPath()).filePath(newName);
+    if (!QFile::rename(row.fullPath, newPath)) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot rename %1 to %2").arg(row.name, newName));
+        return;
+    }
+    panel->refresh();
+}
+
+void MainWindow::deleteFiles()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Deleting inside archives is not supported."));
+        return;
+    }
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.isEmpty())
+        return;
+
+    if (AppSettings::confirmDelete()) {
+        const auto answer = QMessageBox::question(
+            this, tr("7zipShell"),
+            tr("Delete %1 item(s)?").arg(rows.size()),
+            QMessageBox::Yes | QMessageBox::No);
+        if (answer != QMessageBox::Yes)
+            return;
+    }
+
+    QStringList failures;
+    for (const FileRow &row : rows) {
+        bool success = row.isDir ? QDir(row.fullPath).removeRecursively()
+                                 : QFile::remove(row.fullPath);
+        if (!success)
+            failures.append(row.name);
+    }
+    if (!failures.isEmpty()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Could not delete:\n%1").arg(failures.join(QLatin1Char('\n'))));
+    }
+    panel->refresh();
+}
+
+void MainWindow::newFolder()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Creating folders inside archives is not supported."));
+        return;
+    }
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Create Folder"), tr("Folder name:"), QLineEdit::Normal,
+        tr("New Folder"), &ok);
+    if (!ok || name.isEmpty())
+        return;
+    if (!QDir().mkpath(QDir(panel->currentPath()).filePath(name))) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create folder %1").arg(name));
+        return;
+    }
+    panel->refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Edit menu
+// ---------------------------------------------------------------------------
+
+void MainWindow::moveFiles()
+{
+    copySelected(true);
+}
+
+void MainWindow::selectAllFiles()
+{
+    activePanel()->selectAll();
+}
+
+void MainWindow::deselectAllFiles()
+{
+    activePanel()->deselectAll();
+}
+
+void MainWindow::invertSelection()
+{
+    activePanel()->invertSelection();
+}
+
+void MainWindow::selectByMask()
+{
+    bool ok = false;
+    const QString pattern = QInputDialog::getText(
+        this, tr("Select by Mask"), tr("File mask:"), QLineEdit::Normal,
+        QStringLiteral("*.*"), &ok);
+    if (ok && !pattern.isEmpty())
+        activePanel()->selectByMask(pattern, true);
+}
+
+void MainWindow::deselectByMask()
+{
+    bool ok = false;
+    const QString pattern = QInputDialog::getText(
+        this, tr("Deselect by Mask"), tr("File mask:"), QLineEdit::Normal,
+        QStringLiteral("*.*"), &ok);
+    if (ok && !pattern.isEmpty())
+        activePanel()->selectByMask(pattern, false);
+}
+
+// ---------------------------------------------------------------------------
+// View / Tools
+// ---------------------------------------------------------------------------
+
+void MainWindow::toggleDualPanel()
+{
+    const bool on = m_dualPanelAction->isChecked();
+    m_rightPanel->setVisible(on);
+    AppSettings::setDualPanel(on);
+}
+
+void MainWindow::toggleHidden()
+{
+    AppSettings::setShowHidden(m_hiddenAction->isChecked());
+    refreshPanels();
+}
+
+void MainWindow::refreshPanels()
+{
+    m_leftPanel->refresh();
+    if (m_rightPanel->isVisible())
+        m_rightPanel->refresh();
+    updateStatus();
+}
+
+void MainWindow::changeLanguageTo(const QString &language)
+{
+    if (AppSettings::language() == language)
+        return;
+    AppSettings::setLanguage(language);
+    QMessageBox::information(this, tr("7zipShell"),
+                             tr("The language will change after a restart."));
+}
+
+void MainWindow::changeLanguage()
+{
+    changeLanguageTo(AppSettings::language() == QLatin1String("en")
+                         ? QStringLiteral("zh_CN")
+                         : QStringLiteral("en"));
+}
+
+void MainWindow::showBenchmark()
+{
+    BenchmarkDialog dialog(this);
+    dialog.exec();
+}
+
+void MainWindow::showOptions()
+{
+    OptionsDialog dialog(this);
+    if (dialog.exec() == QDialog::Accepted) {
+        m_hiddenAction->setChecked(AppSettings::showHidden());
+        m_leftPanel->refresh();
+        m_rightPanel->refresh();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Panel events
+// ---------------------------------------------------------------------------
+
+void MainWindow::openPath(const QString &path)
+{
+    const QFileInfo info(path);
+    if (info.isDir()) {
+        activePanel()->navigateTo(info.absoluteFilePath());
+    } else if (info.exists()) {
+        activePanel()->openArchive(info.absoluteFilePath());
+    }
+}
+
+void MainWindow::debugShowContextMenu()
+{
+    activePanel()->debugSendContextMenu();
+}
+
+void MainWindow::onOpenRequested(const FileRow &row)
+{
+    FilePanel *panel = activePanel();
+
+    if (row.isDotDot) {
+        panel->goUp();
+        return;
+    }
+    if (row.isDir) {
+        if (panel->isArchiveMode())
+            panel->enterArchiveDir(row.fullPath);
+        else
+            panel->navigateTo(row.fullPath);
+        return;
+    }
+    if (!panel->isArchiveMode() && isArchiveFile(row.fullPath)) {
+        panel->openArchive(row.fullPath);
+        return;
+    }
+    FileViewer::view(this, row,
+                     panel->isArchiveMode() ? panel->archiveFilePath()
+                                            : QString());
+}
+
+void MainWindow::onArchiveOpenRequested(const QString &path)
+{
+    activePanel()->openArchive(path);
+}
+
+// ---------------------------------------------------------------------------
+// Context menu (right click) - follows the 7-Zip File Manager layout
+// ---------------------------------------------------------------------------
+
+// Resolves the archive the context-menu extract actions should operate on:
+//  - archive mode: the browsed archive, items = selected entries
+//  - local mode:   a single selected archive file
+// Returns false when there is nothing to extract from.
+bool MainWindow::archiveContextForExtraction(QString *archivePath,
+                                             QStringList *items) const
+{
+    FilePanel *panel = activePanel();
+    items->clear();
+
+    if (panel->isArchiveMode()) {
+        *archivePath = panel->archiveFilePath();
+        for (const FileRow &row : panel->selectedFileRows())
+            items->append(row.fullPath);
+        return true;
+    }
+
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.size() == 1 && !rows.first().isDir
+        && isArchiveFile(rows.first().fullPath)) {
+        *archivePath = rows.first().fullPath;
+        return true;
+    }
+    return false;
+}
+
+void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
+{
+    setActivePanel(panel);
+
+    const FileRow row = panel->currentFileRow();
+    const bool hasRow = !row.name.isEmpty();
+    const bool archiveMode = panel->isArchiveMode();
+    const bool rowIsArchive =
+        !archiveMode && hasRow && !row.isDir && isArchiveFile(row.fullPath);
+
+    QMenu menu(this);
+
+    if (!hasRow) {
+        // ---- empty area -------------------------------------------------
+        menu.addAction(m_newFolderAction);
+        menu.addAction(m_refreshAction);
+        menu.addSeparator();
+        menu.addAction(m_selectAllAction);
+        menu.addAction(m_deselectAction);
+        menu.addAction(m_invertAction);
+    } else if (row.isDotDot) {
+        menu.addAction(tr("Up"), this, [panel]() { panel->goUp(); });
+    } else if (archiveMode && row.isDir) {
+        // ---- folder inside an archive -----------------------------------
+        menu.addAction(tr("Open"), this, [panel, row]() {
+            panel->enterArchiveDir(row.fullPath);
+        });
+        menu.addSeparator();
+        menu.addAction(tr("Extract..."), this, &MainWindow::extractArchive);
+        menu.addAction(tr("Extract Here (%1)").arg(archiveContextDestination()),
+                       this, &MainWindow::extractHere);
+        menu.addAction(tr("Extract to Other Panel"), this,
+                       &MainWindow::extractToOtherPanel);
+        menu.addSeparator();
+        menu.addAction(m_propertiesAction);
+        menu.addAction(tr("Copy Path"), this, &MainWindow::copyPathToClipboard);
+    } else if (row.isDir) {
+        // ---- local folder ------------------------------------------------
+        menu.addAction(tr("Open"), this, [panel, row]() {
+            panel->navigateTo(row.fullPath);
+        });
+        menu.addSeparator();
+        menu.addAction(m_addAction);
+        menu.addAction(m_extractAction);
+        menu.addAction(m_moveAction);
+        menu.addSeparator();
+        menu.addAction(m_renameAction);
+        menu.addAction(m_deleteAction);
+        menu.addAction(m_propertiesAction);
+        menu.addSeparator();
+        menu.addAction(tr("Copy Path"), this, &MainWindow::copyPathToClipboard);
+    } else if (rowIsArchive) {
+        // ---- archive file in a local folder -----------------------------
+        menu.addAction(tr("Open Archive"), this, [panel, row]() {
+            panel->openArchive(row.fullPath);
+        });
+        menu.addAction(m_viewAction);
+        menu.addSeparator();
+        menu.addAction(m_addAction);
+        menu.addAction(m_extractAction);
+        menu.addAction(tr("Extract Here (%1)").arg(archiveContextDestination()),
+                       this, &MainWindow::extractHere);
+        menu.addAction(tr("Extract to %1/").arg(QFileInfo(row.name).completeBaseName()),
+                       this, &MainWindow::extractToNamedFolder);
+        menu.addAction(tr("Extract to Other Panel"), this,
+                       &MainWindow::extractToOtherPanel);
+        menu.addAction(m_testAction);
+        menu.addSeparator();
+        menu.addAction(m_renameAction);
+        menu.addAction(m_deleteAction);
+        menu.addAction(m_propertiesAction);
+        menu.addSeparator();
+        menu.addAction(tr("Copy Path"), this, &MainWindow::copyPathToClipboard);
+    } else if (archiveMode) {
+        // ---- file inside an archive --------------------------------------
+        menu.addAction(m_viewAction);
+        menu.addSeparator();
+        menu.addAction(tr("Extract..."), this, &MainWindow::extractArchive);
+        menu.addAction(tr("Extract Here (%1)").arg(archiveContextDestination()),
+                       this, &MainWindow::extractHere);
+        menu.addAction(tr("Extract to %1/").arg(
+                           QFileInfo(panel->archiveFilePath()).completeBaseName()),
+                       this, &MainWindow::extractToNamedFolder);
+        menu.addAction(tr("Extract to Other Panel"), this,
+                       &MainWindow::extractToOtherPanel);
+        menu.addSeparator();
+        menu.addAction(m_testAction);
+        menu.addAction(m_propertiesAction);
+        menu.addSeparator();
+        menu.addAction(tr("Copy Path"), this, &MainWindow::copyPathToClipboard);
+    } else {
+        // ---- regular local file ------------------------------------------
+        menu.addAction(m_viewAction);
+        menu.addAction(m_editAction);
+        menu.addSeparator();
+        menu.addAction(m_addAction);
+        menu.addAction(m_extractAction);
+        menu.addAction(m_moveAction);
+        menu.addSeparator();
+        menu.addAction(m_renameAction);
+        menu.addAction(m_deleteAction);
+        menu.addAction(m_propertiesAction);
+        menu.addSeparator();
+        menu.addAction(tr("Copy Path"), this, &MainWindow::copyPathToClipboard);
+    }
+
+    // Smoke-test hook: render the menu to a PNG instead of blocking on exec().
+    if (qEnvironmentVariableIsSet("SEVENZIP_GUI_MENU_SHOT")) {
+        const QString out = qEnvironmentVariable("SEVENZIP_GUI_MENU_SHOT");
+        menu.popup(globalPos);
+        for (int i = 0; i < 4; ++i)
+            QApplication::processEvents(QEventLoop::AllEvents, 50);
+        const bool saved = menu.grab().save(out);
+        fprintf(stderr, "context menu screenshot: %s -> %s\n",
+                saved ? "saved" : "FAILED", qPrintable(out));
+        menu.close();
+        return;
+    }
+
+    menu.exec(globalPos);
+}
+
+void MainWindow::extractArchiveFile(const QString &archivePath,
+                                    const QString &outputDir,
+                                    const QStringList &items)
+{
+    if (!ensureEngineAvailable())
+        return;
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Extract;
+    request.archive = archivePath;
+    request.outputDir = outputDir;
+    request.items = items;
+    runJob(request);
+}
+
+QString MainWindow::archiveContextDestination() const
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode())
+        return QFileInfo(panel->archiveFilePath()).absolutePath();
+    return panel->currentPath();
+}
+
+void MainWindow::extractHere()
+{
+    QString archivePath;
+    QStringList items;
+    if (!archiveContextForExtraction(&archivePath, &items)) {
+        // Plain files in a local folder: F5 style copy.
+        copySelected(false);
+        return;
+    }
+    extractArchiveFile(archivePath, archiveContextDestination(), items);
+}
+
+void MainWindow::extractToOtherPanel()
+{
+    QString archivePath;
+    QStringList items;
+    if (!archiveContextForExtraction(&archivePath, &items))
+        return;
+
+    FilePanel *other = inactivePanel();
+    if (other->isArchiveMode() || other->currentPath().isEmpty()) {
+        QMessageBox::information(
+            this, tr("7zipShell"),
+            tr("The other panel is not a local folder.\n"
+               "Switch the other panel to a folder first (F9 shows both panels)."));
+        return;
+    }
+    extractArchiveFile(archivePath, other->currentPath(), items);
+}
+
+void MainWindow::extractToNamedFolder()
+{
+    QString archivePath;
+    QStringList items;
+    if (!archiveContextForExtraction(&archivePath, &items))
+        return;
+
+    const QString folderName = QFileInfo(archivePath).completeBaseName();
+    const QString outputDir =
+        QDir(archiveContextDestination()).filePath(folderName);
+    extractArchiveFile(archivePath, outputDir, items);
+}
+
+void MainWindow::copyPathToClipboard()
+{
+    FilePanel *panel = activePanel();
+    const QList<FileRow> rows = panel->selectedFileRows();
+    QStringList paths;
+    for (const FileRow &row : rows)
+        paths.append(row.fullPath);
+    if (paths.isEmpty()) {
+        const FileRow current = panel->currentFileRow();
+        if (!current.fullPath.isEmpty())
+            paths.append(current.fullPath);
+        else
+            paths.append(panel->currentPath());
+    }
+    QApplication::clipboard()->setText(paths.join(QLatin1Char('\n')));
+}
+
+// ---------------------------------------------------------------------------
+// Copy / move
+// ---------------------------------------------------------------------------
+
+void MainWindow::copySelected(bool move)
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Use Extract to unpack files from the archive."));
+        return;
+    }
+
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.isEmpty())
+        return;
+
+    QString destination = inactivePanel()->currentPath();
+    if (inactivePanel()->isArchiveMode() || destination.isEmpty()
+        || destination == panel->currentPath()) {
+        destination = QFileDialog::getExistingDirectory(
+            this, move ? tr("Move to") : tr("Copy to"), destination);
+        if (destination.isEmpty())
+            return;
+    }
+
+    QStringList failures;
+    for (const FileRow &row : rows) {
+        const QString target =
+            QDir(destination).filePath(row.name);
+        QString error;
+        if (!copyRecursively(row.fullPath, target, &error)) {
+            failures.append(error);
+            continue;
+        }
+        if (move) {
+            if (row.isDir) {
+                if (!QDir(row.fullPath).removeRecursively())
+                    failures.append(tr("Cannot remove %1").arg(row.fullPath));
+            } else if (!QFile::remove(row.fullPath)) {
+                failures.append(tr("Cannot remove %1").arg(row.fullPath));
+            }
+        }
+    }
+
+    if (!failures.isEmpty()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Some items could not be processed:\n%1")
+                                 .arg(failures.join(QLatin1Char('\n'))));
+    }
+    refreshPanels();
+}

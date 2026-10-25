@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=7zipShell
+GenericName=Archive Manager
+GenericName[zh_CN]=压缩包管理器
+Comment=7-Zip File Manager clone for Linux
+Comment[zh_CN]=7-Zip 文件管理器的 Linux 复刻版
+Exec=7zipShell %F
+Icon=7zipShell
+Terminal=false
+Categories=Utility;Archiving;Qt;
+MimeType=application/x-7z-compressed;application/zip;application/x-rar;application/x-tar;application/gzip;application/x-bzip2;application/x-xz;application/x-iso9660-image;
+Keywords=archive;compress;extract;7z;zip;
+Keywords[zh_CN]=压缩包;压缩;解压;7z;zip;
+StartupNotify=true

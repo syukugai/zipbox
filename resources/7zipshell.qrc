@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>7zipshell.svg</file>
+    </qresource>
+</RCC>

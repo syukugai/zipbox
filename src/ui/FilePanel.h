@@ -1,0 +1,108 @@
+#pragma once
+
+#include "engine/ArchiveEntry.h"
+#include "engine/FileRow.h"
+#include "ui/FileTableModel.h"
+
+#include <QWidget>
+
+class QComboBox;
+class QSortFilterProxyModel;
+class QTableView;
+class QLineEdit;
+class QLabel;
+class QPushButton;
+
+// One side of the main window: mount combo + path bar + file table.
+// Works in two modes:
+//   LocalMode   - browses the Linux file system
+//   ArchiveMode - browses the inside of an archive (read only)
+class FilePanel : public QWidget
+{
+    Q_OBJECT
+public:
+    enum class Mode { Local, Archive };
+
+    explicit FilePanel(QWidget *parent = nullptr);
+
+    void navigateTo(const QString &path);
+    void refresh();
+    void goUp();
+    void goBack();
+    void goHome();
+    void goRoot();
+
+    void openArchive(const QString &archivePath);
+    void closeArchive();
+    void enterArchiveDir(const QString &innerDir);
+
+    Mode mode() const { return m_mode; }
+    bool isArchiveMode() const { return m_mode == Mode::Archive; }
+    QString currentPath() const { return m_currentPath; }
+    QString archiveFilePath() const { return m_archiveFile; }
+    QString archiveInnerDir() const { return m_archiveDir; }
+
+    // Selection
+    QList<int> selectedModelRows() const;
+    QList<FileRow> selectedFileRows() const;
+    QList<FileRow> allFileRows() const;
+    FileRow currentFileRow() const;
+
+    // Selection commands (7-Zip numeric keypad behaviour)
+    void selectAll();
+    void deselectAll();
+    void invertSelection();
+    void selectByMask(const QString &pattern, bool select);
+    void selectByExtension(bool select);
+    void selectFirstRow();
+
+    // Smoke-test helper: dispatch a real context-menu event over the first
+    // row so the whole right-click path (hit test -> selection -> menu) runs.
+    void debugSendContextMenu();
+
+    void setFocusToView();
+
+signals:
+    void statusChanged();
+    void pathChanged(const QString &path);
+    void openRequested(const FileRow &row);
+    void archiveOpenRequested(const QString &archivePath);
+    void contextMenuRequested(const QPoint &globalPos);
+
+private:
+    void buildUi();
+    void loadLocal(const QString &path);
+    void loadArchiveDir(const QString &innerDir);
+    void startArchiveListing(const QString &archivePath, const QString &password);
+    void rebuildArchiveRows();
+    void updatePathBar();
+    void updateDriveCombo();
+    void updateStatusText();
+    void onDoubleClicked(const QModelIndex &index);
+    void onSelectionChanged();
+
+    // UI
+    QComboBox *m_driveCombo = nullptr;
+    QLineEdit *m_pathEdit = nullptr;
+    QPushButton *m_backButton = nullptr;
+    QPushButton *m_upButton = nullptr;
+    QPushButton *m_homeButton = nullptr;
+    QPushButton *m_rootButton = nullptr;
+    QPushButton *m_refreshButton = nullptr;
+    QPushButton *m_panelModeButton = nullptr;
+    QTableView *m_view = nullptr;
+    QLabel *m_statusLabel = nullptr;
+
+    FileTableModel *m_model = nullptr;
+    QSortFilterProxyModel *m_proxy = nullptr;
+
+    // State
+    Mode m_mode = Mode::Local;
+    QString m_currentPath;
+    QString m_archiveFile;
+    QString m_archiveDir;                      // current dir inside archive
+    QVector<ArchiveEntry> m_archiveEntries;    // full listing
+    QSet<QString> m_archiveDirs;               // explicit + implied directories
+    QStringList m_history;
+    bool m_loading = false;
+};

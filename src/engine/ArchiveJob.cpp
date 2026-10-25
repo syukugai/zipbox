@@ -1,0 +1,258 @@
+#include "engine/ArchiveJob.h"
+#include "engine/SevenZ.h"
+
+#include <QFileInfo>
+#include <QRegularExpression>
+
+ArchiveJob::ArchiveJob(QObject *parent)
+    : QObject(parent)
+{
+}
+
+void ArchiveJob::start(const Request &request)
+{
+    if (m_process)
+        return;
+    m_request = request;
+    m_cancelled = false;
+    m_percent = -1;
+    m_pending.clear();
+    m_lastError.clear();
+
+    auto *proc = new QProcess(this);
+    m_process = proc;
+    proc->setProcessChannelMode(QProcess::SeparateChannels);
+
+    connect(proc, &QProcess::readyReadStandardOutput,
+            this, &ArchiveJob::onReadyReadStdout);
+    connect(proc, &QProcess::readyReadStandardError,
+            this, &ArchiveJob::onReadyReadStderr);
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, &ArchiveJob::onFinished);
+
+    const QString exe = SevenZ::executable();
+    if (exe.isEmpty()) {
+        emit finished(false, -1, tr("Failed to start 7-Zip."));
+        return;
+    }
+    const QStringList args = buildArguments();
+    proc->start(exe, args);
+    if (!proc->waitForStarted(5000)) {
+        m_process = nullptr;
+        proc->deleteLater();
+        emit finished(false, -1, tr("Failed to start 7-Zip."));
+        return;
+    }
+    // Never let 7-Zip block on console input (password prompt).
+    proc->closeWriteChannel();
+    emit logLine(commandLine());
+}
+
+void ArchiveJob::cancel()
+{
+    if (!m_process)
+        return;
+    m_cancelled = true;
+    m_process->kill();
+}
+
+QString ArchiveJob::commandLine() const
+{
+    QStringList shown = buildArguments();
+    for (int i = 0; i < shown.size(); ++i) {
+        if (shown[i].startsWith(QLatin1String("-p")) && shown[i].size() > 2)
+            shown[i] = QLatin1String("-p***");
+    }
+    return QStringLiteral("%1 %2")
+        .arg(SevenZ::executable(), shown.join(QLatin1Char(' ')));
+}
+
+QStringList ArchiveJob::buildArguments() const
+{
+    QStringList args;
+    const Request &r = m_request;
+
+    switch (r.type) {
+    case Type::Compress: {
+        args << QStringLiteral("a");
+        args << QStringLiteral("-t%1").arg(r.format);
+        args << QStringLiteral("-mx=%1").arg(qBound(0, r.level, 9));
+        if (!r.method.isEmpty())
+            args << QStringLiteral("-mm=%1").arg(r.method);
+        if (!r.dictionarySize.isEmpty())
+            args << QStringLiteral("-md=%1").arg(r.dictionarySize);
+        if (r.threads > 0)
+            args << QStringLiteral("-mmt=%1").arg(r.threads);
+        if (r.format == QLatin1String("7z"))
+            args << (r.solid ? QStringLiteral("-ms=on") : QStringLiteral("-ms=off"));
+        if (!r.volumeSize.isEmpty())
+            args << QStringLiteral("-v%1").arg(r.volumeSize);
+        if (!r.password.isEmpty()) {
+            args << QStringLiteral("-p%1").arg(r.password);
+            if (r.encryptNames)
+                args << QStringLiteral("-mhe=on");
+        }
+        if (!r.excludes.trimmed().isEmpty()) {
+            const QStringList masks =
+                r.excludes.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            for (const QString &mask : masks)
+                args << QStringLiteral("-xr!%1").arg(mask.trimmed());
+        }
+        break;
+    }
+    case Type::Extract: {
+        args << (r.restorePaths ? QStringLiteral("x") : QStringLiteral("e"));
+        args << QStringLiteral("-o%1").arg(r.outputDir);
+        args << QStringLiteral("-ao%1").arg(r.overwriteMode);
+        if (!r.password.isEmpty())
+            args << QStringLiteral("-p%1").arg(r.password);
+        if (!r.includeMask.trimmed().isEmpty()) {
+            const QStringList masks =
+                r.includeMask.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            for (const QString &mask : masks)
+                args << QStringLiteral("-ir!%1").arg(mask.trimmed());
+        }
+        break;
+    }
+    case Type::Test: {
+        args << QStringLiteral("t");
+        if (!r.password.isEmpty())
+            args << QStringLiteral("-p%1").arg(r.password);
+        break;
+    }
+    }
+
+    if (r.assumeYes)
+        args << QStringLiteral("-y");
+    args << QStringLiteral("-bsp1");   // progress to stdout
+    args << QStringLiteral("-bso1");   // status to stdout
+    args << QStringLiteral("-bse1");   // errors to stdout
+
+    if (!r.listFile.isEmpty())
+        args << QStringLiteral("@%1").arg(r.listFile);
+
+    args << QStringLiteral("--") << r.archive;
+    if (r.type == Type::Compress) {
+        for (const QString &item : r.items)
+            args << item;
+    } else if (!r.items.isEmpty() && r.type == Type::Extract) {
+        for (const QString &item : r.items)
+            args << item;
+    }
+    return args;
+}
+
+QString ArchiveJob::sanitizeLine(const QString &line)
+{
+    QString out;
+    out.reserve(line.size());
+    for (const QChar ch : line) {
+        const char c = ch.toLatin1();
+        if (c == '\b') {                 // backspace: drop the previous glyph
+            if (!out.isEmpty())
+                out.chop(1);
+        } else if (c == '\r') {          // carriage return: restart the line
+            out.clear();
+        } else if (ch.category() == QChar::Other_Control) {
+            continue;                    // other control noise
+        } else {
+            out.append(ch);
+        }
+    }
+    return out.trimmed();
+}
+
+void ArchiveJob::onReadyReadStdout()
+{
+    const QString chunk = QString::fromUtf8(m_process->readAllStandardOutput());
+    m_pending.append(chunk);
+    qsizetype newline = -1;
+    while ((newline = m_pending.indexOf(QLatin1Char('\n'))) >= 0) {
+        QString line = sanitizeLine(m_pending.left(newline));
+        m_pending.remove(0, newline + 1);
+        if (line.isEmpty())
+            continue;
+        if (m_lastError.isEmpty() && line.startsWith(QLatin1String("ERROR:")))
+            m_lastError = line;
+        parseProgressLine(line);
+        emit logLine(line);
+    }
+}
+
+void ArchiveJob::onReadyReadStderr()
+{
+    const QString chunk = QString::fromUtf8(m_process->readAllStandardError());
+    for (const QString &raw : chunk.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const QString line = sanitizeLine(raw);
+        if (line.isEmpty())
+            continue;
+        if (m_lastError.isEmpty() && line.startsWith(QLatin1String("ERROR:")))
+            m_lastError = line;
+        emit logLine(line);
+    }
+}
+
+void ArchiveJob::parseProgressLine(const QString &line)
+{
+    // "  35%  12 + path/to/file"
+    static const QRegularExpression progressRx(
+        QStringLiteral("^\\s*(\\d{1,3})%\\s+(\\d+)\\s+\\+?\\s*(.*)$"));
+    const QRegularExpressionMatch m = progressRx.match(line);
+    if (!m.hasMatch())
+        return;
+    const int percent = m.captured(1).toInt();
+    m_percent = percent;
+    emit progress(percent, m.captured(3).trimmed());
+}
+
+void ArchiveJob::onFinished(int exitCode, QProcess::ExitStatus status)
+{
+    if (!m_process)
+        return;
+    // Drain the remaining buffered output.
+    m_pending.append(QString::fromUtf8(m_process->readAllStandardOutput()));
+    m_pending.append(QString::fromUtf8(m_process->readAllStandardError()));
+    for (const QString &raw : m_pending.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const QString line = sanitizeLine(raw);
+        if (line.isEmpty())
+            continue;
+        if (m_lastError.isEmpty() && line.startsWith(QLatin1String("ERROR:")))
+            m_lastError = line;
+        parseProgressLine(line);
+        emit logLine(line);
+    }
+    m_pending.clear();
+
+    QString message;
+    bool ok = (status == QProcess::NormalExit) && (exitCode == 0);
+    if (m_cancelled) {
+        ok = false;
+        message = tr("Operation cancelled.");
+    } else if (status == QProcess::CrashExit) {
+        message = tr("7-Zip terminated unexpectedly.");
+    } else if (exitCode == 1) {
+        ok = true;
+        message = tr("Finished with warnings.");
+    } else if (exitCode == 2) {
+        message = m_lastError.isEmpty() ? tr("Fatal error.")
+                                        : m_lastError;
+    } else if (exitCode == 7) {
+        message = tr("Command line error.");
+    } else if (exitCode == 8) {
+        message = tr("Not enough memory.");
+    } else if (exitCode == 255) {
+        message = m_lastError.isEmpty() ? tr("Operation cancelled.")
+                                        : m_lastError;
+    } else if (!ok) {
+        message = m_lastError.isEmpty()
+                      ? tr("7-Zip exited with code %1.").arg(exitCode)
+                      : m_lastError;
+    } else {
+        message = tr("Operation completed successfully.");
+    }
+
+    QProcess *proc = m_process;
+    m_process = nullptr;
+    proc->deleteLater();
+    emit finished(ok, exitCode, message);
+}

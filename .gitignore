@@ -1,0 +1,21 @@
+# Build output
+build/
+build-*/
+dist/
+AppDir/
+
+# Qt / CMake
+CMakeCache.txt
+CMakeFiles/
+*.user
+*.autosave
+moc_*.cpp
+qrc_*.cpp
+ui_*.h
+
+# Generated translations (rebuilt from .ts at build time)
+*.qm
+
+# Editor / OS noise
+*~
+.DS_Store

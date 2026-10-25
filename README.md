@@ -1,0 +1,120 @@
+# 7zipShell
+
+7-Zip File Manager 的 Linux 复刻版 —— 用 Qt Widgets (C++) 编写，压缩引擎调用官方
+7-Zip 命令行（`7zz` / `7z`），界面与交互对齐 Windows 版 7-Zip File Manager。
+
+A Linux clone of the 7-Zip File Manager, built with Qt Widgets (C++). The
+compression engine is the official 7-Zip command line tool.
+
+## 功能 / Features
+
+- **文件管理器**：双栏面板（F9 切换）、驱动器/挂载点下拉框、地址栏、列排序、多选、
+  目录导航（Back / Up / Home / Root / Refresh）
+- **压缩包浏览**：直接进入压缩包内部浏览目录树（7z / zip / tar / rar / iso / cab / wim…），
+  从任意分卷（`.001` / `.partN.rar`）打开
+- **压缩**：7z / zip / tar / wim / gzip / bzip2 / xz，压缩等级、字典大小、线程数、
+  固实压缩、分卷、AES-256 加密、加密文件名、排除掩码
+- **解压**：目标目录、覆盖模式（覆盖/跳过/自动重命名）、还原路径、包含掩码、密码
+- **测试压缩包**、**基准测试**（`7z b`）
+- **查看器（F3）**：文本 / 十六进制，支持查看压缩包内文件（`7z e -so` 流式读取）
+- **属性（Alt+Enter）**、重命名（F2）、删除（F8）、新建文件夹（F7）、移动（F6）
+- **选择操作**：全选 / 取消全选 / 反选 / 按掩码选择（Num+ / Num-）
+- **双语**：默认英文，可切换简体中文（`View > Language`，重启生效）
+
+## 快捷键 / Shortcuts
+
+| 键 | 功能 | 键 | 功能 |
+|---|---|---|---|
+| F2 | 重命名 | Ctrl+O | 打开压缩包 |
+| F3 | 查看 | Ctrl+W | 关闭压缩包 |
+| F4 | 编辑 | Ctrl+A | 全选 |
+| F5 | 提取 / 复制 | Ctrl+D | 取消全选 |
+| F6 | 移动 | Ctrl+I | 反选 |
+| F7 | 新建文件夹 | Ctrl+R | 刷新 |
+| F8 | 删除 | Ctrl+T | 测试压缩包 |
+| F9 | 双面板切换 | Alt+F5 | 添加到压缩包 |
+| Alt+Enter | 属性 | Num+ / Num- | 按掩码选择 / 取消 |
+| Backspace | 上级目录 | | |
+
+## 依赖 / Requirements
+
+- Qt 6.5+（Widgets、Concurrent、LinguistTools）
+- CMake ≥ 3.22、Ninja 或 Make、GCC 13+ / Clang 16+
+- 7-Zip 命令行（Ubuntu：`sudo apt install 7zip`，提供 `/usr/bin/7zz`）；
+  也可在 `Tools > Options > Engine` 中手动指定路径
+
+## 构建 / Build
+
+```bash
+cmake -S . -B build -G Ninja \
+      -DCMAKE_PREFIX_PATH=/path/to/qt/6.x/gcc_64 \
+      -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/7zipShell
+```
+
+运行测试：
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+开发辅助：`./build/7zipShell --screenshot out.png` 渲染主窗口并保存 PNG
+（用于无头环境下的 UI 冒烟检查）。
+
+## 安装 / Install
+
+```bash
+cmake --install build --prefix ~/.local
+```
+
+安装内容：可执行文件、`share/applications/7zipShell.desktop`（文件管理器右键
+“打开方式”集成）、图标、翻译文件。
+
+打包为 AppImage：
+
+```bash
+./packaging/appimage.sh      # 需要 linuxdeploy + linuxdeploy-plugin-qt
+```
+
+## 架构 / Architecture
+
+```
+src/
+├── app/AppSettings.*        # QSettings 配置（~/.config/7zipShell/7zipShell.ini）
+├── engine/
+│   ├── SltParser.*          # 解析 `7z l -slt -ba` 机器可读输出（增量式）
+│   ├── SevenZ.*             # 7-Zip 探测、列目录、分卷识别
+│   ├── ArchiveJob.*         # 异步压缩/解压/测试任务，进度解析
+│   └── FileScanner.*        # 本地目录扫描、类型名、挂载点
+├── ui/
+│   ├── MainWindow.*         # 菜单/工具栏/双栏编排、任务启动
+│   ├── FilePanel.*          # 单侧面板（本地 / 压缩包两种模式）
+│   ├── FileTableModel.*     # 虚拟化表格模型
+│   ├── dialogs/             # 压缩/解压/密码/进度/属性/基准/选项
+│   └── viewers/FileViewer.* # F3 文本/十六进制查看器
+tests/                       # QTest：slt 解析器 + 引擎端到端往返
+```
+
+设计要点：
+
+- **引擎层全部走 `7zz` 命令行**，功能与 7-Zip 100% 对齐（含加密、分卷、SFX），
+  输出用 `-slt` 机器格式解析，强制 UTF-8 控制台编码避免中文文件名乱码
+- **stdin 永远关闭**，防止加密包在无密码时 7-Zip 阻塞等待控制台输入
+  （此时会弹出密码框并自动重试一次）
+- **大目录/大压缩包不卡界面**：解析在 `QtConcurrent` 工作线程进行，
+  表格用 `QAbstractTableModel` 虚拟化
+- Linux 上无盘符，驱动器栏映射挂载点（`/`、`$HOME`、`/media/*`、`/mnt/*`）
+
+## 与原版的差异 / Known differences
+
+- 压缩包内重命名 / 删除 / 新建文件夹暂未实现（原版通过重写压缩包实现，
+  计划后续版本支持）
+- F4 编辑压缩包内文件暂不支持（需解压后编辑再回写）
+- 自解压 SFX 模块（Windows 用 `7zS.sfx`）尚未打包内置
+- 右键菜单集成改为 XDG `.desktop` / MIME 关联，而非 Windows 注册表式菜单
+
+## 许可 / License
+
+本项目代码按 MIT 许可。7-Zip 引擎由 Igor Pavlov 创建，
+请遵循其原始许可（LGPL + unRAR restriction）。

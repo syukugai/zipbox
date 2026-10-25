@@ -1,0 +1,168 @@
+#include "app/AppSettings.h"
+
+#include <QDir>
+#include <QStandardPaths>
+
+QSettings &AppSettings::store()
+{
+    static QSettings settings(QSettings::IniFormat, QSettings::UserScope,
+                              QStringLiteral("7zipShell"),
+                              QStringLiteral("7zipShell"));
+    return settings;
+}
+
+QString AppSettings::language()
+{
+    return store().value(QStringLiteral("ui/language"), QStringLiteral("en"))
+        .toString();
+}
+
+void AppSettings::setLanguage(const QString &lang)
+{
+    store().setValue(QStringLiteral("ui/language"), lang);
+}
+
+QString AppSettings::sevenZPath()
+{
+    return store().value(QStringLiteral("engine/sevenZPath")).toString();
+}
+
+void AppSettings::setSevenZPath(const QString &path)
+{
+    store().setValue(QStringLiteral("engine/sevenZPath"), path);
+}
+
+bool AppSettings::dualPanel()
+{
+    return store().value(QStringLiteral("ui/dualPanel"), true).toBool();
+}
+
+void AppSettings::setDualPanel(bool on)
+{
+    store().setValue(QStringLiteral("ui/dualPanel"), on);
+}
+
+bool AppSettings::showHidden()
+{
+    return store().value(QStringLiteral("ui/showHidden"), false).toBool();
+}
+
+void AppSettings::setShowHidden(bool on)
+{
+    store().setValue(QStringLiteral("ui/showHidden"), on);
+}
+
+bool AppSettings::showGrid()
+{
+    return store().value(QStringLiteral("ui/showGrid"), false).toBool();
+}
+
+void AppSettings::setShowGrid(bool on)
+{
+    store().setValue(QStringLiteral("ui/showGrid"), on);
+}
+
+bool AppSettings::alternateRowColors()
+{
+    return store().value(QStringLiteral("ui/alternateRowColors"), false).toBool();
+}
+
+void AppSettings::setAlternateRowColors(bool on)
+{
+    store().setValue(QStringLiteral("ui/alternateRowColors"), on);
+}
+
+bool AppSettings::confirmDelete()
+{
+    return store().value(QStringLiteral("ui/confirmDelete"), true).toBool();
+}
+
+void AppSettings::setConfirmDelete(bool on)
+{
+    store().setValue(QStringLiteral("ui/confirmDelete"), on);
+}
+
+bool AppSettings::confirmExit()
+{
+    return store().value(QStringLiteral("ui/confirmExit"), true).toBool();
+}
+
+void AppSettings::setConfirmExit(bool on)
+{
+    store().setValue(QStringLiteral("ui/confirmExit"), on);
+}
+
+QString AppSettings::lastDirectory()
+{
+    return store()
+        .value(QStringLiteral("paths/lastDirectory"), QDir::homePath())
+        .toString();
+}
+
+void AppSettings::setLastDirectory(const QString &path)
+{
+    store().setValue(QStringLiteral("paths/lastDirectory"), path);
+}
+
+QString AppSettings::defaultExtractDir()
+{
+    return store()
+        .value(QStringLiteral("paths/defaultExtractDir"), QDir::homePath())
+        .toString();
+}
+
+void AppSettings::setDefaultExtractDir(const QString &path)
+{
+    store().setValue(QStringLiteral("paths/defaultExtractDir"), path);
+}
+
+QString AppSettings::defaultArchiveFormat()
+{
+    return store().value(QStringLiteral("archive/format"), QStringLiteral("7z"))
+        .toString();
+}
+
+void AppSettings::setDefaultArchiveFormat(const QString &format)
+{
+    store().setValue(QStringLiteral("archive/format"), format);
+}
+
+int AppSettings::defaultCompressionLevel()
+{
+    return store().value(QStringLiteral("archive/level"), 5).toInt();
+}
+
+void AppSettings::setDefaultCompressionLevel(int level)
+{
+    store().setValue(QStringLiteral("archive/level"), level);
+}
+
+QByteArray AppSettings::windowGeometry()
+{
+    return store().value(QStringLiteral("ui/geometry")).toByteArray();
+}
+
+void AppSettings::setWindowGeometry(const QByteArray &geometry)
+{
+    store().setValue(QStringLiteral("ui/geometry"), geometry);
+}
+
+QByteArray AppSettings::windowState()
+{
+    return store().value(QStringLiteral("ui/state")).toByteArray();
+}
+
+void AppSettings::setWindowState(const QByteArray &state)
+{
+    store().setValue(QStringLiteral("ui/state"), state);
+}
+
+QByteArray AppSettings::splitterState()
+{
+    return store().value(QStringLiteral("ui/splitter")).toByteArray();
+}
+
+void AppSettings::setSplitterState(const QByteArray &state)
+{
+    store().setValue(QStringLiteral("ui/splitter"), state);
+}

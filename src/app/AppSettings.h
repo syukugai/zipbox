@@ -1,0 +1,59 @@
+#pragma once
+
+#include <QSettings>
+#include <QString>
+
+// Persistent application settings stored under
+//   ~/.config/7zipShell/7zipShell.conf   (XDG_CONFIG_HOME aware)
+class AppSettings
+{
+public:
+    static QSettings &store();
+
+    // Language: "en" (default) or "zh_CN".
+    static QString language();
+    static void setLanguage(const QString &lang);
+
+    // Path to the 7-Zip binary; empty = auto detect.
+    static QString sevenZPath();
+    static void setSevenZPath(const QString &path);
+
+    // UI state
+    static bool dualPanel();
+    static void setDualPanel(bool on);
+
+    static bool showHidden();
+    static void setShowHidden(bool on);
+
+    static bool showGrid();               // table grid lines
+    static void setShowGrid(bool on);
+
+    static bool alternateRowColors();
+    static void setAlternateRowColors(bool on);
+
+    static bool confirmDelete();
+    static void setConfirmDelete(bool on);
+
+    static bool confirmExit();
+    static void setConfirmExit(bool on);
+
+    static QString lastDirectory();
+    static void setLastDirectory(const QString &path);
+
+    static QString defaultExtractDir();
+    static void setDefaultExtractDir(const QString &path);
+
+    static QString defaultArchiveFormat();
+    static void setDefaultArchiveFormat(const QString &format);
+
+    static int defaultCompressionLevel();
+    static void setDefaultCompressionLevel(int level);
+
+    // Window geometry
+    static QByteArray windowGeometry();
+    static void setWindowGeometry(const QByteArray &geometry);
+    static QByteArray windowState();
+    static void setWindowState(const QByteArray &state);
+    static QByteArray splitterState();
+    static void setSplitterState(const QByteArray &state);
+};

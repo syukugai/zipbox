@@ -1,0 +1,123 @@
+#pragma once
+
+#include "engine/ArchiveJob.h"
+#include "engine/FileRow.h"
+
+#include <QMainWindow>
+
+class FilePanel;
+class QLabel;
+class QSplitter;
+
+class MainWindow : public QMainWindow
+{
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
+public slots:
+    // Open a directory (navigate) or an archive (browse inside) in the
+    // active panel.  Used by CLI args and by the screenshot smoke test.
+    void openPath(const QString &path);
+
+    // Smoke-test helper: pop the context menu of the active panel at a
+    // visible position (used by --screenshot with SEVENZIP_GUI_MENU_SHOT).
+    void debugShowContextMenu();
+
+private slots:
+    // File
+    void openArchive();
+    void closeArchive();
+    void addToArchive();
+    void extractArchive();
+    void testArchive();
+    void viewFile();
+    void editFile();
+    void fileProperties();
+    void renameFile();
+    void deleteFiles();
+    void newFolder();
+    void moveFiles();
+
+    // Edit
+    void selectAllFiles();
+    void deselectAllFiles();
+    void invertSelection();
+    void selectByMask();
+    void deselectByMask();
+
+    // View
+    void toggleDualPanel();
+    void toggleHidden();
+    void refreshPanels();
+    void changeLanguage();
+    void changeLanguageTo(const QString &language);
+
+    // Tools
+    void showBenchmark();
+    void showOptions();
+
+    void onOpenRequested(const FileRow &row);
+    void onArchiveOpenRequested(const QString &path);
+    void showPanelContextMenu(FilePanel *panel, const QPoint &globalPos);
+
+    // Extraction helpers used by the context menu
+    void extractArchiveFile(const QString &archivePath, const QString &outputDir,
+                            const QStringList &items);
+    void extractHere();
+    void extractToNamedFolder();
+    void extractToOtherPanel();
+    void copyPathToClipboard();
+    bool archiveContextForExtraction(QString *archivePath,
+                                     QStringList *items) const;
+    QString archiveContextDestination() const;
+
+private:
+    void buildActions();
+    void buildMenus();
+    void buildToolbar();
+    void updateStatus();
+    FilePanel *activePanel() const;
+    FilePanel *inactivePanel() const;
+    void setActivePanel(FilePanel *panel);
+
+    void runJob(const ArchiveJob::Request &request);
+    bool ensureEngineAvailable();
+
+    void copySelected(bool move);
+    QStringList selectedPathsForPanel(FilePanel *panel) const;
+
+    QSplitter *m_splitter = nullptr;
+    FilePanel *m_leftPanel = nullptr;
+    FilePanel *m_rightPanel = nullptr;
+    FilePanel *m_active = nullptr;
+    QLabel *m_statusLabel = nullptr;
+
+    // Actions
+    QAction *m_openArchiveAction = nullptr;
+    QAction *m_closeArchiveAction = nullptr;
+    QAction *m_addAction = nullptr;
+    QAction *m_extractAction = nullptr;
+    QAction *m_testAction = nullptr;
+    QAction *m_viewAction = nullptr;
+    QAction *m_editAction = nullptr;
+    QAction *m_propertiesAction = nullptr;
+    QAction *m_renameAction = nullptr;
+    QAction *m_deleteAction = nullptr;
+    QAction *m_newFolderAction = nullptr;
+    QAction *m_dualPanelAction = nullptr;
+    QAction *m_hiddenAction = nullptr;
+    QAction *m_benchmarkAction = nullptr;
+    QAction *m_optionsAction = nullptr;
+    QAction *m_selectAllAction = nullptr;
+    QAction *m_deselectAction = nullptr;
+    QAction *m_invertAction = nullptr;
+    QAction *m_selectMaskAction = nullptr;
+    QAction *m_deselectMaskAction = nullptr;
+    QAction *m_refreshAction = nullptr;
+    QAction *m_moveAction = nullptr;
+};

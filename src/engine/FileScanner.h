@@ -1,0 +1,38 @@
+#pragma once
+
+#include "engine/FileRow.h"
+
+#include <QCoreApplication>
+#include <QList>
+#include <QString>
+
+// Builds FileRow lists for local directories and translates extension to a
+// 7-Zip style type name ("7z archive", "File Folder", "Text Document", ...).
+class FileScanner
+{
+    Q_DECLARE_TR_FUNCTIONS(FileScanner)
+
+public:
+    // Local directory listing.  Adds a ".." row when the path has a parent.
+    static QList<FileRow> scanDirectory(const QString &path, bool showHidden);
+
+    // Type name for a local file / directory.
+    static QString typeName(const QString &name, bool isDir);
+
+    // Type name for an archive entry.
+    static QString typeNameForEntry(const FileRow &row);
+
+    // "drwxr-xr-x" style text.
+    static QString permissionString(const QString &path);
+
+    // Human readable size, 7-Zip style ("1.50 MB", "123 bytes").
+    static QString formatSize(quint64 bytes);
+    static QString formatSizeShort(quint64 bytes);
+
+    // Mount points shown in the drive combo: "/", "/home", /media/*, /mnt/*.
+    struct Mount {
+        QString path;
+        QString label;
+    };
+    static QList<Mount> mountPoints();
+};
