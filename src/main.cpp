@@ -84,6 +84,13 @@ int main(int argc, char *argv[])
                 QApplication::processEvents(QEventLoop::AllEvents, 50);
         }
 
+        // With SEVENZIP_GUI_MENU_TRIGGER set, give the triggered job time to
+        // finish before taking the screenshot (smoke tests only).
+        if (qEnvironmentVariableIsSet("SEVENZIP_GUI_MENU_TRIGGER")) {
+            for (int i = 0; i < 400; ++i)
+                QApplication::processEvents(QEventLoop::AllEvents, 50);
+        }
+
         // Give the layout engine a chance to settle, then grab synchronously.
         for (int i = 0; i < 10; ++i)
             QApplication::processEvents(QEventLoop::AllEvents, 50);

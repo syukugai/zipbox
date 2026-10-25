@@ -56,9 +56,10 @@ public:
     void selectByExtension(bool select);
     void selectFirstRow();
 
-    // Smoke-test helper: dispatch a real context-menu event over the first
+    // Smoke-test helpers: dispatch a real context-menu event over the first
     // row so the whole right-click path (hit test -> selection -> menu) runs.
     void debugSendContextMenu();
+    void debugSelectRowsByName(const QString &needle);
 
     void setFocusToView();
 

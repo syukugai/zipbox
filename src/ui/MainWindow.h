@@ -4,6 +4,7 @@
 #include "engine/FileRow.h"
 
 #include <QMainWindow>
+#include <QQueue>
 
 class FilePanel;
 class QLabel;
@@ -33,8 +34,10 @@ private slots:
     void openArchive();
     void closeArchive();
     void addToArchive();
+    void addToArchiveQuick();
     void extractArchive();
     void testArchive();
+    void testSelectedArchives();
     void viewFile();
     void editFile();
     void fileProperties();
@@ -65,16 +68,16 @@ private slots:
     void onArchiveOpenRequested(const QString &path);
     void showPanelContextMenu(FilePanel *panel, const QPoint &globalPos);
 
-    // Extraction helpers used by the context menu
-    void extractArchiveFile(const QString &archivePath, const QString &outputDir,
-                            const QStringList &items);
-    void extractHere();
-    void extractToNamedFolder();
-    void extractToOtherPanel();
+    // Extraction helpers used by the context menu.  All of them work on the
+    // whole selection, so a multi-selection of archives is handled too.
+    void extractSelectionHere();
+    void extractSelectionToFolder();
+    void extractSelectionToOtherPanel();
+    void extractSelectionWithDialog();
     void copyPathToClipboard();
-    bool archiveContextForExtraction(QString *archivePath,
-                                     QStringList *items) const;
-    QString archiveContextDestination() const;
+    void computeChecksums(const QString &method);
+    QList<QPair<QString, QStringList>> extractionTargets(FilePanel *panel) const;
+    QString contextDestination(FilePanel *panel) const;
 
 private:
     void buildActions();
@@ -86,6 +89,7 @@ private:
     void setActivePanel(FilePanel *panel);
 
     void runJob(const ArchiveJob::Request &request);
+    void runJobs(const QList<ArchiveJob::Request> &requests);
     bool ensureEngineAvailable();
 
     void copySelected(bool move);
@@ -96,6 +100,9 @@ private:
     FilePanel *m_rightPanel = nullptr;
     FilePanel *m_active = nullptr;
     QLabel *m_statusLabel = nullptr;
+
+    // Batches (multi-archive extract / test) run one job at a time.
+    QQueue<ArchiveJob::Request> m_jobQueue;
 
     // Actions
     QAction *m_openArchiveAction = nullptr;

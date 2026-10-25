@@ -177,13 +177,21 @@ void FilePanel::buildUi()
                 if (index.isValid()) {
                     const FileRow row =
                         m_model->rowAt(m_proxy->mapToSource(index).row());
-                    if (!row.isDotDot
-                        && !m_view->selectionModel()->isSelected(index)) {
+                    if (row.isDotDot) {
+                        // "..": no multi-selection, the menu only offers Up.
+                        m_view->clearSelection();
+                        m_view->setCurrentIndex(index);
+                    } else if (!m_view->selectionModel()->isSelected(index)) {
+                        // Right-click outside the selection selects just that
+                        // row; right-click inside keeps the multi-selection.
                         m_view->setCurrentIndex(index);
                         m_view->selectionModel()->select(
                             index, QItemSelectionModel::ClearAndSelect
                                        | QItemSelectionModel::Rows);
                     }
+                } else {
+                    // Empty area: drop the selection so the folder menu shows.
+                    m_view->clearSelection();
                 }
                 emit contextMenuRequested(m_view->viewport()->mapToGlobal(pos));
             });
@@ -641,12 +649,36 @@ void FilePanel::selectFirstRow()
 
 void FilePanel::debugSendContextMenu()
 {
-    selectFirstRow();
     const QModelIndex index = m_view->currentIndex();
-    const QPoint pos = m_view->visualRect(index).center();
+    if (!index.isValid())
+        selectFirstRow();
+    const QPoint pos = m_view->visualRect(m_view->currentIndex()).center();
     QContextMenuEvent event(QContextMenuEvent::Mouse, pos,
                             m_view->viewport()->mapToGlobal(pos));
     QApplication::sendEvent(m_view->viewport(), &event);
+}
+
+void FilePanel::debugSelectRowsByName(const QString &needle)
+{
+    m_view->clearSelection();
+    QItemSelection selection;
+    QModelIndex first;
+    for (int row = 0; row < m_proxy->rowCount(); ++row) {
+        const QModelIndex index = m_proxy->index(row, 0);
+        const FileRow fileRow =
+            m_model->rowAt(m_proxy->mapToSource(index).row());
+        if (fileRow.name.contains(needle, Qt::CaseInsensitive)) {
+            selection.select(index, index);
+            if (!first.isValid())
+                first = index;
+        }
+    }
+    if (first.isValid()) {
+        m_view->setCurrentIndex(first);
+        m_view->selectionModel()->select(
+            selection,
+            QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    }
 }
 
 void FilePanel::setFocusToView()

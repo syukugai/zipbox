@@ -45,6 +45,8 @@ set(SOURCES
     src/ui/dialogs/PropertiesDialog.cpp
     src/ui/dialogs/BenchmarkDialog.h
     src/ui/dialogs/BenchmarkDialog.cpp
+    src/ui/dialogs/ChecksumDialog.h
+    src/ui/dialogs/ChecksumDialog.cpp
     src/ui/dialogs/OptionsDialog.h
     src/ui/dialogs/OptionsDialog.cpp
     src/ui/viewers/FileViewer.h
