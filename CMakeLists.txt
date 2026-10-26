@@ -116,3 +116,11 @@ if(Qt6LinguistTools_FOUND)
             DESTINATION share/7zipShell/i18n
             OPTIONAL)
 endif()
+
+# File-manager integration (Nautilus / Dolphin context menus).  Kept as a
+# self-contained tree so the installer can locate its assets relative to
+# itself, e.g. prefix/share/7zipShell/packaging/.
+install(PROGRAMS packaging/install-file-manager-integration.sh
+        DESTINATION share/7zipShell/packaging)
+install(DIRECTORY packaging/integration
+        DESTINATION share/7zipShell/packaging)

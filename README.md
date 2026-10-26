@@ -24,6 +24,9 @@ compression engine is the official 7-Zip command line tool.
 - **查看器（F3）**：文本 / 十六进制，支持查看压缩包内文件（`7z e -so` 流式读取）
 - **属性（Alt+Enter）**、重命名（F2）、删除（F8）、新建文件夹（F7）、移动（F6）
 - **选择操作**：全选 / 取消全选 / 反选 / 按掩码选择（Num+ / Num-）
+- **文件管理器右键集成**：在 Nautilus（GNOME 文件）和 Dolphin（KDE）中选中文件/文件夹
+  后可直接“解压到当前文件夹 / 解压到... / 测试压缩包 / 添加到压缩包... / 压缩到当前文件夹
+  / CRC 校验值”，操作在 7zipShell 的对话框中执行，不打开主窗口
 - **双语**：默认英文，可切换简体中文（`View > Language`，重启生效）
 
 ## 快捷键 / Shortcuts
@@ -81,6 +84,34 @@ cmake --install build --prefix ~/.local
 ```bash
 ./packaging/appimage.sh      # 需要 linuxdeploy + linuxdeploy-plugin-qt
 ```
+
+## 文件管理器集成 / File manager integration
+
+在文件管理器右键菜单里加入 **7zipShell** 子菜单（压缩、解压、测试、CRC）：
+
+```bash
+./packaging/install-file-manager-integration.sh            # 自动查找可执行文件
+./packaging/install-file-manager-integration.sh --binary ~/.local/bin/7zipShell
+./packaging/install-file-manager-integration.sh --uninstall
+```
+
+如果可执行文件需要额外的私有库（例如源码构建时 `~/local-libs` 里的
+`libxcb-cursor.so.0`），用 `--libdir ~/local-libs` 或把目录放在二进制旁边，
+安装脚本会自动补进 `LD_LIBRARY_PATH`；正式打包的版本不需要。
+
+- **Nautilus (GNOME Files)**
+  - 装有 `python3-nautilus` + `gir1.2-nautilus-4.0` 时：右键出现同级
+    **7zipShell** 菜单（文件和空白处都有）。安装后执行一次 `nautilus -q` 重启。
+  - 未安装时自动退化为 Nautilus 脚本：右键 → 脚本/Scripts → **7zipShell**。
+    无需 root，立即生效。安装扩展的命令：
+    `sudo apt install python3-nautilus gir1.2-nautilus-4.0`
+  - 扩展目录：`~/.local/share/nautilus-python/extensions/nautilus_7zipshell.py`
+    （GNOME 43 及更新版本；旧版本使用 `~/.local/share/nautilus/python-extensions/`）。
+- **Dolphin (KDE)**：右键 → **7zipShell**（service menu，无需 root）。
+- 其他文件管理器（Nemo / Caja / Thunar）可自定义动作，调用同样的命令行：
+  `--extract-here`、`--extract-to DIR`、`--extract-dialog`、`--add-quick`、
+  `--add-to ARCHIVE`、`--add-dialog`、`--test`、`--crc CRC32|SHA1|SHA256`、`--open`。
+  这些命令只弹出操作对话框，不显示主窗口，结束后自动退出。
 
 ## 架构 / Architecture
 

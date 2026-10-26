@@ -102,6 +102,52 @@ int main(int argc, char *argv[])
         return saved ? 0 : 1;
     }
 
+    // File-manager integration (Nautilus / Dolphin call these).  Only the
+    // operation dialogs are shown; no main window.
+    //   --extract-here FILE...
+    //   --extract-to DIR FILE...
+    //   --extract-dialog FILE...
+    //   --add-quick FILE...      (creates <name>.7z next to the files)
+    //   --add-to ARCHIVE FILE...
+    //   --add-dialog FILE...
+    //   --test FILE...
+    //   --crc CRC32|SHA1|SHA256 FILE...
+    //   --open PATH
+    QString shellAction;
+    QString shellArgument;
+    QStringList shellPaths;
+    static const QStringList shellActions{
+        QStringLiteral("--extract-here"), QStringLiteral("--extract-to"),
+        QStringLiteral("--extract-dialog"), QStringLiteral("--add-quick"),
+        QStringLiteral("--add-to"), QStringLiteral("--add-dialog"),
+        QStringLiteral("--test"), QStringLiteral("--crc"),
+        QStringLiteral("--open"),
+    };
+    for (int i = 1; i < args.size(); ++i) {
+        const QString arg = args.at(i);
+        if (shellActions.contains(arg)) {
+            shellAction = arg.mid(2);
+            if (arg == QLatin1String("--extract-to")
+                || arg == QLatin1String("--add-to")
+                || arg == QLatin1String("--crc")) {
+                if (i + 1 < args.size())
+                    shellArgument = args.at(++i);
+            }
+        } else if (!arg.startsWith(QLatin1Char('-'))) {
+            shellPaths.append(arg);
+        }
+    }
+    if (!shellAction.isEmpty()) {
+        MainWindow shellWindow;
+        QTimer::singleShot(0, &shellWindow,
+                           [&shellWindow, shellAction, shellPaths,
+                            shellArgument]() {
+                               shellWindow.runShellAction(
+                                   shellAction, shellPaths, shellArgument);
+                           });
+        return app.exec();
+    }
+
     MainWindow window;
     window.show();
     return app.exec();

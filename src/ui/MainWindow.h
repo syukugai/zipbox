@@ -29,6 +29,12 @@ public slots:
     // visible position (used by --screenshot with SEVENZIP_GUI_MENU_SHOT).
     void debugShowContextMenu();
 
+    // File-manager integration (Nautilus / Dolphin): run one action on the
+    // given paths without showing the main window, then quit.  `argument`
+    // is the destination folder, archive name or checksum method.
+    void runShellAction(const QString &action, const QStringList &paths,
+                        const QString &argument = {});
+
 private slots:
     // File
     void openArchive();
@@ -92,6 +98,10 @@ private:
     void runJobs(const QList<ArchiveJob::Request> &requests);
     bool ensureEngineAvailable();
 
+    // Shell integration helpers.
+    void finishShellAction();
+    QString shellDefaultArchiveName(const QStringList &paths) const;
+
     void copySelected(bool move);
     QStringList selectedPathsForPanel(FilePanel *panel) const;
 
@@ -103,6 +113,9 @@ private:
 
     // Batches (multi-archive extract / test) run one job at a time.
     QQueue<ArchiveJob::Request> m_jobQueue;
+
+    // Shell integration: quit once the (batch) operation is done.
+    bool m_shellMode = false;
 
     // Actions
     QAction *m_openArchiveAction = nullptr;

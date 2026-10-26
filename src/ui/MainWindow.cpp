@@ -490,7 +490,8 @@ void MainWindow::runJob(const ArchiveJob::Request &request)
     connect(job, &ArchiveJob::finished, this,
             [this, job, dialog, request](bool ok, int exitCode,
                                          const QString &message) {
-                if (!ok && request.type != ArchiveJob::Type::Compress
+                if (!ok && !job->wasCancelled()
+                    && request.type != ArchiveJob::Type::Compress
                     && request.password.isEmpty()) {
                     // Most likely the archive is encrypted: explain, then
                     // offer one retry with a password.
@@ -520,6 +521,10 @@ void MainWindow::runJob(const ArchiveJob::Request &request)
                     dialog->setFinished(
                         false, tr("Cancelled: this archive needs a password."));
                     m_jobQueue.clear();
+                    if (m_shellMode) {
+                        connect(dialog, &QDialog::finished, qApp,
+                                [](int) { QCoreApplication::quit(); });
+                    }
                     job->deleteLater();
                     return;
                 }
@@ -560,13 +565,26 @@ void MainWindow::runJob(const ArchiveJob::Request &request)
 
                 // Multi-archive batches: continue with the next job, but stop
                 // the batch as soon as one of them failed.
+                bool batchContinues = false;
                 if (!ok) {
                     m_jobQueue.clear();
                 } else if (!m_jobQueue.isEmpty()) {
+                    batchContinues = true;
                     const ArchiveJob::Request next = m_jobQueue.dequeue();
                     QTimer::singleShot(0, this, [this, next]() {
                         runJob(next);
                     });
+                }
+
+                // File-manager mode: quit as soon as the batch is over.
+                if (m_shellMode) {
+                    if (!ok) {
+                        // Keep the log readable; quit when the user closes it.
+                        connect(dialog, &QDialog::finished, qApp,
+                                [](int) { QCoreApplication::quit(); });
+                    } else if (!batchContinues) {
+                        finishShellAction();
+                    }
                 }
             });
 
@@ -583,6 +601,146 @@ void MainWindow::runJobs(const QList<ArchiveJob::Request> &requests)
     for (int i = 1; i < requests.size(); ++i)
         m_jobQueue.enqueue(requests.at(i));
     runJob(requests.first());
+}
+
+void MainWindow::finishShellAction()
+{
+    m_shellMode = false;
+    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+}
+
+QString MainWindow::shellDefaultArchiveName(const QStringList &paths) const
+{
+    if (paths.isEmpty())
+        return {};
+    const QFileInfo first(paths.first());
+    const QString dir = first.absolutePath();
+    QString base;
+    if (paths.size() == 1)
+        base = first.isDir() ? first.fileName() : first.completeBaseName();
+    else
+        base = QFileInfo(dir).fileName();
+    if (base.isEmpty())
+        base = QStringLiteral("archive");
+    const QString format = AppSettings::defaultArchiveFormat();
+    return QDir(dir).filePath(
+        base + QLatin1Char('.') + (format.isEmpty() ? QStringLiteral("7z") : format));
+}
+
+// File-manager integration: the file manager passes the selected paths and
+// one action name; we run it headless (only dialogs, no main window) and
+// quit when the operation is over.
+void MainWindow::runShellAction(const QString &action, const QStringList &paths,
+                                const QString &argument)
+{
+    m_shellMode = true;
+
+    if (action == QLatin1String("open")) {
+        m_shellMode = false;
+        show();
+        raise();
+        activateWindow();
+        if (!paths.isEmpty())
+            openPath(paths.first());
+        return;
+    }
+
+    // Only the operation dialogs are shown from here on; keep the event loop
+    // alive between batch jobs even when no window is visible.
+    qApp->setQuitOnLastWindowClosed(false);
+
+    if (action == QLatin1String("crc")) {
+        const QString method = argument.isEmpty() ? QStringLiteral("SHA256")
+                                                  : argument;
+        auto *dialog = new ChecksumDialog(method, paths, nullptr);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &QDialog::finished, qApp,
+                [](int) { QCoreApplication::quit(); });
+        dialog->show();
+        return;
+    }
+
+    if (action == QLatin1String("add-dialog")) {
+        AddArchiveDialog dialog(shellDefaultArchiveName(paths), paths, nullptr);
+        if (dialog.exec() != QDialog::Accepted) {
+            finishShellAction();
+            return;
+        }
+        runJob(dialog.request());
+        return;
+    }
+
+    if (action == QLatin1String("add-quick")
+        || action == QLatin1String("add-to")) {
+        if (paths.isEmpty()) {
+            finishShellAction();
+            return;
+        }
+        ArchiveJob::Request request;
+        request.type = ArchiveJob::Type::Compress;
+        request.items = paths;
+        request.format = AppSettings::defaultArchiveFormat();
+        request.level = AppSettings::defaultCompressionLevel();
+        request.archive = action == QLatin1String("add-to")
+                              ? argument
+                              : shellDefaultArchiveName(paths);
+        if (request.archive.isEmpty()) {
+            finishShellAction();
+            return;
+        }
+        runJob(request);
+        return;
+    }
+
+    QList<ArchiveJob::Request> requests;
+    if (action == QLatin1String("extract-here")) {
+        for (const QString &path : paths) {
+            ArchiveJob::Request request;
+            request.type = ArchiveJob::Type::Extract;
+            request.archive = path;
+            request.outputDir = QFileInfo(path).absolutePath();
+            requests.append(request);
+        }
+    } else if (action == QLatin1String("extract-to")) {
+        for (const QString &path : paths) {
+            ArchiveJob::Request request;
+            request.type = ArchiveJob::Type::Extract;
+            request.archive = path;
+            request.outputDir = argument;
+            requests.append(request);
+        }
+    } else if (action == QLatin1String("extract-dialog")) {
+        if (paths.isEmpty()) {
+            finishShellAction();
+            return;
+        }
+        ExtractDialog dialog(paths.first(), AppSettings::defaultExtractDir(),
+                             {}, nullptr);
+        if (dialog.exec() != QDialog::Accepted) {
+            finishShellAction();
+            return;
+        }
+        const ArchiveJob::Request base = dialog.request();
+        for (const QString &path : paths) {
+            ArchiveJob::Request request = base;
+            request.archive = path;
+            request.items.clear();
+            requests.append(request);
+        }
+    } else if (action == QLatin1String("test")) {
+        for (const QString &path : paths) {
+            ArchiveJob::Request request;
+            request.type = ArchiveJob::Type::Test;
+            request.archive = path;
+            requests.append(request);
+        }
+    }
+
+    if (requests.isEmpty()) {
+        finishShellAction();
+        return;
+    }
+    runJobs(requests);
 }
 
 // ---------------------------------------------------------------------------

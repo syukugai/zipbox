@@ -59,6 +59,10 @@ public:
     // Command line actually executed (password masked), for logging.
     QString commandLine() const;
 
+    // True once cancel() killed the running process; lets callers tell a
+    // user cancellation apart from a real failure.
+    bool wasCancelled() const { return m_cancelled; }
+
     // Turns 7-Zip's console output (backspace based progress refresh, CR
     // overwriting) into clean printable text.  Public for tests.
     static QString sanitizeLine(const QString &line);
