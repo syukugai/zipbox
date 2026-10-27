@@ -10,7 +10,12 @@
 #   ./packaging/install-file-manager-integration.sh [--binary PATH]
 #                                                   [--libdir DIR]
 #                                                   [--scripts]
+#                                                   [--force]
 #                                                   [--uninstall]
+#
+# If the .deb package is installed it registers the menus system-wide; this
+# script then only reports that and changes nothing.  Use --force to install a
+# per-user menu anyway (for example to try a local development build).
 #
 # No administrator privileges are required.
 
@@ -29,10 +34,11 @@ DOLPHIN_DIR="$DATA_HOME/kio/servicemenus"
 BINARY=""
 LIBDIR=""
 FORCE_SCRIPTS=0
+FORCE_USER=0
 UNINSTALL=0
 
 usage() {
-    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -40,6 +46,7 @@ while [ $# -gt 0 ]; do
         --binary) BINARY="${2:-}"; shift 2 ;;
         --libdir) LIBDIR="${2:-}"; shift 2 ;;
         --scripts) FORCE_SCRIPTS=1; shift ;;
+        --force) FORCE_USER=1; shift ;;
         --uninstall) UNINSTALL=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -127,13 +134,46 @@ if [ -n "$PY_LOADER" ] && [ -n "$PY_TYPELIB" ]; then
     PY_SUPPORT=1
 fi
 
+# -- system-wide integration (installed by the .deb) ------------------------
+SYSTEM_NAUTILUS=""
+SYSTEM_DOLPHIN=""
+for candidate in \
+    /usr/share/nautilus-python/extensions/nautilus_7zipshell.py \
+    /usr/local/share/nautilus-python/extensions/nautilus_7zipshell.py; do
+    if [ -f "$candidate" ]; then
+        SYSTEM_NAUTILUS="$candidate"
+        break
+    fi
+done
+for candidate in \
+    /usr/share/kio/servicemenus/7zipShell.desktop \
+    /usr/local/share/kio/servicemenus/7zipShell.desktop; do
+    if [ -f "$candidate" ]; then
+        SYSTEM_DOLPHIN="$candidate"
+        break
+    fi
+done
+
+NAUTILUS_MODE=""
+DOLPHIN_MODE=""
+if [ -n "$SYSTEM_NAUTILUS" ] && [ "$FORCE_USER" = 0 ] && [ "$FORCE_SCRIPTS" = 0 ]; then
+    # The package already ships a top-level menu; a second copy would
+    # duplicate every entry, so drop our per-user files instead.
+    rm -f "$NAUTILUS_PY_DIR/nautilus_7zipshell.py"
+    rm -f "$NAUTILUS_PY_DIR_LEGACY/nautilus_7zipshell.py"
+    rm -rf "$NAUTILUS_SCRIPT_DIR"
+    NAUTILUS_MODE="system"
+fi
+
 # -- install the Nautilus python extension ----------------------------------
-mkdir -p "$NAUTILUS_PY_DIR"
-sed -e "s|@BINARY@|$BINARY|g" -e "s|@LIBDIR@|$LIBDIR|g" \
-    "$PROJECT_DIR/packaging/integration/nautilus/nautilus_7zipshell.py" \
-    > "$NAUTILUS_PY_DIR/nautilus_7zipshell.py"
-chmod 644 "$NAUTILUS_PY_DIR/nautilus_7zipshell.py"
-rm -f "$NAUTILUS_PY_DIR/7zipShell.py" "$NAUTILUS_PY_DIR_LEGACY/7zipShell.py"
+if [ -z "$NAUTILUS_MODE" ]; then
+    mkdir -p "$NAUTILUS_PY_DIR"
+    sed -e "s|@BINARY@|$BINARY|g" -e "s|@LIBDIR@|$LIBDIR|g" \
+        "$PROJECT_DIR/packaging/integration/nautilus/nautilus_7zipshell.py" \
+        > "$NAUTILUS_PY_DIR/nautilus_7zipshell.py"
+    chmod 644 "$NAUTILUS_PY_DIR/nautilus_7zipshell.py"
+    rm -f "$NAUTILUS_PY_DIR/7zipShell.py" "$NAUTILUS_PY_DIR_LEGACY/7zipShell.py"
+fi
 
 # -- fallback: Nautilus Scripts ---------------------------------------------
 make_script() {
@@ -172,38 +212,54 @@ install_scripts() {
     make_script "CRC SHA/SHA-256" '["--crc", "SHA256"]'
 }
 
-if [ "$PY_SUPPORT" = 1 ] && [ "$FORCE_SCRIPTS" = 0 ]; then
-    # The python extension gives a real top-level menu; drop old fallbacks.
-    rm -rf "$NAUTILUS_SCRIPT_DIR"
-    NAUTILUS_MODE="python"
-else
-    install_scripts
-    NAUTILUS_MODE="scripts"
+if [ -z "$NAUTILUS_MODE" ]; then
+    if [ "$PY_SUPPORT" = 1 ] && [ "$FORCE_SCRIPTS" = 0 ]; then
+        # The python extension gives a real top-level menu; drop old fallbacks.
+        rm -rf "$NAUTILUS_SCRIPT_DIR"
+        NAUTILUS_MODE="python"
+    else
+        install_scripts
+        NAUTILUS_MODE="scripts"
+    fi
 fi
 
 # -- Dolphin (KDE) service menu ---------------------------------------------
-mkdir -p "$DOLPHIN_DIR"
-if [ -n "$LIBDIR" ]; then
-    sed -e "s|^Exec=|Exec=env LD_LIBRARY_PATH=$LIBDIR |" \
-        -e "s|@BINARY@|$BINARY|g" \
-        "$PROJECT_DIR/packaging/integration/dolphin/7zipShell.desktop" \
-        > "$DOLPHIN_DIR/7zipShell.desktop"
+if [ -n "$SYSTEM_DOLPHIN" ] && [ "$FORCE_USER" = 0 ]; then
+    rm -f "$DOLPHIN_DIR/7zipShell.desktop"
+    DOLPHIN_MODE="system"
 else
-    sed "s|@BINARY@|$BINARY|g" \
-        "$PROJECT_DIR/packaging/integration/dolphin/7zipShell.desktop" \
-        > "$DOLPHIN_DIR/7zipShell.desktop"
+    mkdir -p "$DOLPHIN_DIR"
+    if [ -n "$LIBDIR" ]; then
+        sed -e "s|^Exec=|Exec=env LD_LIBRARY_PATH=$LIBDIR |" \
+            -e "s|@BINARY@|$BINARY|g" \
+            "$PROJECT_DIR/packaging/integration/dolphin/7zipShell.desktop" \
+            > "$DOLPHIN_DIR/7zipShell.desktop"
+    else
+        sed "s|@BINARY@|$BINARY|g" \
+            "$PROJECT_DIR/packaging/integration/dolphin/7zipShell.desktop" \
+            > "$DOLPHIN_DIR/7zipShell.desktop"
+    fi
+    chmod 644 "$DOLPHIN_DIR/7zipShell.desktop"
+    DOLPHIN_MODE="user"
 fi
-chmod 644 "$DOLPHIN_DIR/7zipShell.desktop"
 
 # -- report ------------------------------------------------------------------
 echo "7zipShell 文件管理器集成已安装"
 echo "  可执行文件: $BINARY"
-echo "  Nautilus  : $NAUTILUS_MODE"
+case "$NAUTILUS_MODE" in
+    system) echo "  Nautilus  : 系统扩展（已由安装包提供）: $SYSTEM_NAUTILUS" ;;
+    python) echo "  Nautilus  : python 扩展" ;;
+    scripts) echo "  Nautilus  : Scripts 脚本" ;;
+esac
 if [ -n "$LIBDIR" ]; then
     echo "  私有库目录: $LIBDIR"
 fi
 
-if [ "$NAUTILUS_MODE" = "python" ]; then
+if [ "$NAUTILUS_MODE" = "system" ]; then
+    echo "  菜单位置  : 右键 → 7zipShell（使用系统安装的 /usr/bin/7zipShell）"
+    echo
+    echo "提示：如需让右键菜单使用当前构建的可执行文件，加 --force 重新运行。"
+elif [ "$NAUTILUS_MODE" = "python" ]; then
     echo "  菜单位置  : 右键 → 7zipShell"
 elif [ "$NAUTILUS_MODE" = "scripts" ]; then
     echo "  菜单位置  : 右键 → 脚本/Scripts → 7zipShell"
@@ -213,9 +269,10 @@ elif [ "$NAUTILUS_MODE" = "scripts" ]; then
     echo "  然后重新运行本脚本并重启 Nautilus（nautilus -q）。"
 fi
 
-if [ -d "$DOLPHIN_DIR" ]; then
-    echo "  Dolphin   : 右键 → 7zipShell"
-fi
+case "$DOLPHIN_MODE" in
+    system) echo "  Dolphin   : 系统 service menu（已由安装包提供）" ;;
+    user) echo "  Dolphin   : 右键 → 7zipShell" ;;
+esac
 
 echo
 echo "Nautilus 正在运行，python 扩展开启新窗口后生效（或执行 nautilus -q）。"

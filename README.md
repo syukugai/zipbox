@@ -85,6 +85,43 @@ cmake --install build --prefix ~/.local
 ./packaging/appimage.sh      # 需要 linuxdeploy + linuxdeploy-plugin-qt
 ```
 
+### Ubuntu 安装包 / .deb
+
+```bash
+./packaging/build-deb.sh                 # 默认在 ubuntu:24.04 容器里构建
+./packaging/build-deb.sh --native        # 在本机构建（需要 qt6-base-dev 等）
+```
+
+用 `IMAGE=` 指定与目标系统一致的镜像（默认 `ubuntu:24.04`，即 Ubuntu 24.04 /
+Linux Mint 22 等）。
+
+产物：`dist/7zipshell_<版本>_<架构>.deb`（主机只需 Docker，无需安装 Qt 开发库）。
+
+```bash
+sudo apt install ./dist/7zipshell_0.1.0-1_amd64.deb
+sudo apt remove 7zipshell
+```
+
+安装内容：
+
+| 路径 | 说明 |
+| --- | --- |
+| `/usr/bin/7zipShell` | 主程序 |
+| `/usr/share/applications/7zipShell.desktop` | 桌面启动项 |
+| `/usr/share/icons/hicolor/.../7zipShell.png` | 图标 |
+| `/usr/share/7zipShell/translations/*.qm` | 界面翻译 |
+| `/usr/share/nautilus-python/extensions/nautilus_7zipshell.py` | Nautilus 右键菜单（全局） |
+| `/usr/share/kio/servicemenus/7zipShell.desktop` | Dolphin 右键菜单（全局） |
+| `/usr/share/7zipShell/packaging/` | 按用户安装脚本（可选） |
+
+依赖：`7zip`、`libxcb-cursor0`、`libqt6svg6`；推荐 `python3-nautilus`、
+`gir1.2-nautilus-4.0`（Nautilus 菜单）与 `kio`（Dolphin 菜单）。安装完成后
+执行一次 `nautilus -q` 让 Nautilus 重新加载扩展。
+
+从国内构建时，构建脚本默认把容器内的 apt 源换成
+`https://mirrors.aliyun.com/ubuntu`（`archive.ubuntu.com` 经常很慢）；用
+`APT_MIRROR= ./packaging/build-deb.sh` 可恢复官方源，或指定其他镜像。
+
 ## 文件管理器集成 / File manager integration
 
 在文件管理器右键菜单里加入 **7zipShell** 子菜单（压缩、解压、测试、CRC）：
@@ -92,8 +129,13 @@ cmake --install build --prefix ~/.local
 ```bash
 ./packaging/install-file-manager-integration.sh            # 自动查找可执行文件
 ./packaging/install-file-manager-integration.sh --binary ~/.local/bin/7zipShell
+./packaging/install-file-manager-integration.sh --force    # 覆盖系统级菜单
 ./packaging/install-file-manager-integration.sh --uninstall
 ```
+
+如果已经通过 `.deb` 安装了系统级菜单，本脚本检测到之后只做提示、不再写用户级
+文件（否则右键菜单会出现两份）。要让菜单改用当前构建的可执行文件，加
+`--force`。
 
 如果可执行文件需要额外的私有库（例如源码构建时 `~/local-libs` 里的
 `libxcb-cursor.so.0`），用 `--libdir ~/local-libs` 或把目录放在二进制旁边，
