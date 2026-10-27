@@ -8,7 +8,11 @@
 // translates the console output into Qt signals.
 //
 // Progress lines come from `-bsp1` (progress to stdout) and look like:
-//   "  35%  12 + folder\file.txt"
+//   "  35%  12 + folder\file.txt"   (compressing, + = added)
+//   "  35%   3 - folder\file.txt"   (extracting / testing, - = processed)
+// 7-Zip does not terminate them with a newline: it erases the previous one
+// with backspaces and redraws, so the parser keeps a "current line" and
+// reports progress after every chunk.
 // Everything else is forwarded verbatim through logLine().
 class ArchiveJob : public QObject
 {
@@ -67,6 +71,10 @@ public:
     // overwriting) into clean printable text.  Public for tests.
     static QString sanitizeLine(const QString &line);
 
+    // Public for tests: feeds one raw console chunk exactly as it would
+    // arrive from QProcess, emitting progress() for the line being drawn.
+    void feedConsoleOutput(const QString &chunk);
+
 signals:
     void progress(int percent, const QString &currentFile);
     void logLine(const QString &line);
@@ -76,13 +84,16 @@ private:
     void onReadyReadStdout();
     void onReadyReadStderr();
     void onFinished(int exitCode, QProcess::ExitStatus status);
-    void parseProgressLine(const QString &line);
+
+    void handleLogLine(const QString &line);
+    bool parseProgressLine(const QString &line);
     QStringList buildArguments() const;
 
     Request m_request;
     QProcess *m_process = nullptr;
-    QString m_pending;              // partial line awaiting its newline
+    QString m_line;                 // line currently being written/redrawn
     QString m_lastError;            // first "ERROR: ..." line, if any
     int m_percent = -1;
+    QString m_progressFile;         // last reported file, for de-duplication
     bool m_cancelled = false;
 };

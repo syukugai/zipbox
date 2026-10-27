@@ -16,7 +16,8 @@ void ArchiveJob::start(const Request &request)
     m_request = request;
     m_cancelled = false;
     m_percent = -1;
-    m_pending.clear();
+    m_progressFile.clear();
+    m_line.clear();
     m_lastError.clear();
 
     auto *proc = new QProcess(this);
@@ -164,45 +165,65 @@ QString ArchiveJob::sanitizeLine(const QString &line)
 
 void ArchiveJob::onReadyReadStdout()
 {
-    const QString chunk = QString::fromUtf8(m_process->readAllStandardOutput());
-    m_pending.append(chunk);
-    qsizetype newline = -1;
-    while ((newline = m_pending.indexOf(QLatin1Char('\n'))) >= 0) {
-        QString line = sanitizeLine(m_pending.left(newline));
-        m_pending.remove(0, newline + 1);
-        if (line.isEmpty())
+    feedConsoleOutput(QString::fromUtf8(m_process->readAllStandardOutput()));
+}
+
+void ArchiveJob::feedConsoleOutput(const QString &chunk)
+{
+    for (const QChar ch : chunk) {
+        const ushort u = ch.unicode();
+        if (u == u'\n') {
+            handleLogLine(m_line.trimmed());
+            m_line.clear();
+        } else if (u == u'\r') {
+            m_line.clear();                 // progress redrawn in place
+        } else if (u == u'\b') {
+            if (!m_line.isEmpty())
+                m_line.chop(1);             // erase the previous glyph
+        } else if (ch.category() == QChar::Other_Control) {
             continue;
-        if (m_lastError.isEmpty() && line.startsWith(QLatin1String("ERROR:")))
-            m_lastError = line;
-        parseProgressLine(line);
-        emit logLine(line);
+        } else {
+            m_line.append(ch);
+        }
     }
+    // 7-Zip writes progress without a newline (it erases and redraws), so
+    // the in-progress line already holds the newest percentage.
+    parseProgressLine(m_line.trimmed());
+}
+
+void ArchiveJob::handleLogLine(const QString &line)
+{
+    if (line.isEmpty())
+        return;
+    if (m_lastError.isEmpty() && line.startsWith(QLatin1String("ERROR:")))
+        m_lastError = line;
+    parseProgressLine(line);
+    emit logLine(line);
 }
 
 void ArchiveJob::onReadyReadStderr()
 {
     const QString chunk = QString::fromUtf8(m_process->readAllStandardError());
-    for (const QString &raw : chunk.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        const QString line = sanitizeLine(raw);
-        if (line.isEmpty())
-            continue;
-        if (m_lastError.isEmpty() && line.startsWith(QLatin1String("ERROR:")))
-            m_lastError = line;
-        emit logLine(line);
-    }
+    for (const QString &raw : chunk.split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+        handleLogLine(sanitizeLine(raw));
 }
 
-void ArchiveJob::parseProgressLine(const QString &line)
+bool ArchiveJob::parseProgressLine(const QString &line)
 {
-    // "  35%  12 + path/to/file"
+    // "  35%  12 + path" while adding, "  35%   3 - path" while extracting.
     static const QRegularExpression progressRx(
-        QStringLiteral("^\\s*(\\d{1,3})%\\s+(\\d+)\\s+\\+?\\s*(.*)$"));
+        QStringLiteral("^\\s*(\\d{1,3})%\\s+(\\d+)\\s*([+-]?)\\s*(.*)$"));
     const QRegularExpressionMatch m = progressRx.match(line);
     if (!m.hasMatch())
-        return;
+        return false;
     const int percent = m.captured(1).toInt();
-    m_percent = percent;
-    emit progress(percent, m.captured(3).trimmed());
+    const QString file = m.captured(4).trimmed();
+    if (percent != m_percent || file != m_progressFile) {
+        m_percent = percent;
+        m_progressFile = file;
+        emit progress(percent, file);
+    }
+    return true;
 }
 
 void ArchiveJob::onFinished(int exitCode, QProcess::ExitStatus status)
@@ -210,18 +231,12 @@ void ArchiveJob::onFinished(int exitCode, QProcess::ExitStatus status)
     if (!m_process)
         return;
     // Drain the remaining buffered output.
-    m_pending.append(QString::fromUtf8(m_process->readAllStandardOutput()));
-    m_pending.append(QString::fromUtf8(m_process->readAllStandardError()));
-    for (const QString &raw : m_pending.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        const QString line = sanitizeLine(raw);
-        if (line.isEmpty())
-            continue;
-        if (m_lastError.isEmpty() && line.startsWith(QLatin1String("ERROR:")))
-            m_lastError = line;
-        parseProgressLine(line);
-        emit logLine(line);
-    }
-    m_pending.clear();
+    feedConsoleOutput(QString::fromUtf8(m_process->readAllStandardOutput()));
+    handleLogLine(m_line.trimmed());
+    m_line.clear();
+    const QString errChunk = QString::fromUtf8(m_process->readAllStandardError());
+    for (const QString &raw : errChunk.split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+        handleLogLine(sanitizeLine(raw));
 
     QString message;
     bool ok = (status == QProcess::NormalExit) && (exitCode == 0);

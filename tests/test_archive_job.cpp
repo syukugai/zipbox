@@ -17,6 +17,7 @@ class TestArchiveJob : public QObject
 private slots:
     void initTestCase();
     void sanitizeConsoleOutput();
+    void streamedProgressIsReported();
     void compressListExtractRoundTrip();
     void compressWithPassword();
     void splitVolumeRoundTrip();
@@ -79,6 +80,38 @@ void TestArchiveJob::sanitizeConsoleOutput()
     // Normal text with unicode survives untouched.
     QCOMPARE(ArchiveJob::sanitizeLine(QStringLiteral("\u89e3\u538b \u4e2d\u6587 \u6587\u4ef6.txt")),
              QStringLiteral("\u89e3\u538b \u4e2d\u6587 \u6587\u4ef6.txt"));
+}
+
+void TestArchiveJob::streamedProgressIsReported()
+{
+    ArchiveJob job;
+    QSignalSpy progressSpy(&job, &ArchiveJob::progress);
+
+    // 7-Zip redraws the progress line without a newline: every update first
+    // erases the previous text with backspaces, then writes the new text.
+    const QString first = QStringLiteral("  8% 1 - a/b.txt");
+    const QString erase = QString(first.size(), QChar('\b'))
+                          + QString(first.size(), QLatin1Char(' '))
+                          + QString(first.size(), QChar('\b'));
+
+    job.feedConsoleOutput(QStringLiteral("Extracting archive: x.7z\n"));
+    job.feedConsoleOutput(first);
+    job.feedConsoleOutput(erase + QStringLiteral(" 45% 2 - a/c.txt"));
+    job.feedConsoleOutput(erase + QStringLiteral("100% 2 - a/c.txt") + QLatin1Char('\n'));
+
+    QCOMPARE(progressSpy.count(), 3);
+    QCOMPARE(progressSpy.at(0).at(0).toInt(), 8);
+    QCOMPARE(progressSpy.at(0).at(1).toString(), QStringLiteral("a/b.txt"));
+    QCOMPARE(progressSpy.at(1).at(0).toInt(), 45);
+    QCOMPARE(progressSpy.at(1).at(1).toString(), QStringLiteral("a/c.txt"));
+    QCOMPARE(progressSpy.at(2).at(0).toInt(), 100);
+
+    // Compressing uses '+' instead of '-'; the name must not keep the sign.
+    ArchiveJob compressJob;
+    QSignalSpy addSpy(&compressJob, &ArchiveJob::progress);
+    compressJob.feedConsoleOutput(QStringLiteral("  5% 2 + dir/file.bin"));
+    QCOMPARE(addSpy.count(), 1);
+    QCOMPARE(addSpy.at(0).at(1).toString(), QStringLiteral("dir/file.bin"));
 }
 
 void TestArchiveJob::compressListExtractRoundTrip()
