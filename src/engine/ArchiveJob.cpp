@@ -138,6 +138,10 @@ QStringList ArchiveJob::buildArguments() const
         }
         if (r.threads > 0)
             args << QStringLiteral("-mmt=%1").arg(r.threads);
+        if (!r.memoryLimit.trimmed().isEmpty())
+            args << QStringLiteral("-mmemuse=%1").arg(r.memoryLimit.trimmed());
+        if (r.pathMode == QLatin1String("absolute"))
+            args << QStringLiteral("-spf");
         if (r.deleteAfterCompress)
             args << QStringLiteral("-sdel");
         if (!r.password.isEmpty()) {
@@ -157,6 +161,8 @@ QStringList ArchiveJob::buildArguments() const
         args << (r.restorePaths ? QStringLiteral("x") : QStringLiteral("e"));
         args << QStringLiteral("-o%1").arg(r.outputDir);
         args << QStringLiteral("-ao%1").arg(r.overwriteMode);
+        if (r.eliminateRootDuplication)
+            args << QStringLiteral("-spe");
         if (!r.password.isEmpty())
             args << QStringLiteral("-p%1").arg(r.password);
         if (!r.includeMask.trimmed().isEmpty()) {
@@ -185,6 +191,15 @@ QStringList ArchiveJob::buildArguments() const
             args << QStringLiteral("-p%1").arg(r.password);
         break;
     }
+    }
+
+    // Free-form "Parameters" from the Add dialog, one token per switch.
+    if (!r.extraParams.trimmed().isEmpty()) {
+        const QStringList tokens =
+            r.extraParams.split(QRegularExpression(QStringLiteral("\\s+")),
+                                Qt::SkipEmptyParts);
+        for (const QString &token : tokens)
+            args << token;
     }
 
     if (r.assumeYes)

@@ -1137,7 +1137,67 @@ void MainWindow::addToArchive()
         QMessageBox::warning(this, tr("7zipShell"), tr("Please enter an archive name."));
         return;
     }
-    runJob(dialog.request());
+
+    ArchiveJob::Request request = dialog.request();
+    if (request.pathMode == QLatin1String("none"))
+        request = stageWithoutPaths(request);
+    runJob(request);
+}
+
+// "Path mode: No paths" - stage every file flat in a temporary folder so
+// that the archive stores plain file names without any directories.
+ArchiveJob::Request MainWindow::stageWithoutPaths(ArchiveJob::Request request)
+{
+    auto temp = std::make_shared<QTemporaryDir>();
+    if (!temp->isValid()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create a temporary folder."));
+        return request;
+    }
+
+    QStringList names;
+    QSet<QString> used;
+    const QStringList paths = request.items;
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        QList<QFileInfo> files;
+        if (info.isDir()) {
+            QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::System,
+                            QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                it.next();
+                files.append(it.fileInfo());
+            }
+        } else {
+            files.append(info);
+        }
+
+        for (const QFileInfo &file : std::as_const(files)) {
+            QString name = file.fileName();
+            // Keep names unique inside the flat tree.
+            const QString stem = QFileInfo(name).completeBaseName();
+            const QString suffix = QFileInfo(name).suffix();
+            for (int i = 2; used.contains(name); ++i)
+                name = suffix.isEmpty()
+                           ? QStringLiteral("%1_%2").arg(stem).arg(i)
+                           : QStringLiteral("%1_%2.%3").arg(stem).arg(i).arg(suffix);
+            used.insert(name);
+
+            const QString target = QDir(temp->path()).filePath(name);
+            if (!QFile::link(file.absoluteFilePath(), target))
+                continue;
+            names.append(name);
+        }
+    }
+
+    if (names.isEmpty())
+        return request;
+
+    request.workingDir = temp->path();
+    request.items = names;
+    request.keepAlive = temp;
+    request.pathMode.clear();
+    return request;
 }
 
 void MainWindow::addToArchiveQuick()

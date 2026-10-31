@@ -140,22 +140,22 @@
 | Number of threads | ✅ | |
 | Solid block size | ✅ | `-ms=on/off`（无自定义块大小） |
 | Block size（BCJ2） | ❌ | |
-| **Memory usage limit**（`-mmemuse`，21.06+） | ❌ | |
+| **Memory usage limit**（`-mmemuse`） | ✅ | |
 | Update mode（4 种） | ✅ | `a` / `u` / freshen / sync |
 | Delete files after compression（`-sdel`） | ✅ | |
-| **Path mode**（Full / Relative / No path / Absolute，9.33+） | ❌ | `-spf` 等 |
+| **Path mode**（Full / Relative / No path / Absolute） | ✅ | 绝对路径用 `-spf`；"无路径"由 GUI 平铺后添加 |
 | **Options 按钮**（22.00+）：元数据选择、NTFS 选项（符号链接/硬链接/备用流/文件安全）、"不改变源文件最后访问时间" | ❌ | |
 | Encryption（密码 / 加密文件名） | ✅ | AES-256 |
 | Split to volumes（`-v`） | ✅ | |
 | Exclude files（`-xr!`） | ✅ | |
-| **Parameters 自由输入框**（任意 `-m` 参数） | ❌ | 高级用户用 |
+| **Parameters 自由输入框**（任意开关） | ✅ | 按原样传给引擎 |
 
 ## 7. 解压对话框（Extract）
 
 | 官方选项 | 7zipShell | 备注 |
 |---|:---:|---|
-| Extract to（支持 `*` 被归档名替换） | ◐ | 无 `*` 替换（需要 `-spor/-spoc/-spod`，26.01+） |
-| **Eliminate duplication of root folder**（`-spe`） | ❌ | |
+| Extract to（支持 `*` 被归档名替换） | ✅ | GUI 侧替换为归档名 |
+| **Eliminate duplication of root folder**（`-spe`） | ✅ | |
 | **Path mode**（含 Absolute pathnames） | ❌ | |
 | Overwrite mode（4 种） | ✅ | `-aoa/s/t/u` |
 | Restore file security（WIM） | ⛔ | Windows ACL |
@@ -237,8 +237,9 @@
    剩余：右键拖放菜单
 3. ~~**压缩包内复制/移动条目**、Create File、Link...~~ —— ✅ 已完成
 4. ~~**Flat View**、Folders History（Alt+F12）、Favorites、文件夹书签~~ —— ✅ 已完成
-5. 压缩对话框：**Path mode**、**Memory usage limit**、**Parameters 字段**、Options（元数据）
-6. 解压对话框：**Eliminate duplication of root folder**（`-spe`）、`*` 归档名替换
+5. ~~压缩对话框：Path mode、Memory usage limit、Parameters 字段~~ —— ✅ 已完成
+   （剩 Options 按钮的元数据 / NTFS 选项）
+6. ~~解压对话框：Eliminate duplication of root folder、`*` 归档名替换~~ —— ✅ 已完成
 7. 视图模式（大/小图标、列表、详情）、Auto Refresh、Tab 切换面板、Insert 选择、Select by Type
 8. CRC SHA → `file.sha256` 生成与校验（`-thash`）
 9. Options 对话框补齐（Editor / Folders / Settings 页）
@@ -261,4 +262,5 @@
 - 压缩包内复制/移动（`sub/old.txt` 复制成功、移动后原条目被删除）
 - 新建文件（本地 + 压缩包内）、符号链接与硬链接（inode 一致）、目录硬链接报 EPERM
 - Flat View（`sub/inner.txt`、`sub/old.txt` 平铺显示）、文件夹历史、收藏夹、书签 `Alt+1` 跳转
+- `-mmemuse`、`-spf`、`-spe`、自由 Parameters 确实改变结果（有单测覆盖）
 - 全部 ctest 通过（`SltParser` / `ArchiveJob` / `FileSplitter`）

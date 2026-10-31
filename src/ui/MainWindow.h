@@ -135,6 +135,7 @@ private:
     void renameArchiveEntry();
     void createFolderInArchive();
     void copyArchiveEntries(bool move);
+    ArchiveJob::Request stageWithoutPaths(ArchiveJob::Request request);
     bool archiveIsWritable(FilePanel *panel);
 
     void copySelected(bool move);

@@ -30,6 +30,7 @@ private:
     QLineEdit *m_destEdit = nullptr;
     QComboBox *m_overwriteCombo = nullptr;
     QCheckBox *m_restorePathsCheck = nullptr;
+    QCheckBox *m_eliminateRootCheck = nullptr;
     QLineEdit *m_passwordEdit = nullptr;
     QLineEdit *m_includeMaskEdit = nullptr;
 };

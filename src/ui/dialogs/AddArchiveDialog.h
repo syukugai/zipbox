@@ -37,6 +37,9 @@ private:
     QCheckBox *m_solidCheck = nullptr;
     QComboBox *m_volumeCombo = nullptr;
     QComboBox *m_updateModeCombo = nullptr;
+    QComboBox *m_pathModeCombo = nullptr;
+    QLineEdit *m_memoryEdit = nullptr;
+    QLineEdit *m_parametersEdit = nullptr;
     QLineEdit *m_excludesEdit = nullptr;
     QCheckBox *m_deleteAfterCheck = nullptr;
     QLineEdit *m_passwordEdit = nullptr;

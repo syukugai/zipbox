@@ -143,6 +143,31 @@ AddArchiveDialog::AddArchiveDialog(const QString &defaultArchivePath,
         new QCheckBox(tr("Delete files after compression"), this);
     form->addRow(QString(), m_deleteAfterCheck);
 
+    // Path mode ----------------------------------------------------------
+    m_pathModeCombo = new QComboBox(this);
+    m_pathModeCombo->addItem(tr("Full paths"), QStringLiteral("full"));
+    m_pathModeCombo->addItem(tr("Relative paths"), QStringLiteral("relative"));
+    m_pathModeCombo->addItem(tr("No paths (only file names)"),
+                             QStringLiteral("none"));
+    m_pathModeCombo->addItem(tr("Absolute paths"), QStringLiteral("absolute"));
+    m_pathModeCombo->setToolTip(
+        tr("How the paths of the added files are stored in the archive."));
+    form->addRow(tr("Path mode:"), m_pathModeCombo);
+
+    // Memory limit -------------------------------------------------------
+    m_memoryEdit = new QLineEdit(this);
+    m_memoryEdit->setPlaceholderText(tr("no limit"));
+    m_memoryEdit->setToolTip(
+        tr("Limit the RAM used for compressing, e.g. 2g or 512m."));
+    form->addRow(tr("Memory limit:"), m_memoryEdit);
+
+    // Extra parameters ---------------------------------------------------
+    m_parametersEdit = new QLineEdit(this);
+    m_parametersEdit->setPlaceholderText(tr("e.g. -mf=BCJ2 -mmt=2"));
+    m_parametersEdit->setToolTip(
+        tr("Additional 7-Zip switches, passed to the engine as given."));
+    form->addRow(tr("Parameters:"), m_parametersEdit);
+
     layout->addLayout(form);
 
     // Encryption -----------------------------------------------------------
@@ -257,6 +282,9 @@ ArchiveJob::Request AddArchiveDialog::request() const
     request.solid = m_solidCheck->isChecked();
     request.updateMode = m_updateModeCombo->currentData().toString();
     request.deleteAfterCompress = m_deleteAfterCheck->isChecked();
+    request.pathMode = m_pathModeCombo->currentData().toString();
+    request.memoryLimit = m_memoryEdit->text().trimmed();
+    request.extraParams = m_parametersEdit->text().trimmed();
     request.password = m_passwordEdit->text();
     request.encryptNames = request.format == QLatin1String("7z")
                            && m_encryptNamesCheck->isChecked();

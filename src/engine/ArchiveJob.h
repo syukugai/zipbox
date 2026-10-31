@@ -55,6 +55,20 @@ public:
         // Delete the source files once they are stored (-sdel).
         bool deleteAfterCompress = false;
 
+        // Memory usage limit for compressing/decompressing, e.g. "4g"
+        // (-mmemuse=).  Empty = no limit.
+        QString memoryLimit;
+
+        // How the given paths are stored in the archive:
+        //   ""        : full paths as given (7-Zip default)
+        //   "none"    : only file names, folders are dropped
+        //   "absolute": fully qualified paths (-spf)
+        QString pathMode;
+
+        // Extra switches passed to 7-Zip verbatim ("Parameters" field of
+        // the Add dialog), e.g. "-mf=BCJ2 -mmt=2".
+        QString extraParams;
+
         // Compress into an existing archive (7z a): the format, solid mode
         // and volume size come from the archive, so they are not passed.
         bool append = false;
@@ -76,6 +90,10 @@ public:
                                                       // t=autoRename, u=rename
         bool restorePaths = true;   // -x vs -e
         QString includeMask;        // empty = all
+
+        // -spe: drop the root folder when the archive has a single root
+        // folder with the same name as the output folder.
+        bool eliminateRootDuplication = false;
 
         // Test
         QString listFile;           // optional @listfile with entry names

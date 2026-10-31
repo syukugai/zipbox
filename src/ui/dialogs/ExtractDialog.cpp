@@ -5,6 +5,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QLabel>
@@ -29,6 +30,8 @@ ExtractDialog::ExtractDialog(const QString &archivePath,
     // Destination ----------------------------------------------------------
     auto *destRow = new QHBoxLayout;
     m_destEdit = new QLineEdit(defaultDestination, this);
+    m_destEdit->setToolTip(
+        tr("A * in the path is replaced by the name of the archive."));
     destRow->addWidget(m_destEdit, 1);
     auto *browseButton = new QPushButton(tr("Browse..."), this);
     connect(browseButton, &QPushButton::clicked, this,
@@ -52,6 +55,13 @@ ExtractDialog::ExtractDialog(const QString &archivePath,
     m_restorePathsCheck->setToolTip(
         tr("Uncheck to extract the selected files without their folders."));
     form->addRow(QString(), m_restorePathsCheck);
+
+    m_eliminateRootCheck =
+        new QCheckBox(tr("Eliminate duplication of root folder"), this);
+    m_eliminateRootCheck->setToolTip(
+        tr("If the archive has a single root folder with the same name as "
+           "the output folder, extract its contents directly."));
+    form->addRow(QString(), m_eliminateRootCheck);
 
     layout->addLayout(form);
 
@@ -107,7 +117,14 @@ ArchiveJob::Request ExtractDialog::request() const
     request.type = ArchiveJob::Type::Extract;
     request.archive = m_archivePath;
     request.items = m_selectedItems;
-    request.outputDir = destination();
+    // Windows 7-Zip replaces a "*" in the destination with the archive name.
+    QString output = destination();
+    const QString base =
+        QFileInfo(m_archivePath).completeBaseName();
+    output.replace(QLatin1Char('*'), base);
+    request.outputDir = output;
+
+    request.eliminateRootDuplication = m_eliminateRootCheck->isChecked();
     request.overwriteMode = m_overwriteCombo->currentData().toString();
     request.restorePaths = m_restorePathsCheck->isChecked();
     request.password = m_passwordEdit->text();
