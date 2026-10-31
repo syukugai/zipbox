@@ -98,6 +98,7 @@ QList<FileRow> FileScanner::scanFlat(const QString &path, bool showHidden,
                                     int maxRows)
 {
     QList<FileRow> rows;
+    rows.reserve(qMin(maxRows, 100000));
     const QDir root(path);
     if (!root.exists())
         return rows;
@@ -106,10 +107,10 @@ QList<FileRow> FileScanner::scanFlat(const QString &path, bool showHidden,
     // follows symlinked folders, so a circular link would make it recurse
     // for ever and the process would be killed for using all the memory.
     QSet<QString> visited;
-    QList<QDir> pending;
+    QList<QPair<QDir, QString>> pending;   // directory + its relative prefix
     const QString canonicalRoot = QFileInfo(path).canonicalFilePath();
     visited.insert(canonicalRoot.isEmpty() ? path : canonicalRoot);
-    pending.append(root);
+    pending.append(qMakePair(root, QString()));
 
     QDir::Filters filters = QDir::AllEntries | QDir::NoDotAndDotDot
                             | QDir::System;
@@ -117,22 +118,52 @@ QList<FileRow> FileScanner::scanFlat(const QString &path, bool showHidden,
         filters |= QDir::Hidden;
 
     while (!pending.isEmpty() && rows.size() < maxRows) {
-        const QDir dir = pending.takeLast();
+        const auto current = pending.takeLast();
+        const QDir &dir = current.first;
+        const QString &prefix = current.second;
+        // Unsorted (NOT QDir::NoSort, which is -1 and turns every sort
+        // flag on): the result is sorted once at the end anyway.
         const QFileInfoList entries =
-            dir.entryInfoList(filters, QDir::Name | QDir::IgnoreCase);
+            dir.entryInfoList(filters, QDir::Unsorted);
         for (const QFileInfo &info : entries) {
             if (rows.size() >= maxRows)
                 break;
             if (info.isDir()) {
-                const QString canonical = info.canonicalFilePath();
-                if (canonical.isEmpty() || visited.contains(canonical))
-                    continue;          // circular link or broken link
-                visited.insert(canonical);
-                pending.append(QDir(info.absoluteFilePath()));
+                // Only symbolic links can make a cycle, and only they need
+                // the (expensive) canonical path to detect one.
+                QString key;
+                if (info.isSymLink()) {
+                    key = info.canonicalFilePath();
+                    if (key.isEmpty() || visited.contains(key))
+                        continue;      // circular link or broken link
+                } else {
+                    key = info.absoluteFilePath();
+                }
+                visited.insert(key);
+                const QString name = prefix.isEmpty() ? info.fileName()
+                                                      : prefix + QLatin1Char('/')
+                                                            + info.fileName();
+                pending.append(qMakePair(QDir(info.absoluteFilePath()), name));
                 continue;
             }
-            FileRow row = rowForFile(info);
-            row.name = root.relativeFilePath(info.absoluteFilePath());
+            // Flat View shows hundreds of thousands of rows, so the two
+            // metadata fields that need their own stat() per file are left
+            // empty and filled on demand for the rows actually displayed
+            // (see FileTableModel::ensureMetadata).
+            FileRow row;
+            row.name = prefix.isEmpty() ? info.fileName()
+                                        : prefix + QLatin1Char('/')
+                                              + info.fileName();
+            row.fullPath = info.absoluteFilePath();
+            row.isDir = false;
+            row.isSymLink = info.isSymLink();
+            row.size = quint64(info.size());
+            row.type = typeName(row.name, false);
+            if (row.isSymLink) {
+                row.linkTarget = info.symLinkTarget();
+                if (!row.linkTarget.isEmpty())
+                    row.type = tr("Link");
+            }
             rows.append(row);
         }
     }
@@ -152,7 +183,9 @@ FileRow FileScanner::rowForFile(const QFileInfo &info)
     row.isSymLink = info.isSymLink();
     row.modified = info.lastModified();
     row.size = row.isDir ? 0 : quint64(info.size());
-    row.attributes = permissionString(row.fullPath);
+    // Permission text from the data QFileInfo already read: a fresh stat()
+    // per file made listing a large tree noticeably slow.
+    row.attributes = permissionString(info);
     row.type = typeName(row.name, row.isDir);
     if (row.isSymLink) {
         row.linkTarget = info.symLinkTarget();
@@ -167,6 +200,27 @@ QString FileScanner::typeName(const QString &name, bool isDir)
     if (isDir)
         return tr("File Folder");
 
+    // The type only depends on the extension, and a tree can hold hundreds
+    // of thousands of files with a handful of extensions.  Resolving it
+    // each time costs a QFileInfo plus one or two tr() lookups, which is
+    // what made listing a large folder take seconds.
+    // thread_local: the flat listing runs on a worker thread while the GUI
+    // thread lists directories too, and a plain static QHash written from
+    // both ends corrupts the heap ("double free or corruption").
+    thread_local static QHash<QString, QString> cache;
+    const qsizetype firstDot = name.indexOf(QLatin1Char('.'));
+    const QString key = firstDot < 0 ? QString() : name.mid(firstDot);
+    const auto cached = cache.constFind(key);
+    if (cached != cache.constEnd())
+        return cached.value();
+
+    const QString result = typeNameUncached(name);
+    cache.insert(key, result);
+    return result;
+}
+
+QString FileScanner::typeNameUncached(const QString &name)
+{
     const QFileInfo info(name);
     const QString suffix = info.suffix();
     const QString archiveType = SevenZ::archiveTypeForExtension(suffix);
@@ -193,6 +247,34 @@ QString FileScanner::typeNameForEntry(const FileRow &row)
     if (row.isDir)
         return tr("File Folder");
     return typeName(row.name, false);
+}
+
+QString FileScanner::permissionText(bool isDir, bool isSymLink,
+                                   QFileDevice::Permissions perms)
+{
+    QString result;
+    result += isDir ? QLatin1Char('d')
+              : isSymLink ? QLatin1Char('l')
+                          : QLatin1Char('-');
+    const struct {
+        QFileDevice::Permission perm;
+        char ch;
+    } map[] = {
+        {QFileDevice::ReadUser, 'r'},   {QFileDevice::WriteUser, 'w'},
+        {QFileDevice::ExeUser, 'x'},    {QFileDevice::ReadGroup, 'r'},
+        {QFileDevice::WriteGroup, 'w'}, {QFileDevice::ExeGroup, 'x'},
+        {QFileDevice::ReadOther, 'r'},  {QFileDevice::WriteOther, 'w'},
+        {QFileDevice::ExeOther, 'x'},
+    };
+    for (const auto &entry : map)
+        result += (perms & entry.perm) ? QLatin1Char(entry.ch)
+                                       : QLatin1Char('-');
+    return result;
+}
+
+QString FileScanner::permissionString(const QFileInfo &info)
+{
+    return permissionText(info.isDir(), info.isSymLink(), info.permissions());
 }
 
 QString FileScanner::permissionString(const QString &path)

@@ -50,8 +50,11 @@ public:
     Totals totalsFor(const QList<int> &rows) const;   // empty = all rows
 
 private:
+    // Flat View rows arrive without the fields that need a stat() per
+    // file; they are computed when a visible row asks for them.
+    void ensureMetadata(int row) const;
     QIcon iconForRow(const FileRow &row) const;
 
-    QList<FileRow> m_rows;
+    mutable QList<FileRow> m_rows;
     mutable QHash<QString, QIcon> m_iconCache;
 };

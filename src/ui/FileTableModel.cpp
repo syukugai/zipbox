@@ -1,4 +1,5 @@
 #include "ui/FileTableModel.h"
+#include <QFileInfo>
 #include "engine/FileScanner.h"
 
 #include <QApplication>
@@ -103,6 +104,18 @@ QIcon FileTableModel::iconForRow(const FileRow &row) const
     return icon;
 }
 
+void FileTableModel::ensureMetadata(int row) const
+{
+    if (row < 0 || row >= m_rows.size())
+        return;
+    FileRow &entry = m_rows[row];
+    if (entry.fullPath.isEmpty() || entry.isDotDot || entry.isVirtualDir)
+        return;
+    const QFileInfo info(entry.fullPath);
+    entry.modified = info.lastModified();
+    entry.attributes = FileScanner::permissionString(info);
+}
+
 QVariant FileTableModel::data(const QModelIndex &index, int role) const
 {
     if (!index.isValid() || index.row() >= m_rows.size())
@@ -121,10 +134,14 @@ QVariant FileTableModel::data(const QModelIndex &index, int role) const
         case ColType:
             return row.type;
         case ColModified:
+            if (!row.modified.isValid())
+                ensureMetadata(index.row());
             return row.modified.isValid()
                        ? row.modified.toString(QStringLiteral("yyyy-MM-dd hh:mm:ss"))
                        : QVariant();
         case ColAttributes:
+            if (row.attributes.isEmpty())
+                ensureMetadata(index.row());
             return row.attributes;
         case ColCRC:
             return row.crc;

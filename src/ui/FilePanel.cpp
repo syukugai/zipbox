@@ -45,7 +45,7 @@ namespace {
 constexpr int kNavIconSize = 18;
 // Flat View walks whole trees; keep the list bounded so a huge folder
 // cannot exhaust the memory.
-constexpr int kMaxFlatRows = 200000;
+constexpr int kMaxFlatRows = 100000;
 constexpr int kNavButtonSize = 28;
 
 // QTableView::startDrag is protected and the view swallows drop events, so
@@ -413,6 +413,41 @@ void FilePanel::navigateTo(const QString &path)
 
 // Flat View: one row per file below `innerDir`, name shown as the full
 // path inside the archive (no folder rows, no "..").
+// Flat View scans whole trees (a home directory can hold millions of
+// files), so the walk runs on a worker thread and the table is filled when
+// it is done.  Doing it here froze the whole application.
+void FilePanel::loadLocalFlat(const QString &path)
+{
+    if (m_flatLoading)
+        return;
+    m_flatLoading = true;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    m_statusLabel->setText(tr("Scanning %1 ...").arg(path));
+
+    auto *watcher = new QFutureWatcher<QList<FileRow>>(this);
+    const bool showHidden = AppSettings::showHidden();
+    connect(watcher, &QFutureWatcherBase::finished, this,
+            [this, watcher, path]() {
+                const QList<FileRow> rows = watcher->result();
+                watcher->deleteLater();
+                m_flatLoading = false;
+                QApplication::restoreOverrideCursor();
+                // The panel may have moved elsewhere while scanning.
+                if (m_mode == Mode::Local && m_currentPath == path) {
+                    m_model->setRows(rows);
+                    updateStatusText();
+                    if (rows.size() >= kMaxFlatRows)
+                        m_statusLabel->setText(
+                            tr("Flat view is limited to %1 files.")
+                                .arg(kMaxFlatRows));
+                }
+                emit statusChanged();
+            });
+    watcher->setFuture(QtConcurrent::run([path, showHidden]() {
+        return FileScanner::scanFlat(path, showHidden, kMaxFlatRows);
+    }));
+}
+
 void FilePanel::loadArchiveFlat(const QString &innerDir)
 {
     QList<FileRow> rows;
@@ -455,11 +490,7 @@ void FilePanel::loadLocal(const QString &path)
     QList<FileRow> rows;
 
     if (m_flatView) {
-        // Flat View: every file below this folder (see FileScanner::scanFlat
-        // for the loop-safe walk).
-        m_model->setRows(
-            FileScanner::scanFlat(path, AppSettings::showHidden(), kMaxFlatRows));
-        updateStatusText();
+        loadLocalFlat(path);
         return;
     }
 

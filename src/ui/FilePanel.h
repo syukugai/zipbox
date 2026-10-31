@@ -112,6 +112,7 @@ private:
     void loadLocal(const QString &path);
     void loadArchiveDir(const QString &innerDir);
     void loadArchiveFlat(const QString &innerDir);
+    void loadLocalFlat(const QString &path);
     void startArchiveListing(const QString &archivePath, const QString &password,
                              bool keepDir = false);
     void rebuildArchiveRows();
@@ -143,6 +144,7 @@ private:
     QString m_archiveFile;
     QString m_archivePassword;
     bool m_flatView = false;
+    bool m_flatLoading = false;
     QString m_archiveDir;                      // current dir inside archive
     QVector<ArchiveEntry> m_archiveEntries;    // full listing
     QSet<QString> m_archiveDirs;               // explicit + implied directories
