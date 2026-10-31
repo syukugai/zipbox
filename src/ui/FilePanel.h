@@ -52,6 +52,14 @@ public:
     // the password.  Used after the archive was modified.
     void reloadArchive();
 
+    // Flat View (View > Flat View): show every file below the current
+    // folder in one list instead of one directory level.
+    void setFlatView(bool on);
+    bool isFlatView() const { return m_flatView; }
+
+    // Folders visited in this panel (View > Folders History).
+    QStringList history() const { return m_history; }
+
     // Selection
     QList<int> selectedModelRows() const;
     QList<FileRow> selectedFileRows() const;
@@ -94,6 +102,7 @@ private:
     void buildUi();
     void loadLocal(const QString &path);
     void loadArchiveDir(const QString &innerDir);
+    void loadArchiveFlat(const QString &innerDir);
     void startArchiveListing(const QString &archivePath, const QString &password,
                              bool keepDir = false);
     void rebuildArchiveRows();
@@ -124,6 +133,7 @@ private:
     QString m_currentPath;
     QString m_archiveFile;
     QString m_archivePassword;
+    bool m_flatView = false;
     QString m_archiveDir;                      // current dir inside archive
     QVector<ArchiveEntry> m_archiveEntries;    // full listing
     QSet<QString> m_archiveDirs;               // explicit + implied directories

@@ -96,16 +96,16 @@
 | Large Icons / Small Icons / List / Details | Ctrl+1…4 | ◐ | 仅 Details（表格） |
 | Sort by Name / Type / Date / Size | Ctrl+F3…F6 | ◐ | 仅可点表头排序 |
 | Unsorted | Ctrl+F7 | ❌ | |
-| Flat View（平铺显示压缩包内所有文件） | — | ❌ | |
+| Flat View（平铺显示所有文件） | — | ✅ | 压缩包内与本地目录都支持，名称显示为完整路径 |
 | 2 Panels | F9 | ✅ | |
 | Toolbars（工具栏开关子菜单） | — | ❌ | |
 | Open Root Folder | \ | ◐ | 我们是根按钮 / 根目录项 |
 | Up One Level | Backspace | ✅ | |
-| Folders History... | Alt+F12 | ❌ | 我们只有"后退"，无历史对话框 |
+| Folders History... | Alt+F12 | ✅ | 双击列表项跳转 |
 | Refresh | Ctrl+R | ✅ | |
 | Auto Refresh | — | ❌ | 文件变动自动刷新 |
-| Favorites 菜单（Add folder to Favorites） | — | ❌ | |
-| 文件夹书签 | Ctrl+0…9 | ❌ | |
+| Favorites 菜单（Add folder to Favorites） | — | ✅ | 添加 / 打开 / 移除 |
+| 文件夹书签 | Alt+0…9 | ✅ | `Alt+0..9` 打开、`Shift+Alt+0..9` 设置，与 Windows 一致 |
 
 ## 4. Tools / Help
 
@@ -236,7 +236,7 @@
 2. ~~**拖放**~~ —— ✅ 已完成：拖出（本地/压缩包）、拖入（复制/移动/加进压缩包），含目标文件夹行识别
    剩余：右键拖放菜单
 3. ~~**压缩包内复制/移动条目**、Create File、Link...~~ —— ✅ 已完成
-4. **Flat View**、Folders History（Alt+F12）、Favorites、文件夹书签（Ctrl+0…9）
+4. ~~**Flat View**、Folders History（Alt+F12）、Favorites、文件夹书签~~ —— ✅ 已完成
 5. 压缩对话框：**Path mode**、**Memory usage limit**、**Parameters 字段**、Options（元数据）
 6. 解压对话框：**Eliminate duplication of root folder**（`-spe`）、`*` 归档名替换
 7. 视图模式（大/小图标、列表、详情）、Auto Refresh、Tab 切换面板、Insert 选择、Select by Type
@@ -260,4 +260,5 @@
 - 拖放：本地文件拖到文件夹行被移动进去；压缩包内条目拖出走临时目录、拖回写入压缩包
 - 压缩包内复制/移动（`sub/old.txt` 复制成功、移动后原条目被删除）
 - 新建文件（本地 + 压缩包内）、符号链接与硬链接（inode 一致）、目录硬链接报 EPERM
+- Flat View（`sub/inner.txt`、`sub/old.txt` 平铺显示）、文件夹历史、收藏夹、书签 `Alt+1` 跳转
 - 全部 ctest 通过（`SltParser` / `ArchiveJob` / `FileSplitter`）

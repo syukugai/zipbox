@@ -30,6 +30,7 @@
 #include <QIcon>
 #include <QInputDialog>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QMenu>
 #include <QMenuBar>
@@ -243,14 +244,14 @@ void MainWindow::buildActions()
     // Windows 7-Zip: Enter opens the selected folder / archive, Backspace
     // leaves it (Ctrl+PgDn / Ctrl+PgUp are the equivalents).
     m_openInsideAction = new QAction(tr("Open Inside"), this);
-    m_openInsideAction->setShortcuts({QKeySequence(Qt::Key_Return),
-                                      QKeySequence(Qt::CTRL | Qt::Key_PageDown)});
+    // Enter is handled by the file table itself so that it does not steal
+    // the key from the path edit and from dialogs.
+    m_openInsideAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageDown));
     connect(m_openInsideAction, &QAction::triggered, this,
             &MainWindow::openInside);
 
     m_openOutsideAction = new QAction(tr("Open Outside"), this);
-    m_openOutsideAction->setShortcuts({QKeySequence(Qt::Key_Backspace),
-                                       QKeySequence(Qt::CTRL | Qt::Key_PageUp)});
+    m_openOutsideAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageUp));
     connect(m_openOutsideAction, &QAction::triggered, this,
             &MainWindow::openOutside);
 
@@ -270,6 +271,35 @@ void MainWindow::buildActions()
 
     m_linkAction = new QAction(tr("Link..."), this);
     connect(m_linkAction, &QAction::triggered, this, &MainWindow::createLink);
+
+    // Windows 7-Zip's View menu extras.
+    m_flatViewAction = new QAction(tr("Flat View"), this);
+    m_flatViewAction->setCheckable(true);
+    connect(m_flatViewAction, &QAction::toggled, this,
+            &MainWindow::toggleFlatView);
+
+    m_historyAction = new QAction(tr("Folders History..."), this);
+    m_historyAction->setShortcut(QKeySequence(QStringLiteral("Alt+F12")));
+    connect(m_historyAction, &QAction::triggered, this,
+            &MainWindow::showFoldersHistory);
+
+    // Folder bookmarks: Alt+0..9 opens a slot, Shift+Alt+0..9 stores one.
+    for (int i = 0; i < 10; ++i) {
+        const int slot = i;
+        auto *open = new QAction(tr("Open folder bookmark %1").arg(i), this);
+        open->setShortcut(QKeySequence(
+            QStringLiteral("Alt+%1").arg(i)));
+        connect(open, &QAction::triggered, this,
+                [this, slot]() { openBookmark(slot); });
+        addAction(open);
+
+        auto *store = new QAction(tr("Create folder bookmark %1").arg(i), this);
+        store->setShortcut(QKeySequence(
+            QStringLiteral("Shift+Alt+%1").arg(i)));
+        connect(store, &QAction::triggered, this,
+                [this, slot]() { setBookmark(slot); });
+        addAction(store);
+    }
 
     m_splitAction = new QAction(tr("Split File..."), this);
     connect(m_splitAction, &QAction::triggered, this, &MainWindow::splitFile);
@@ -449,6 +479,29 @@ void MainWindow::buildMenus()
     viewMenu->addAction(m_dualPanelAction);
     viewMenu->addAction(m_hiddenAction);
     viewMenu->addSeparator();
+    viewMenu->addAction(m_flatViewAction);
+    viewMenu->addSeparator();
+    viewMenu->addAction(m_historyAction);
+    m_favoritesMenu = viewMenu->addMenu(tr("Favorites"));
+    connect(m_favoritesMenu, &QMenu::aboutToShow, this, [this]() {
+        m_favoritesMenu->clear();
+        m_favoritesMenu->addAction(tr("Add folder to Favorites"), this,
+                                   &MainWindow::addFavorite);
+        const QStringList paths = AppSettings::favorites();
+        if (!paths.isEmpty()) {
+            m_favoritesMenu->addSeparator();
+            for (const QString &path : paths) {
+                m_favoritesMenu->addAction(path, this, [this, path]() {
+                    activePanel()->navigateTo(path);
+                });
+            }
+            m_favoritesMenu->addSeparator();
+            m_favoritesMenu->addAction(tr("Remove current folder"), this,
+                                       &MainWindow::removeFavorite);
+        }
+    });
+    viewMenu->addSeparator();
+
     QMenu *languageMenu = viewMenu->addMenu(tr("Language"));
     languageMenu->addAction(QStringLiteral("English"), this,
                             [this]() { changeLanguageTo(QStringLiteral("en")); });
@@ -1758,6 +1811,113 @@ void MainWindow::createLink()
     }
     statusBar()->showMessage(tr("Created link: %1").arg(name), 6000);
     panel->refresh();
+}
+
+// -----------------------------------------------------------------------
+// View extras: Flat View, folder history, favorites, bookmarks
+// -----------------------------------------------------------------------
+
+void MainWindow::toggleFlatView()
+{
+    const bool on = m_flatViewAction->isChecked();
+    for (FilePanel *panel : {m_leftPanel, m_rightPanel})
+        panel->setFlatView(on);
+}
+
+void MainWindow::showFoldersHistory()
+{
+    FilePanel *panel = activePanel();
+    const QStringList paths = panel->history();
+    if (paths.isEmpty()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("No folders have been visited yet."));
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Folders History"));
+    dialog.resize(520, 380);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(new QLabel(tr("Double-click a folder to open it:"),
+                                 &dialog));
+
+    auto *list = new QListWidget(&dialog);
+    for (const QString &path : paths)
+        list->addItem(path);
+    list->setCurrentRow(list->count() - 1);
+    layout->addWidget(list, 1);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    buttons->button(QDialogButtonBox::Close)->setText(tr("Close"));
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    layout->addWidget(buttons);
+
+    connect(list, &QListWidget::itemDoubleClicked, this,
+            [&dialog, panel, list]() {
+                const QListWidgetItem *item = list->currentItem();
+                if (!item)
+                    return;
+                panel->navigateTo(item->text());
+                dialog.accept();
+            });
+
+    dialog.exec();
+}
+
+void MainWindow::addFavorite()
+{
+    const QString path = activePanel()->currentPath();
+    if (path.isEmpty())
+        return;
+    QStringList paths = AppSettings::favorites();
+    if (paths.contains(path)) {
+        statusBar()->showMessage(tr("Already in Favorites: %1").arg(path),
+                                 6000);
+        return;
+    }
+    paths.append(path);
+    paths.sort(Qt::CaseInsensitive);
+    AppSettings::setFavorites(paths);
+    statusBar()->showMessage(tr("Added to Favorites: %1").arg(path), 6000);
+}
+
+void MainWindow::removeFavorite()
+{
+    const QString path = activePanel()->currentPath();
+    QStringList paths = AppSettings::favorites();
+    if (paths.removeAll(path) == 0) {
+        statusBar()->showMessage(tr("Not in Favorites: %1").arg(path), 6000);
+        return;
+    }
+    AppSettings::setFavorites(paths);
+    statusBar()->showMessage(tr("Removed from Favorites: %1").arg(path), 6000);
+}
+
+void MainWindow::openBookmark(int index)
+{
+    const QString path = AppSettings::bookmark(index);
+    if (path.isEmpty()) {
+        statusBar()->showMessage(tr("Bookmark %1 is empty.").arg(index), 6000);
+        return;
+    }
+    if (!QFileInfo::exists(path)) {
+        statusBar()->showMessage(
+            tr("Bookmark %1 points to a missing folder: %2").arg(index).arg(path),
+            6000);
+        return;
+    }
+    activePanel()->navigateTo(path);
+}
+
+void MainWindow::setBookmark(int index)
+{
+    const QString path = activePanel()->currentPath();
+    if (path.isEmpty())
+        return;
+    AppSettings::setBookmark(index, path);
+    statusBar()->showMessage(
+        tr("Bookmark %1 = %2").arg(index).arg(path), 6000);
 }
 
 // ---------------------------------------------------------------------------

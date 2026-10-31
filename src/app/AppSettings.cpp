@@ -92,6 +92,26 @@ void AppSettings::setConfirmExit(bool on)
     store().setValue(QStringLiteral("ui/confirmExit"), on);
 }
 
+QStringList AppSettings::favorites()
+{
+    return store().value(QStringLiteral("favorites")).toStringList();
+}
+
+void AppSettings::setFavorites(const QStringList &paths)
+{
+    store().setValue(QStringLiteral("favorites"), paths);
+}
+
+QString AppSettings::bookmark(int index)
+{
+    return store().value(QStringLiteral("bookmark%1").arg(index)).toString();
+}
+
+void AppSettings::setBookmark(int index, const QString &path)
+{
+    store().setValue(QStringLiteral("bookmark%1").arg(index), path);
+}
+
 QString AppSettings::lastDirectory()
 {
     return store()

@@ -10,6 +10,7 @@
 
 class FilePanel;
 class QLabel;
+class QMenu;
 class QSplitter;
 
 class MainWindow : public QMainWindow
@@ -60,6 +61,12 @@ private slots:
     void combineFile();
     void createFile();
     void createLink();
+    void toggleFlatView();
+    void showFoldersHistory();
+    void addFavorite();
+    void removeFavorite();
+    void openBookmark(int index);
+    void setBookmark(int index);
 
     // Edit
     void selectAllFiles();
@@ -156,6 +163,9 @@ private:
     QAction *m_combineAction = nullptr;
     QAction *m_createFileAction = nullptr;
     QAction *m_linkAction = nullptr;
+    QAction *m_flatViewAction = nullptr;
+    QAction *m_historyAction = nullptr;
+    QMenu *m_favoritesMenu = nullptr;
     QAction *m_copyToAction = nullptr;
     QAction *m_moveToAction = nullptr;
     QAction *m_extractAction = nullptr;

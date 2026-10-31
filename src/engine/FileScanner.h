@@ -3,6 +3,7 @@
 #include "engine/FileRow.h"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QList>
 #include <QString>
 
@@ -15,6 +16,9 @@ class FileScanner
 public:
     // Local directory listing.  Adds a ".." row when the path has a parent.
     static QList<FileRow> scanDirectory(const QString &path, bool showHidden);
+
+    // One row for a file or directory on disk (name and full path are set).
+    static FileRow rowForFile(const QFileInfo &info);
 
     // Type name for a local file / directory.
     static QString typeName(const QString &name, bool isDir);

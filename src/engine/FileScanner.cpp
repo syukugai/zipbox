@@ -86,24 +86,28 @@ QList<FileRow> FileScanner::scanDirectory(const QString &path, bool showHidden)
     for (const QFileInfo &info : entries) {
         if (!showHidden && info.isHidden())
             continue;
-
-        FileRow row;
-        row.name = info.fileName();
-        row.fullPath = info.absoluteFilePath();
-        row.isDir = info.isDir();
-        row.isSymLink = info.isSymLink();
-        row.modified = info.lastModified();
-        row.size = row.isDir ? 0 : quint64(info.size());
-        row.attributes = permissionString(row.fullPath);
-        row.type = typeName(row.name, row.isDir);
-        if (row.isSymLink) {
-            row.linkTarget = info.symLinkTarget();
-            if (!row.linkTarget.isEmpty())
-                row.type = tr("Link");
-        }
-        rows.append(row);
+        rows.append(rowForFile(info));
     }
     return rows;
+}
+
+FileRow FileScanner::rowForFile(const QFileInfo &info)
+{
+    FileRow row;
+    row.name = info.fileName();
+    row.fullPath = info.absoluteFilePath();
+    row.isDir = info.isDir();
+    row.isSymLink = info.isSymLink();
+    row.modified = info.lastModified();
+    row.size = row.isDir ? 0 : quint64(info.size());
+    row.attributes = permissionString(row.fullPath);
+    row.type = typeName(row.name, row.isDir);
+    if (row.isSymLink) {
+        row.linkTarget = info.symLinkTarget();
+        if (!row.linkTarget.isEmpty())
+            row.type = tr("Link");
+    }
+    return row;
 }
 
 QString FileScanner::typeName(const QString &name, bool isDir)

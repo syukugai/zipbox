@@ -40,6 +40,15 @@ public:
     static QString lastDirectory();
     static void setLastDirectory(const QString &path);
 
+    // Favorite folders (View > Favorites).
+    static QStringList favorites();
+    static void setFavorites(const QStringList &paths);
+
+    // Folder bookmarks: one slot per digit, Alt+0..9 opens, Shift+Alt+0..9
+    // stores the current folder (same scheme as Windows 7-Zip).
+    static QString bookmark(int index);
+    static void setBookmark(int index, const QString &path);
+
     static QString defaultExtractDir();
     static void setDefaultExtractDir(const QString &path);
 

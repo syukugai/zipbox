@@ -13,6 +13,7 @@
 #include <QDragMoveEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDirIterator>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -34,6 +35,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 #include <QFutureWatcher>
 #include <QtConcurrentRun>
 
@@ -51,6 +54,8 @@ public:
     std::function<bool(const QMimeData *)> accepts;
     std::function<void(const QList<QUrl> &, Qt::DropAction, const QPoint &)>
         onDrop;
+    std::function<void()> onActivate;   // Enter: open folder / archive
+    std::function<void()> onBack;       // Backspace: one level up
 
     explicit FileTableView(QWidget *parent = nullptr)
         : QTableView(parent)
@@ -62,6 +67,31 @@ protected:
     {
         if (onDrag)
             onDrag();
+    }
+
+    // Enter and Backspace belong to the file list only: as global
+    // shortcuts they would swallow the keys from the path edit and from
+    // dialogs (Backspace would "go up" instead of erasing a character).
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        switch (event->key()) {
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            if (onActivate) {
+                onActivate();
+                return;
+            }
+            break;
+        case Qt::Key_Backspace:
+            if (onBack) {
+                onBack();
+                return;
+            }
+            break;
+        default:
+            break;
+        }
+        QTableView::keyPressEvent(event);
     }
 
     void dragEnterEvent(QDragEnterEvent *event) override
@@ -208,6 +238,8 @@ void FilePanel::buildUi()
     table->setDragDropMode(QAbstractItemView::DragDrop);
     table->setDefaultDropAction(Qt::CopyAction);
     table->onDrag = [this]() { startRowDrag(); };
+    table->onActivate = [this]() { emit openRequested(currentFileRow()); };
+    table->onBack = [this]() { goUp(); };
     table->accepts = [this](const QMimeData *mime) {
         return mime && mime->hasUrls();
     };
@@ -359,9 +391,72 @@ void FilePanel::navigateTo(const QString &path)
     emit statusChanged();
 }
 
+// Flat View: one row per file below `innerDir`, name shown as the full
+// path inside the archive (no folder rows, no "..").
+void FilePanel::loadArchiveFlat(const QString &innerDir)
+{
+    QList<FileRow> rows;
+    const QString prefix =
+        innerDir.isEmpty() ? QString() : innerDir + QLatin1Char('/');
+
+    for (const ArchiveEntry &entry : std::as_const(m_archiveEntries)) {
+        if (entry.isDir)
+            continue;
+        if (!prefix.isEmpty() && !entry.path.startsWith(prefix))
+            continue;
+
+        FileRow row;
+        row.name = entry.path;
+        row.fullPath = entry.path;
+        row.size = entry.size;
+        row.packedSize = entry.packedSize;
+        row.packedKnown = entry.packedKnown;
+        row.modified = entry.modified;
+        row.attributes = entry.attributes.isEmpty() ? entry.mode
+                                                    : entry.attributes;
+        row.crc = entry.crc;
+        row.method = entry.method;
+        row.encrypted = entry.encrypted;
+        row.isSymLink = entry.isSymLink;
+        row.isHardLink = entry.isHardLink;
+        row.linkTarget = entry.symLinkTarget;
+        row.isVirtualDir = false;
+        row.type = FileScanner::typeNameForEntry(row);
+        rows.append(row);
+    }
+
+    m_model->setRows(rows);
+    updateStatusText();
+    emit statusChanged();
+}
+
 void FilePanel::loadLocal(const QString &path)
 {
-    QList<FileRow> rows = FileScanner::scanDirectory(path, AppSettings::showHidden());
+    QList<FileRow> rows;
+
+    if (m_flatView) {
+        // Flat View: every file below this folder, shown with its path
+        // relative to the folder.
+        const QDir root(path);
+        QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::System,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            it.next();
+            const QFileInfo info = it.fileInfo();
+            FileRow row = FileScanner::rowForFile(info);
+            row.name = root.relativeFilePath(info.absoluteFilePath());
+            rows.append(row);
+        }
+        std::sort(rows.begin(), rows.end(),
+                  [](const FileRow &a, const FileRow &b) {
+                      return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+                  });
+        m_model->setRows(rows);
+        updateStatusText();
+        return;
+    }
+
+    rows = FileScanner::scanDirectory(path, AppSettings::showHidden());
 
     QDir dir(path);
     if (dir.cdUp()) {
@@ -385,6 +480,18 @@ void FilePanel::refresh()
     } else {
         reloadArchive();
     }
+    emit statusChanged();
+}
+
+void FilePanel::setFlatView(bool on)
+{
+    if (m_flatView == on)
+        return;
+    m_flatView = on;
+    if (m_mode == Mode::Archive)
+        loadArchiveDir(m_archiveDir);
+    else if (!m_currentPath.isEmpty())
+        loadLocal(m_currentPath);
     emit statusChanged();
 }
 
@@ -574,6 +681,12 @@ void FilePanel::rebuildArchiveRows()
 void FilePanel::loadArchiveDir(const QString &innerDir)
 {
     m_archiveDir = innerDir;
+
+    if (m_flatView) {
+        loadArchiveFlat(innerDir);
+        return;
+    }
+
     QList<FileRow> rows;
 
     // ".." row (except at the archive root)
