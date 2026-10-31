@@ -60,11 +60,6 @@ pub struct LocalEntry {
     pub modified: String,
 }
 
-/// Locates the engine; the error is reported like any other failure.
-pub fn engine() -> Result<Engine, EngineError> {
-    Engine::detect()
-}
-
 /// Lists a local folder.
 pub fn list_folder<F>(notify: F, side: Side, path: PathBuf)
 where

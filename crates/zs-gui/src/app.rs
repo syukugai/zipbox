@@ -79,11 +79,10 @@ pub enum Msg {
     CreateFolder(String),
     TestArchive,
 
-    AskPassword(PasswordRequest),
+    AskPassword(Box<PasswordRequest>),
     PasswordAnswered(PasswordResponse),
 
-    Job(JobResult),
-    SetStatus(String),
+    Job(Box<JobResult>),
     ToggleTheme,
 }
 
@@ -112,12 +111,14 @@ pub struct AppModel {
     engine: Option<Engine>,
     dark: bool,
     status: String,
+    /// Last progress report, shown by the status bar while a job runs.
+    progress: Option<(i32, String)>,
 }
 
 /// Sends engine results back to the component from a worker thread.
 fn notifier(sender: &ComponentSender<AppModel>) -> impl Fn(JobResult) + Send + Clone + 'static {
     let sender = sender.clone();
-    move |result| sender.input(Msg::Job(result))
+    move |result| sender.input(Msg::Job(Box::new(result)))
 }
 
 impl AppModel {
@@ -153,13 +154,13 @@ impl AppModel {
                 path: archive.clone(),
                 request: request.clone(),
             };
-            jobs::list_archive(notifier(&sender), side, engine, request, archive);
+            jobs::list_archive(notifier(sender), side, engine, request, archive);
             self.set_status("Reading the archive...");
             return;
         }
 
         let folder = self.panel(side).folder.clone();
-        jobs::list_folder(notifier(&sender), side, folder);
+        jobs::list_folder(notifier(sender), side, folder);
     }
 
     fn set_status(&mut self, text: impl Into<String>) {
@@ -217,6 +218,7 @@ impl AppModel {
 
             JobResult::Progress { percent, file } => {
                 self.set_status(format!("{percent}%  {file}"));
+                self.progress = Some((percent, file));
             }
 
             JobResult::Failed { error, context } => {
@@ -239,18 +241,11 @@ impl AppModel {
                         Pending::Compress(request) => PasswordRequest::Compress { request },
                         Pending::Nothing => return,
                     };
-                    sender.input(Msg::AskPassword(request));
+                    sender.input(Msg::AskPassword(Box::new(request)));
                 } else {
                     self.set_status(format!("{context}: {error}"));
                 }
             }
-        }
-    }
-
-    fn pending_side(&self) -> Side {
-        match &self.pending {
-            Pending::Open(side, _) | Pending::List { side, .. } => *side,
-            _ => self.active,
         }
     }
 }
@@ -283,6 +278,7 @@ impl Component for AppModel {
             engine: Engine::detect().ok(),
             dark: false,
             status: "Ready".to_string(),
+            progress: None,
         };
         model.left.folder = jobs::home();
         model.right.folder = jobs::home();
@@ -340,7 +336,7 @@ impl Component for AppModel {
                         let parent = archive
                             .parent()
                             .map(Path::to_path_buf)
-                            .unwrap_or_else(|| jobs::home());
+                            .unwrap_or_else(jobs::home);
                         sender.input(Msg::Navigate(side, parent));
                     }
                     Some(_) => {
@@ -467,7 +463,7 @@ impl Component for AppModel {
                 let folder = files
                     .first()
                     .and_then(|p| p.parent().map(Path::to_path_buf))
-                    .unwrap_or_else(|| jobs::home());
+                    .unwrap_or_else(jobs::home);
 
                 let mut request = CompressRequest::new(&archive);
                 request.items = files
@@ -490,10 +486,12 @@ impl Component for AppModel {
                     self.set_status("Only entries inside an archive can be deleted");
                     return;
                 };
-                let mut request = zs_engine::SimpleRequest::default();
-                request.archive = archive;
-                request.items = panel.selected.clone();
-                request.password = panel.password.clone();
+                let request = zs_engine::SimpleRequest {
+                    archive,
+                    items: panel.selected.clone(),
+                    password: panel.password.clone(),
+                    ..Default::default()
+                };
                 jobs::simple(notifier(&sender), engine, request, "delete");
                 self.set_status("Deleting...");
             }
@@ -539,14 +537,17 @@ impl Component for AppModel {
                     self.set_status("Open an archive first");
                     return;
                 };
-                let mut request = zs_engine::SimpleRequest::default();
-                request.archive = archive;
-                request.password = panel.password.clone();
+                let request = zs_engine::SimpleRequest {
+                    archive,
+                    password: panel.password.clone(),
+                    ..Default::default()
+                };
                 jobs::simple(notifier(&sender), engine, request, "test");
                 self.set_status("Testing the archive...");
             }
 
             Msg::AskPassword(request) => {
+                let request = *request;
                 self.pending = match &request {
                     PasswordRequest::Open { side, path } => Pending::Open(*side, path.clone()),
                     PasswordRequest::List {
@@ -619,9 +620,7 @@ impl Component for AppModel {
                 }
             }
 
-            Msg::Job(result) => self.handle(result, &sender),
-
-            Msg::SetStatus(text) => self.set_status(text),
+            Msg::Job(result) => self.handle(*result, &sender),
 
             Msg::ToggleTheme => {
                 self.dark = !self.dark;
@@ -636,6 +635,15 @@ impl Component for AppModel {
         fill_panel(&self.left, &widgets.left);
         fill_panel(&self.right, &widgets.right);
         widgets.status.set_text(&self.status);
+        match &self.progress {
+            Some((percent, _)) => {
+                widgets.progress.set_visible(true);
+                widgets
+                    .progress
+                    .set_fraction((*percent).clamp(0, 100) as f64 / 100.0);
+            }
+            None => widgets.progress.set_visible(false),
+        }
     }
 }
 
