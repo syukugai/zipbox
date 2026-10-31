@@ -25,6 +25,8 @@ private:
     QCheckBox *m_confirmDeleteCheck = nullptr;
     QCheckBox *m_confirmExitCheck = nullptr;
     QLineEdit *m_sevenZEdit = nullptr;
+    QLineEdit *m_editorEdit = nullptr;
+    QLineEdit *m_diffEdit = nullptr;
     QComboBox *m_formatCombo = nullptr;
     QComboBox *m_levelCombo = nullptr;
     QLineEdit *m_extractDirEdit = nullptr;

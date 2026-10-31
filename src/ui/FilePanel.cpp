@@ -38,6 +38,8 @@
 
 #include <algorithm>
 
+#include <QFileSystemWatcher>
+#include <QTimer>
 #include <QFutureWatcher>
 #include <QtConcurrentRun>
 
@@ -519,6 +521,68 @@ void FilePanel::refresh()
         reloadArchive();
     }
     emit statusChanged();
+}
+
+// Watches the folder that is on screen and reloads it when something
+// changes on disk.  Changes arrive in bursts, so the reload is debounced,
+// and the selection is restored by name.
+void FilePanel::setAutoRefresh(bool on)
+{
+    if (m_autoRefresh == on)
+        return;
+    m_autoRefresh = on;
+
+    if (!m_watcher) {
+        m_watcher = new QFileSystemWatcher(this);
+        connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
+                [this](const QString &) {
+                    // One reload even when a tool touches many files.
+                    m_refreshTimer->start(400);
+                });
+    }
+    if (!m_refreshTimer) {
+        m_refreshTimer = new QTimer(this);
+        m_refreshTimer->setSingleShot(true);
+        connect(m_refreshTimer, &QTimer::timeout, this, [this]() {
+            if (m_mode != Mode::Local || m_currentPath.isEmpty())
+                return;
+            const QStringList selected = selectedNames();
+            loadLocal(m_currentPath);
+            restoreSelectionByName(selected);
+        });
+    }
+
+    const QStringList watched = m_watcher->directories();
+    if (!watched.isEmpty())
+        m_watcher->removePaths(watched);
+    if (m_autoRefresh && m_mode == Mode::Local && !m_currentPath.isEmpty())
+        m_watcher->addPath(m_currentPath);
+}
+
+QStringList FilePanel::selectedNames() const
+{
+    QStringList names;
+    for (const FileRow &row : selectedFileRows())
+        names.append(row.fullPath);
+    return names;
+}
+
+void FilePanel::restoreSelectionByName(const QStringList &paths)
+{
+    if (paths.isEmpty())
+        return;
+    const QSet<QString> wanted(paths.begin(), paths.end());
+    QItemSelection selection;
+    for (int row = 0; row < m_proxy->rowCount(); ++row) {
+        const QModelIndex index = m_proxy->index(row, 0);
+        const FileRow file = m_model->rowAt(m_proxy->mapToSource(index).row());
+        if (wanted.contains(file.fullPath))
+            selection.select(index, index);
+    }
+    if (!selection.isEmpty())
+        m_view->selectionModel()->select(selection,
+                                         QItemSelectionModel::Select
+                                             | QItemSelectionModel::Rows);
 }
 
 void FilePanel::setFlatView(bool on)

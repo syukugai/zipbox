@@ -57,6 +57,10 @@ public:
     void setFlatView(bool on);
     bool isFlatView() const { return m_flatView; }
 
+    // Auto Refresh: reload the listing when the folder changes on disk.
+    void setAutoRefresh(bool on);
+    bool autoRefreshEnabled() const { return m_autoRefresh; }
+
     // Folders visited in this panel (View > Folders History).
     QStringList history() const { return m_history; }
 
@@ -73,6 +77,8 @@ public:
     void selectByMask(const QString &pattern, bool select);
     void selectByExtension(bool select);
     void toggleCurrentSelection();
+    QStringList selectedNames() const;
+    void restoreSelectionByName(const QStringList &paths);
 
     // Sorting (View > Sort by ...).  column is a FileTableModel column;
     // -1 restores the order the listing came in.
@@ -144,6 +150,9 @@ private:
     QString m_archiveFile;
     QString m_archivePassword;
     bool m_flatView = false;
+    bool m_autoRefresh = false;
+    class QFileSystemWatcher *m_watcher = nullptr;
+    class QTimer *m_refreshTimer = nullptr;
     bool m_flatLoading = false;
     QString m_archiveDir;                      // current dir inside archive
     QVector<ArchiveEntry> m_archiveEntries;    // full listing

@@ -171,6 +171,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Panel wiring -------------------------------------------------------
     for (FilePanel *panel : {m_leftPanel, m_rightPanel}) {
+        panel->setAutoRefresh(AppSettings::autoRefresh());
         connect(panel, &FilePanel::statusChanged, this, &MainWindow::updateStatus);
         connect(panel, &FilePanel::openRequested, this,
                 &MainWindow::onOpenRequested);
@@ -281,6 +282,16 @@ void MainWindow::buildActions()
     connect(m_flatViewAction, &QAction::toggled, this,
             &MainWindow::toggleFlatView);
 
+    m_autoRefreshAction = new QAction(tr("Auto Refresh"), this);
+    m_autoRefreshAction->setCheckable(true);
+    m_autoRefreshAction->setChecked(AppSettings::autoRefresh());
+    connect(m_autoRefreshAction, &QAction::toggled, this,
+            [this](bool on) {
+                AppSettings::setAutoRefresh(on);
+                for (FilePanel *panel : {m_leftPanel, m_rightPanel})
+                    panel->setAutoRefresh(on);
+            });
+
     m_historyAction = new QAction(tr("Folders History..."), this);
     m_historyAction->setShortcut(QKeySequence(QStringLiteral("Alt+F12")));
     connect(m_historyAction, &QAction::triggered, this,
@@ -331,6 +342,19 @@ void MainWindow::buildActions()
     m_editAction->setShortcut(QKeySequence(Qt::Key_F4));
     m_editAction->setIcon(QIcon(QStringLiteral(":/icons/edit.svg")));
     connect(m_editAction, &QAction::triggered, this, &MainWindow::editFile);
+
+    m_createChecksumAction = new QAction(tr("Create checksum file..."), this);
+    connect(m_createChecksumAction, &QAction::triggered, this,
+            &MainWindow::createChecksumFile);
+
+    m_testChecksumAction = new QAction(tr("Test checksum file"), this);
+    connect(m_testChecksumAction, &QAction::triggered, this,
+            &MainWindow::testChecksumFile);
+
+    m_copyNameAction = new QAction(tr("Copy Name"), this);
+    m_copyNameAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+C")));
+    connect(m_copyNameAction, &QAction::triggered, this,
+            &MainWindow::copyNamesToClipboard);
 
     m_propertiesAction = new QAction(tr("Properties"), this);
     m_propertiesAction->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Return));
@@ -470,6 +494,7 @@ void MainWindow::buildMenus()
     fileMenu->addAction(m_viewAction);
     fileMenu->addAction(m_editAction);
     fileMenu->addAction(m_propertiesAction);
+    fileMenu->addAction(m_copyNameAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_renameAction);
     fileMenu->addAction(m_deleteAction);
@@ -527,6 +552,7 @@ void MainWindow::buildMenus()
     viewMenu->addSeparator();
 
     viewMenu->addAction(m_flatViewAction);
+    viewMenu->addAction(m_autoRefreshAction);
     viewMenu->addSeparator();
     viewMenu->addAction(m_historyAction);
     m_favoritesMenu = viewMenu->addMenu(tr("Favorites"));
@@ -1076,10 +1102,42 @@ void MainWindow::onUrlsDropped(const QList<QUrl> &urls, const QString &targetDir
     if (destination.isEmpty())
         destination = panel->currentPath();
 
+    // Right-button drag: Windows shows a menu with what to do here.
+    Qt::DropAction chosen = action;
+    if (QApplication::mouseButtons() & Qt::RightButton) {
+        QMenu menu(this);
+        QAction *copy = menu.addAction(tr("Copy here"));
+        QAction *move = menu.addAction(tr("Move here"));
+        QAction *link = menu.addAction(tr("Link here"));
+        menu.addSeparator();
+        menu.addAction(tr("Cancel"));
+        QAction *picked = menu.exec(QCursor::pos());
+        if (picked == copy)
+            chosen = Qt::CopyAction;
+        else if (picked == move)
+            chosen = Qt::MoveAction;
+        else if (picked == link) {
+            int made = 0;
+            for (const QString &path : paths) {
+                const QFileInfo info(path);
+                const QString target =
+                    QDir(destination).filePath(info.fileName());
+                if (!QFileInfo::exists(target) && QFile::link(path, target))
+                    ++made;
+            }
+            statusBar()->showMessage(tr("Created %1 link(s).").arg(made),
+                                     6000);
+            refreshPanels();
+            return;
+        }
+        else
+            return;
+    }
+
     bool move;
-    if (action == Qt::MoveAction)
+    if (chosen == Qt::MoveAction)
         move = true;
-    else if (action == Qt::CopyAction)
+    else if (chosen == Qt::CopyAction)
         move = false;
     else if (QApplication::keyboardModifiers() & Qt::ControlModifier)
         move = false;
@@ -1612,6 +1670,20 @@ void MainWindow::editFile()
             this, tr("7zipShell"),
             tr("Editing files inside an archive is not supported yet.\n"
                "Extract the file first."));
+        return;
+    }
+
+    // Options > Editor can name a specific editor; otherwise the system
+    // default application handles the file.
+    const QString editor = AppSettings::editorProgram();
+    if (!editor.isEmpty()) {
+        if (QProcess::startDetached(editor, QStringList{row.fullPath})) {
+            statusBar()->showMessage(
+                tr("Opened %1 in %2").arg(row.name, editor), 6000);
+            return;
+        }
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot start %1.").arg(editor));
         return;
     }
     QDesktopServices::openUrl(QUrl::fromLocalFile(row.fullPath));
@@ -2898,6 +2970,9 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
         if (atLeast(24, 1))
             crcMenu->addAction(QStringLiteral("XXH64"), this,
                                [hash]() { hash("XXH64", "XXH64"); });
+        crcMenu->addSeparator();
+        crcMenu->addAction(m_createChecksumAction);
+        crcMenu->addAction(m_testChecksumAction);
         if (atLeast(24, 9)) {
             for (const auto &entry : {
                      qMakePair(QStringLiteral("SHA-384"),
@@ -2918,6 +2993,170 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
     menu.addAction(tr("Copy Path"), this, &MainWindow::copyPathToClipboard);
 
     runMenu();
+}
+
+// Windows 7-Zip: "File > Diff" runs the external comparison tool that is
+// configured in Options > Editor.
+void MainWindow::diffFiles()
+{
+    FilePanel *panel = activePanel();
+    const QString program = AppSettings::diffProgram();
+    if (program.isEmpty()) {
+        QMessageBox::information(
+            this, tr("7zipShell"),
+            tr("Set the diff program in Tools > Options > Editor first."));
+        return;
+    }
+
+    QStringList paths;
+    for (const FileRow &row : panel->selectedFileRows())
+        if (!row.isDir)
+            paths.append(row.fullPath);
+    if (paths.size() != 2) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select exactly two files to compare."));
+        return;
+    }
+
+    if (!QProcess::startDetached(program, paths)) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot start %1.").arg(program));
+        return;
+    }
+    statusBar()->showMessage(tr("Started %1").arg(program), 6000);
+}
+
+// Windows 7-Zip: "CRC SHA > SHA-256 -> file.sha256" writes a checksum file
+// next to the selected files ("7z a -thash"), and "Test Archive : Checksum"
+// verifies one ("7z t -thash").
+void MainWindow::createChecksumFile()
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable())
+        return;
+    const QStringList paths = selectedPathsForPanel(panel);
+    if (paths.isEmpty())
+        return;
+
+    bool ok = false;
+    const QString method = QInputDialog::getItem(
+        this, tr("Create checksum file"), tr("Hash method:"),
+        {QStringLiteral("SHA-256"), QStringLiteral("SHA-1"),
+         QStringLiteral("SHA-512"), QStringLiteral("CRC32"),
+         QStringLiteral("MD5"), QStringLiteral("BLAKE2sp")},
+        0, false, &ok);
+    if (!ok)
+        return;
+
+    static const QHash<QString, QString> extensions{
+        {QStringLiteral("SHA-256"), QStringLiteral("sha256")},
+        {QStringLiteral("SHA-1"), QStringLiteral("sha1")},
+        {QStringLiteral("SHA-512"), QStringLiteral("sha512")},
+        {QStringLiteral("CRC32"), QStringLiteral("crc32")},
+        {QStringLiteral("MD5"), QStringLiteral("md5")},
+        {QStringLiteral("BLAKE2sp"), QStringLiteral("blake2sp")},
+    };
+    const QString suffix = extensions.value(method, QStringLiteral("sha256"));
+
+    // The checksum file goes next to the files, and the names inside are
+    // relative to that folder - so 7-Zip runs with that folder as the
+    // working directory.
+    const QDir folder = paths.size() == 1 ? QFileInfo(paths.first()).dir()
+                                         : QDir(panel->currentPath());
+    const QString base = paths.size() == 1
+                             ? QFileInfo(paths.first()).completeBaseName()
+                             : QFileInfo(panel->currentPath()).fileName();
+    const QString output =
+        folder.filePath(base + QLatin1Char('.') + suffix);
+
+    // -thash writes a checksum file; the hash method follows the file
+    // extension (.sha256, .sha1, .md5, ...).
+    QProcess proc;
+    QStringList args{QStringLiteral("a"), QStringLiteral("-thash"),
+                     QStringLiteral("-y")};
+    args << QStringLiteral("--") << output;
+    for (const QString &path : paths)
+        args << QFileInfo(path).fileName();
+    proc.setWorkingDirectory(folder.absolutePath());
+    proc.start(SevenZ::executable(), args);
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool finished = proc.waitForFinished(-1);
+    QApplication::restoreOverrideCursor();
+
+    if (!finished || proc.exitCode() != 0) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create the checksum file:\n%1")
+                                 .arg(QString::fromLocal8Bit(
+                                     proc.readAllStandardOutput())));
+        return;
+    }
+    statusBar()->showMessage(tr("Created %1").arg(output), 8000);
+    panel->refresh();
+}
+
+void MainWindow::testChecksumFile()
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable())
+        return;
+
+    QString target;
+    for (const FileRow &row : panel->selectedFileRows()) {
+        const QString lower = row.name.toLower();
+        if (lower.endsWith(QLatin1String(".sha256"))
+            || lower.endsWith(QLatin1String(".sha1"))
+            || lower.endsWith(QLatin1String(".sha512"))
+            || lower.endsWith(QLatin1String(".md5"))
+            || lower.endsWith(QLatin1String(".crc32"))
+            || lower.endsWith(QLatin1String(".blake2sp"))) {
+            target = row.fullPath;
+            break;
+        }
+    }
+    if (target.isEmpty()) {
+        QMessageBox::information(
+            this, tr("7zipShell"),
+            tr("Select a checksum file (.sha256, .sha1, .md5, ...) first."));
+        return;
+    }
+
+    QProcess proc;
+    proc.setWorkingDirectory(QFileInfo(target).absolutePath());
+    proc.start(SevenZ::executable(),
+               {QStringLiteral("t"), QStringLiteral("-thash"),
+                QStringLiteral("-y"), QStringLiteral("--"), target});
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool finished = proc.waitForFinished(-1);
+    QApplication::restoreOverrideCursor();
+
+    const QString output =
+        QString::fromLocal8Bit(proc.readAllStandardOutput());
+    QMessageBox::information(
+        this, tr("Test checksum file"),
+        finished && proc.exitCode() == 0
+            ? tr("The checksum file is correct.\n\n%1").arg(output)
+            : tr("Checksum mismatch.\n\n%1").arg(output));
+    if (finished && proc.exitCode() == 0)
+        statusBar()->showMessage(tr("Checksum file is OK."), 6000);
+}
+
+// Windows 7-Zip: Ctrl+C copies the *name* of the selected item (Ctrl+Shift+C
+// style paths are on the "Copy Path" menu entry).
+void MainWindow::copyNamesToClipboard()
+{
+    FilePanel *panel = activePanel();
+    QStringList names;
+    for (const FileRow &row : panel->selectedFileRows())
+        names.append(row.name);
+    if (names.isEmpty()) {
+        const FileRow current = panel->currentFileRow();
+        if (!current.name.isEmpty())
+            names.append(current.name);
+    }
+    if (names.isEmpty())
+        return;
+    QApplication::clipboard()->setText(names.join(QLatin1Char('\n')));
+    statusBar()->showMessage(tr("Copied %1 name(s).").arg(names.size()), 5000);
 }
 
 void MainWindow::copyPathToClipboard()

@@ -104,6 +104,10 @@ private slots:
     void extractSelectionToOtherPanel();
     void extractSelectionWithDialog();
     void copyPathToClipboard();
+    void copyNamesToClipboard();
+    void diffFiles();
+    void createChecksumFile();
+    void testChecksumFile();
     // `method` is passed to "7z h -scrc<method>", `label` is what the user
     // sees (e.g. "SHA-256" for the method "SHA256").
     void computeChecksums(const QString &method, const QString &label = {});
@@ -174,6 +178,7 @@ private:
     QAction *m_selectTypeAction = nullptr;
     QAction *m_deselectTypeAction = nullptr;
     QAction *m_flatViewAction = nullptr;
+    QAction *m_autoRefreshAction = nullptr;
     QAction *m_historyAction = nullptr;
     QMenu *m_favoritesMenu = nullptr;
     QAction *m_copyToAction = nullptr;
@@ -183,6 +188,10 @@ private:
     QAction *m_viewAction = nullptr;
     QAction *m_editAction = nullptr;
     QAction *m_propertiesAction = nullptr;
+    QAction *m_copyNameAction = nullptr;
+    QAction *m_diffAction = nullptr;
+    QAction *m_createChecksumAction = nullptr;
+    QAction *m_testChecksumAction = nullptr;
     QAction *m_renameAction = nullptr;
     QAction *m_deleteAction = nullptr;
     QAction *m_newFolderAction = nullptr;

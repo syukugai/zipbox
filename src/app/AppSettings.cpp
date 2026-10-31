@@ -22,6 +22,26 @@ void AppSettings::setLanguage(const QString &lang)
     store().setValue(QStringLiteral("ui/language"), lang);
 }
 
+QString AppSettings::editorProgram()
+{
+    return store().value(QStringLiteral("editorProgram")).toString();
+}
+
+void AppSettings::setEditorProgram(const QString &path)
+{
+    store().setValue(QStringLiteral("editorProgram"), path);
+}
+
+QString AppSettings::diffProgram()
+{
+    return store().value(QStringLiteral("diffProgram")).toString();
+}
+
+void AppSettings::setDiffProgram(const QString &path)
+{
+    store().setValue(QStringLiteral("diffProgram"), path);
+}
+
 QString AppSettings::sevenZPath()
 {
     return store().value(QStringLiteral("engine/sevenZPath")).toString();
@@ -40,6 +60,16 @@ bool AppSettings::dualPanel()
 void AppSettings::setDualPanel(bool on)
 {
     store().setValue(QStringLiteral("ui/dualPanel"), on);
+}
+
+bool AppSettings::autoRefresh()
+{
+    return store().value(QStringLiteral("autoRefresh"), false).toBool();
+}
+
+void AppSettings::setAutoRefresh(bool on)
+{
+    store().setValue(QStringLiteral("autoRefresh"), on);
 }
 
 bool AppSettings::showHidden()

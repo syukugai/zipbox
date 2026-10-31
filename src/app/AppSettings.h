@@ -16,11 +16,20 @@ public:
 
     // Path to the 7-Zip binary; empty = auto detect.
     static QString sevenZPath();
+
+    // External programs (Options > Editor).  Empty = use the system default.
+    static QString editorProgram();
+    static void setEditorProgram(const QString &path);
+    static QString diffProgram();
+    static void setDiffProgram(const QString &path);
     static void setSevenZPath(const QString &path);
 
     // UI state
     static bool dualPanel();
     static void setDualPanel(bool on);
+
+    static bool autoRefresh();
+    static void setAutoRefresh(bool on);
 
     static bool showHidden();
     static void setShowHidden(bool on);

@@ -66,7 +66,7 @@
 | Properties | Alt+Enter | ✅ | |
 | Comment | Ctrl+Z | ⛔ | CLI 23.01/26.05 均无 `c` 命令 / `-z` 开关 |
 | Calculate checksum | — | ✅ | 含压缩包内文件 |
-| Diff | — | ❌ | 需外部 diff 工具（Options 里可配） |
+| Diff | — | ✅ | Options > Editor 里配置外部比较工具 |
 | Create Folder | F7 | ✅ | |
 | Create File | Shift+F4 | ✅ | 本地与压缩包内均可 |
 | Link...（创建符号链接/硬链接） | — | ✅ | 含目录硬链接的 EPERM 报错 |
@@ -103,7 +103,7 @@
 | Up One Level | Backspace | ✅ | |
 | Folders History... | Alt+F12 | ✅ | 双击列表项跳转 |
 | Refresh | Ctrl+R | ✅ | |
-| Auto Refresh | — | ❌ | 文件变动自动刷新 |
+| Auto Refresh | — | ✅ | `QFileSystemWatcher` + 防抖，保留选中项 |
 | Favorites 菜单（Add folder to Favorites） | — | ✅ | 添加 / 打开 / 移除 |
 | 文件夹书签 | Alt+0…9 | ✅ | `Alt+0..9` 打开、`Shift+Alt+0..9` 设置，与 Windows 一致 |
 
@@ -123,7 +123,7 @@
 | System | 文件关联管理（当前用户 / 所有用户，逐扩展名 4 态） | ❌（Linux 用 .desktop / mime） |
 | 7-Zip | 集成到右键菜单、级联菜单、菜单图标、消除根目录重复、可选右键项列表 | ◐（安装脚本 + `.deb` 全局菜单） |
 | Folders | 工作目录（系统临时 / 当前 / 指定）、仅移动磁盘 | ❌ |
-| Editor | 查看器 / 编辑器 / Diff 程序路径 | ❌ |
+| Editor | 查看器 / 编辑器 / Diff 程序路径 | ◐ | 编辑器（F4）与 Diff 程序可配；查看器为内置 |
 | Settings | 显示 `..` 项、真实文件图标、整行选择、网格线、单击打开、替代选择模式、系统菜单、大页 | ◐（隐藏文件、网格线、交替行色、确认删除） |
 | Language | 语言 + 已翻译行数 | ✅（English / 简体中文，即时切换） |
 
@@ -169,7 +169,7 @@
 | Open archive / Extract here / Extract to <dir> | ✅ | |
 | Test | ✅ | |
 | CRC SHA（CRC32 / CRC64 / SHA-1 / SHA-256 / SHA-384 / SHA-512 / SHA3-256 / MD5 / XXH64 / BLAKE2sp） | ✅ | 10 项齐全（内置 26.x 引擎），压缩包内文件也可计算 |
-| CRC SHA → `file.sha256` 生成与校验 | ❌ | CLI 有 `-thash`，可实现 |
+| CRC SHA → `file.sha256` 生成与校验 | ✅ | `-thash`，生成结果与 `sha256sum` 一致 |
 | Compress to <name>.7z / .zip（无对话框） | ✅ | |
 | Compress and email | ⛔ | 无邮件客户端集成 |
 | 级联菜单 / 菜单图标开关 | ◐ | Nautilus 子菜单、Dolphin service menu |
@@ -188,7 +188,7 @@
 | 状态栏 | 选中数/大小、当前路径 | 同 |
 | 拖放（拖入=添加/移动，拖出=解压） | ✅（4.23 起） | ✅ 本地=真实文件 URL；压缩包内=先解压到临时目录再拖出；拖入压缩包=添加条目 |
 | 拖放的复制/移动语义 | ✅ | ✅ 同一文件系统=移动，跨设备=复制；Ctrl 强制复制、Shift 强制移动 |
-| 右键拖放（弹出菜单） | ✅ | ❌ |
+| 右键拖放（弹出菜单） | ✅ | ✅ | 复制到此处 / 移动到此处 / 链接到此处 / 取消 |
 | 新窗口（Open Outside / File > New） | ✅ | ❌ 单窗口 |
 | 双面板切换 | Tab | ✅ Tab（表格内）/ F9（开关第二面板） |
 | 根目录项（Computer / Documents / Network / `\\.`） | ✅ | ◐ 挂载点下拉框 |
@@ -210,7 +210,7 @@
 | Alt+F12 | Folders History | — |
 | Ctrl+F3…F7 | 排序 | — |
 | Ctrl+1…4 | 视图模式 | — |
-| Ctrl+C | 复制文件名 | —（有"复制路径"） |
+| Ctrl+C | 复制文件名 | ✅ |
 | Insert | 切换选择 | — |
 | Alt+F1 / Alt+F2 | 编辑左/右面板地址 | — |
 | Alt+↑ | 在另一面板打开同一文件夹 | — |
@@ -242,8 +242,8 @@
 6. ~~解压对话框：Eliminate duplication of root folder、`*` 归档名替换~~ —— ✅ 已完成
 7. 视图模式（大/小图标、列表、详情 `Ctrl+1..4`）、Auto Refresh
    （~~Tab 切换面板、Insert 选择、Select by Type、Unsorted~~ —— ✅ 已完成）
-8. CRC SHA → `file.sha256` 生成与校验（`-thash`）
-9. Options 对话框补齐（Editor / Folders / Settings 页）
+8. ~~CRC SHA → `file.sha256` 生成与校验~~ —— ✅ 已完成
+9. ~~Options 对话框补齐（Editor 页）~~ —— ✅ 已完成（剩 Folders / Settings 页）
 10. Linux 自解压 `.run` 包（`makeself`）、深色模式
 
 ---

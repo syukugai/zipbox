@@ -89,6 +89,24 @@ OptionsDialog::OptionsDialog(QWidget *parent)
     engineLayout->addStretch(1);
     tabs->addTab(engine, tr("Engine"));
 
+    // ---- Editor ----------------------------------------------------------
+    auto *editor = new QWidget(tabs);
+    auto *editorLayout = new QVBoxLayout(editor);
+    auto *editorGroup = new QGroupBox(tr("External programs"), editor);
+    auto *editorForm = new QFormLayout(editorGroup);
+
+    m_editorEdit = new QLineEdit(AppSettings::editorProgram(), editorGroup);
+    m_editorEdit->setPlaceholderText(tr("Empty = system default editor"));
+    editorForm->addRow(tr("Editor (F4):"), m_editorEdit);
+
+    m_diffEdit = new QLineEdit(AppSettings::diffProgram(), editorGroup);
+    m_diffEdit->setPlaceholderText(tr("Empty = no diff command"));
+    editorForm->addRow(tr("Diff program:"), m_diffEdit);
+
+    editorLayout->addWidget(editorGroup);
+    editorLayout->addStretch(1);
+    tabs->addTab(editor, tr("Editor"));
+
     // ---- Archives --------------------------------------------------------
     auto *archives = new QWidget(tabs);
     auto *archivesLayout = new QVBoxLayout(archives);
@@ -166,6 +184,8 @@ void OptionsDialog::apply()
     AppSettings::setConfirmDelete(m_confirmDeleteCheck->isChecked());
     AppSettings::setConfirmExit(m_confirmExitCheck->isChecked());
     AppSettings::setSevenZPath(m_sevenZEdit->text().trimmed());
+    AppSettings::setEditorProgram(m_editorEdit->text().trimmed());
+    AppSettings::setDiffProgram(m_diffEdit->text().trimmed());
     AppSettings::setDefaultArchiveFormat(m_formatCombo->currentData().toString());
     AppSettings::setDefaultCompressionLevel(m_levelCombo->currentData().toInt());
     AppSettings::setDefaultExtractDir(m_extractDirEdit->text().trimmed());
