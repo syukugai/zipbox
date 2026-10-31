@@ -20,6 +20,7 @@
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -1823,14 +1824,84 @@ void MainWindow::testSelectedArchives()
 void MainWindow::computeChecksums(const QString &method)
 {
     FilePanel *panel = activePanel();
-    if (panel->isArchiveMode())
+    if (!panel->isArchiveMode()) {
+        const QStringList paths = selectedPathsForPanel(panel);
+        if (paths.isEmpty())
+            return;
+        auto *dialog = new ChecksumDialog(method, paths, this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->show();
         return;
-    const QStringList paths = selectedPathsForPanel(panel);
-    if (paths.isEmpty())
+    }
+
+    // Inside an archive 7-Zip cannot hash entries directly, so the selected
+    // items are extracted to a temporary folder first (Windows 7-Zip does
+    // the same behind its "CRC SHA" submenu).
+    QStringList items;
+    for (const FileRow &row : panel->selectedFileRows())
+        items.append(row.fullPath);
+    if (items.isEmpty())
         return;
-    auto *dialog = new ChecksumDialog(method, paths, this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->show();
+
+    auto temp = std::make_shared<QTemporaryDir>();
+    if (!temp->isValid()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create a temporary folder."));
+        return;
+    }
+
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Extract;
+    request.archive = panel->archiveFilePath();
+    request.password = panel->archivePassword();
+    request.outputDir = temp->path();
+    request.items = items;
+    request.keepAlive = temp;
+
+    auto *job = new ArchiveJob(this);
+    auto *dialog = new ProgressDialog(tr("Preparing checksums..."), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose, false);
+    dialog->setDescription(tr("Extracting %1 item(s) for the checksum...")
+                               .arg(items.size()));
+
+    connect(job, &ArchiveJob::progress, dialog, &ProgressDialog::setProgress);
+    connect(job, &ArchiveJob::logLine, dialog, &ProgressDialog::appendLog);
+    connect(dialog, &ProgressDialog::cancelRequested, job, &ArchiveJob::cancel);
+
+    connect(job, &ArchiveJob::finished, this,
+            [this, job, dialog, temp, method](bool ok, int, const QString &message) {
+                dialog->close();
+                dialog->deleteLater();
+                job->deleteLater();
+
+                if (!ok) {
+                    if (!job->wasCancelled()) {
+                        QMessageBox::warning(this, tr("7zipShell"),
+                                             tr("Cannot extract the files:\n%1")
+                                                 .arg(message));
+                    }
+                    return;
+                }
+
+                QStringList paths;
+                QDirIterator it(temp->path(), QDir::Files,
+                                QDirIterator::Subdirectories);
+                while (it.hasNext())
+                    paths.append(it.next());
+                if (paths.isEmpty())
+                    return;
+
+                // The temporary folder must survive until the dialog closes.
+                auto *sums = new ChecksumDialog(method, paths, nullptr);
+                sums->setAttribute(Qt::WA_DeleteOnClose);
+                sums->setWindowTitle(
+                    tr("%1 Checksums (from archive)").arg(method));
+                connect(sums, &QObject::destroyed, this,
+                        [temp]() { (void)temp; });
+                sums->show();
+            });
+
+    job->start(request);
 }
 
 void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
@@ -2032,8 +2103,8 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
     // ---- properties / checksums ----------------------------------------
     addSeparator();
     menu.addAction(m_propertiesAction);
-    if (!archiveMode && onlyFiles) {
-        // Windows 7-Zip's "CRC SHA >" submenu.
+    if (onlyFiles) {
+        // Windows 7-Zip's "CRC SHA >" submenu (works in archives too).
         QMenu *crcMenu = menu.addMenu(tr("CRC SHA"));
         crcMenu->addAction(QStringLiteral("CRC32"), this, [this]() {
             computeChecksums(QStringLiteral("CRC32"));
