@@ -93,7 +93,7 @@
 
 | 官方菜单项 | 快捷键 | 7zipShell | 备注 |
 |---|---|:---:|---|
-| Large Icons / Small Icons / List / Details | Ctrl+1…4 | ◐ | 仅 Details（表格） |
+| Large Icons / Small Icons / List / Details | Ctrl+1…4 | ✅ | 图标/列表模式只显示文件名，详情在工具提示里（与 Windows 一致） |
 | Sort by Name / Type / Date / Size | Ctrl+F3…F6 | ✅ | 表头点击同样可用 |
 | Unsorted | Ctrl+F7 | ✅ | 关闭排序，恢复原始顺序 |
 | Flat View（平铺显示所有文件） | — | ✅ | 压缩包内与本地目录都支持，名称显示为完整路径 |
@@ -240,8 +240,7 @@
 5. ~~压缩对话框：Path mode、Memory usage limit、Parameters 字段~~ —— ✅ 已完成
    （剩 Options 按钮的元数据 / NTFS 选项）
 6. ~~解压对话框：Eliminate duplication of root folder、`*` 归档名替换~~ —— ✅ 已完成
-7. 视图模式（大/小图标、列表、详情 `Ctrl+1..4`）、Auto Refresh
-   （~~Tab 切换面板、Insert 选择、Select by Type、Unsorted~~ —— ✅ 已完成）
+7. ~~视图模式（大/小图标、列表、详情 `Ctrl+1..4`）、Auto Refresh~~ —— ✅ 已完成
 8. ~~CRC SHA → `file.sha256` 生成与校验~~ —— ✅ 已完成
 9. ~~Options 对话框补齐（Editor 页）~~ —— ✅ 已完成（剩 Folders / Settings 页）
 10. Linux 自解压 `.run` 包（`makeself`）、深色模式
@@ -264,6 +263,7 @@
 - 新建文件（本地 + 压缩包内）、符号链接与硬链接（inode 一致）、目录硬链接报 EPERM
 - Flat View（`sub/inner.txt`、`sub/old.txt` 平铺显示）、文件夹历史、收藏夹、书签 `Alt+1` 跳转
 - `-mmemuse`、`-spf`、`-spe`、自由 Parameters 确实改变结果（有单测覆盖）
+- 四种视图模式（`Ctrl+1..4`）切换正常，选中项与当前行会保留
 - Tab 切换面板、Insert 选择、Select by Type（txt 两个文件被同时选中）、`Ctrl+F6` 按大小排序
 - Flat View 对符号链接循环安全：`a/back -> ..` 不被跟随，内存稳定（修复前 `QDirIterator` 无限递归导致进程被杀）
 - Flat View 在 137 万文件的家目录上：扫描在工作线程执行（UI 不卡）、内存稳定、CPU 短暂占用后回落

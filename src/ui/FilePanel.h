@@ -9,8 +9,10 @@
 #include <memory>
 #include <QWidget>
 
+class QAbstractItemView;
 class QComboBox;
 class QDrag;
+class QListView;
 class QMimeData;
 class QSortFilterProxyModel;
 class QTableView;
@@ -60,6 +62,11 @@ public:
     // Auto Refresh: reload the listing when the folder changes on disk.
     void setAutoRefresh(bool on);
     bool autoRefreshEnabled() const { return m_autoRefresh; }
+
+    // View mode (View > Large Icons / Small Icons / List / Details).
+    enum ViewMode { LargeIcons, SmallIcons, ListMode, Details };
+    void setViewMode(ViewMode mode);
+    ViewMode viewMode() const { return m_viewMode; }
 
     // Folders visited in this panel (View > Folders History).
     QStringList history() const { return m_history; }
@@ -137,7 +144,10 @@ private:
     QPushButton *m_homeButton = nullptr;
     QPushButton *m_rootButton = nullptr;
     QPushButton *m_refreshButton = nullptr;
-    QTableView *m_view = nullptr;
+    QTableView *m_view = nullptr;          // Details
+    QListView *m_listView = nullptr;       // icons / list
+    QAbstractItemView *m_activeView = nullptr;
+    ViewMode m_viewMode = Details;
     std::shared_ptr<void> m_dragTemp;   // keeps the extraction dir alive
     QLabel *m_statusLabel = nullptr;
 

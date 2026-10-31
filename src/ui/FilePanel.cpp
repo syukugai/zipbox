@@ -21,6 +21,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
@@ -50,21 +51,26 @@ constexpr int kNavIconSize = 18;
 constexpr int kMaxFlatRows = 100000;
 constexpr int kNavButtonSize = 28;
 
+// Hooks every file view forwards to the panel.  Both the details table
+// and the icon/list view use the same set.
+struct ViewHooks {
+    std::function<void()> onDrag;
+    std::function<bool(const QMimeData *)> accepts;
+    std::function<void(const QList<QUrl> &, Qt::DropAction, const QPoint &)>
+        onDrop;
+    std::function<void()> onActivate;      // Enter: open folder / archive
+    std::function<void()> onBack;          // Backspace: one level up
+    std::function<void()> onToggleSelect;  // Insert: select current item
+    std::function<void()> onTab;           // Tab: switch to the other panel
+};
+
 // QTableView::startDrag is protected and the view swallows drop events, so
 // the table is a thin subclass that forwards drag and drop to the panel,
 // which knows about both local folders and archives.
 class FileTableView : public QTableView
 {
 public:
-    std::function<void()> onDrag;
-    std::function<bool(const QMimeData *)> accepts;
-    std::function<void(const QList<QUrl> &, Qt::DropAction, const QPoint &)>
-        onDrop;
-    std::function<void()> onActivate;   // Enter: open folder / archive
-    std::function<void()> onBack;       // Backspace: one level up
-    std::function<void()> onToggleSelect;  // Insert: select current item
-    std::function<void()> onTab;           // Tab: switch to the other panel
-
+    ViewHooks hooks;
     explicit FileTableView(QWidget *parent = nullptr)
         : QTableView(parent)
     {
@@ -73,8 +79,8 @@ public:
 protected:
     void startDrag(Qt::DropActions) override
     {
-        if (onDrag)
-            onDrag();
+        if (hooks.onDrag)
+                hooks.onDrag();
     }
 
     // Enter and Backspace belong to the file list only: as global
@@ -85,26 +91,26 @@ protected:
         switch (event->key()) {
         case Qt::Key_Return:
         case Qt::Key_Enter:
-            if (onActivate) {
-                onActivate();
+            if (hooks.onActivate) {
+                hooks.onActivate();
                 return;
             }
             break;
         case Qt::Key_Backspace:
-            if (onBack) {
-                onBack();
+            if (hooks.onBack) {
+                hooks.onBack();
                 return;
             }
             break;
         case Qt::Key_Insert:
-            if (onToggleSelect) {
-                onToggleSelect();
+            if (hooks.onToggleSelect) {
+                hooks.onToggleSelect();
                 return;
             }
             break;
         case Qt::Key_Tab:
-            if (onTab) {
-                onTab();
+            if (hooks.onTab) {
+                hooks.onTab();
                 return;
             }
             break;
@@ -116,7 +122,7 @@ protected:
 
     void dragEnterEvent(QDragEnterEvent *event) override
     {
-        if (accepts && accepts(event->mimeData()))
+        if (hooks.accepts && hooks.accepts(event->mimeData()))
             event->acceptProposedAction();
         else
             event->ignore();
@@ -124,7 +130,7 @@ protected:
 
     void dragMoveEvent(QDragMoveEvent *event) override
     {
-        if (accepts && accepts(event->mimeData())) {
+        if (hooks.accepts && hooks.accepts(event->mimeData())) {
             setCurrentIndex(indexAt(event->position().toPoint()));
             event->acceptProposedAction();
         } else {
@@ -134,15 +140,101 @@ protected:
 
     void dropEvent(QDropEvent *event) override
     {
-        if (!accepts || !accepts(event->mimeData())) {
+        if (!hooks.accepts || !hooks.accepts(event->mimeData())) {
             event->ignore();
             return;
         }
         const QPoint pos = event->position().toPoint();
-        if (onDrop) {
-            onDrop(event->mimeData()->urls(), event->dropAction(), pos);
+        if (hooks.onDrop) {
+                hooks.onDrop(event->mimeData()->urls(), event->dropAction(), pos);
             event->acceptProposedAction();
         }
+    }
+};
+
+// Same forwarding for the icon and list view modes.  QListView cannot show
+// columns, so it only names the files and moves the details into the
+// tooltip, which is also what Windows 7-Zip does outside Details mode.
+class FileListView : public QListView
+{
+public:
+    ViewHooks hooks;
+
+    explicit FileListView(QWidget *parent = nullptr)
+        : QListView(parent)
+    {
+    }
+
+protected:
+    void startDrag(Qt::DropActions) override
+    {
+        if (hooks.onDrag)
+            hooks.onDrag();
+    }
+
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (hooks.accepts && hooks.accepts(event->mimeData()))
+            event->acceptProposedAction();
+        else
+            event->ignore();
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (hooks.accepts && hooks.accepts(event->mimeData())) {
+            setCurrentIndex(indexAt(event->position().toPoint()));
+            event->acceptProposedAction();
+        } else {
+            event->ignore();
+        }
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        if (!hooks.accepts || !hooks.accepts(event->mimeData())) {
+            event->ignore();
+            return;
+        }
+        const QPoint pos = event->position().toPoint();
+        if (hooks.onDrop) {
+            hooks.onDrop(event->mimeData()->urls(), event->dropAction(), pos);
+            event->acceptProposedAction();
+        }
+    }
+
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        switch (event->key()) {
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            if (hooks.onActivate) {
+                hooks.onActivate();
+                return;
+            }
+            break;
+        case Qt::Key_Backspace:
+            if (hooks.onBack) {
+                hooks.onBack();
+                return;
+            }
+            break;
+        case Qt::Key_Insert:
+            if (hooks.onToggleSelect) {
+                hooks.onToggleSelect();
+                return;
+            }
+            break;
+        case Qt::Key_Tab:
+            if (hooks.onTab) {
+                hooks.onTab();
+                return;
+            }
+            break;
+        default:
+            break;
+        }
+        QListView::keyPressEvent(event);
     }
 };
 
@@ -250,24 +342,25 @@ void FilePanel::buildUi()
     m_proxy->setSourceModel(m_model);
     m_proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
 
+    // Two views share the model: the details table and a list view that
+    // covers the icon / list modes of the View menu.
     auto *table = new FileTableView(this);
     m_view = table;
-    table->setDragEnabled(true);
-    table->setAcceptDrops(true);
-    table->setDropIndicatorShown(true);
-    table->setDragDropMode(QAbstractItemView::DragDrop);
-    table->setDefaultDropAction(Qt::CopyAction);
-    table->onDrag = [this]() { startRowDrag(); };
-    table->onActivate = [this]() { emit openRequested(currentFileRow()); };
-    table->onBack = [this]() { goUp(); };
-    table->onToggleSelect = [this]() { toggleCurrentSelection(); };
-    table->onTab = [this]() { emit tabPressed(); };
-    table->accepts = [this](const QMimeData *mime) {
+    auto *list = new FileListView(this);
+    m_listView = list;
+
+    ViewHooks hooks;
+    hooks.onDrag = [this]() { startRowDrag(); };
+    hooks.onActivate = [this]() { emit openRequested(currentFileRow()); };
+    hooks.onBack = [this]() { goUp(); };
+    hooks.onToggleSelect = [this]() { toggleCurrentSelection(); };
+    hooks.onTab = [this]() { emit tabPressed(); };
+    hooks.accepts = [this](const QMimeData *mime) {
         return mime && mime->hasUrls();
     };
-    table->onDrop = [this](const QList<QUrl> &urls, Qt::DropAction action,
-                           const QPoint &pos) {
-        const QModelIndex index = m_view->indexAt(pos);
+    hooks.onDrop = [this](const QList<QUrl> &urls, Qt::DropAction action,
+                          const QPoint &pos) {
+        const QModelIndex index = m_activeView->indexAt(pos);
         QString target = m_mode == Mode::Archive ? m_archiveDir : m_currentPath;
         if (index.isValid()) {
             const FileRow row =
@@ -277,24 +370,56 @@ void FilePanel::buildUi()
         }
         emit urlsDropped(urls, target, action);
     };
-    m_view->setModel(m_proxy);
+    table->hooks = hooks;
+    list->hooks = hooks;
+
+    for (QAbstractItemView *view : {static_cast<QAbstractItemView *>(table),
+                                    static_cast<QAbstractItemView *>(list)}) {
+        view->setModel(m_proxy);
+        view->setSelectionBehavior(QAbstractItemView::SelectRows);
+        view->setSelectionMode(QAbstractItemView::ExtendedSelection);
+        view->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        view->setContextMenuPolicy(Qt::CustomContextMenu);
+        view->setDragEnabled(true);
+        view->setAcceptDrops(true);
+        view->setDropIndicatorShown(true);
+        view->setDragDropMode(QAbstractItemView::DragDrop);
+        view->setDefaultDropAction(Qt::CopyAction);
+        view->setMouseTracking(true);
+    }
+
     m_view->setSortingEnabled(true);
     m_view->sortByColumn(FileTableModel::ColName, Qt::AscendingOrder);
-    m_view->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_view->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_view->verticalHeader()->setVisible(false);
+    m_view->verticalHeader()->setDefaultSectionSize(22);
+    m_view->horizontalHeader()->setStretchLastSection(false);
     m_view->setAlternatingRowColors(AppSettings::alternateRowColors());
     m_view->setShowGrid(AppSettings::showGrid());
     m_view->setWordWrap(false);
-    m_view->verticalHeader()->setVisible(false);
-    m_view->verticalHeader()->setDefaultSectionSize(22);
     m_view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_view->setContextMenuPolicy(Qt::CustomContextMenu);
-    m_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_view->setMouseTracking(false);
+    m_view->setColumnWidth(FileTableModel::ColName, 260);
+    m_view->setColumnWidth(FileTableModel::ColSize, 90);
+    m_view->setColumnWidth(FileTableModel::ColPacked, 90);
+    m_view->setColumnWidth(FileTableModel::ColType, 160);
+    m_view->setColumnWidth(FileTableModel::ColModified, 150);
+    m_view->setColumnWidth(FileTableModel::ColAttributes, 130);
+    m_view->setColumnWidth(FileTableModel::ColCRC, 110);
+
+    // Icon / list modes: only the name is shown, the rest is in the tooltip
+    // (that is what Windows 7-Zip does outside Details mode).
+    list->setViewMode(QListView::IconMode);
+    list->setResizeMode(QListView::Adjust);
+    list->setWrapping(true);
+    list->setUniformItemSizes(true);
+    list->setIconSize(QSize(48, 48));
+    list->setGridSize(QSize(110, 84));
+    list->setMovement(QListView::Static);
+
+    m_activeView = m_view;
+    list->hide();
+
     // Context menu events are handled by the scroll area (proven to work);
     // the viewport coordinate conversion happens in the slot below.
-    m_view->setContextMenuPolicy(Qt::CustomContextMenu);
-
     QHeaderView *header = m_view->horizontalHeader();
     header->setStretchLastSection(false);
     header->setSectionsClickable(true);
@@ -313,6 +438,7 @@ void FilePanel::buildUi()
     m_view->setColumnWidth(FileTableModel::ColCRC, 90);
 
     layout->addWidget(m_view, 1);
+    layout->addWidget(m_listView, 1);
 
     // ---- status line ---------------------------------------------------
     m_statusLabel = new QLabel(this);
@@ -328,29 +454,29 @@ void FilePanel::buildUi()
             [this](const QPoint &pos) {
                 // pos is relative to the viewport (context menu events are
                 // delivered to the viewport child widget and forwarded as is).
-                const QModelIndex index = m_view->indexAt(pos);
+                const QModelIndex index = m_activeView->indexAt(pos);
                 if (index.isValid()) {
                     const FileRow row =
                         m_model->rowAt(m_proxy->mapToSource(index).row());
                     if (row.isDotDot) {
                         // "..": no multi-selection, the menu only offers Up.
-                        m_view->clearSelection();
-                        m_view->setCurrentIndex(index);
-                    } else if (!m_view->selectionModel()->isSelected(index)) {
+                        m_activeView->clearSelection();
+                        m_activeView->setCurrentIndex(index);
+                    } else if (!m_activeView->selectionModel()->isSelected(index)) {
                         // Right-click outside the selection selects just that
                         // row; right-click inside keeps the multi-selection.
-                        m_view->setCurrentIndex(index);
-                        m_view->selectionModel()->select(
+                        m_activeView->setCurrentIndex(index);
+                        m_activeView->selectionModel()->select(
                             index, QItemSelectionModel::ClearAndSelect
                                        | QItemSelectionModel::Rows);
                     }
                 } else {
                     // Empty area: drop the selection so the folder menu shows.
-                    m_view->clearSelection();
+                    m_activeView->clearSelection();
                 }
-                emit contextMenuRequested(m_view->viewport()->mapToGlobal(pos));
+                emit contextMenuRequested(m_activeView->viewport()->mapToGlobal(pos));
             });
-    connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged,
+    connect(m_activeView->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &FilePanel::onSelectionChanged);
     connect(m_model, &QAbstractTableModel::rowsInserted, this,
             [this](const QModelIndex &, int, int) { updateStatusText(); });
@@ -580,9 +706,66 @@ void FilePanel::restoreSelectionByName(const QStringList &paths)
             selection.select(index, index);
     }
     if (!selection.isEmpty())
-        m_view->selectionModel()->select(selection,
+        m_activeView->selectionModel()->select(selection,
                                          QItemSelectionModel::Select
                                              | QItemSelectionModel::Rows);
+}
+
+// Switch between the four view modes of the Windows 7-Zip View menu.  The
+// selection and the current row are carried over so the switch is not
+// destructive.
+void FilePanel::setViewMode(ViewMode mode)
+{
+    if (m_viewMode == mode)
+        return;
+
+    const QStringList selected = selectedNames();
+    QString current = currentFileRow().fullPath;
+    m_viewMode = mode;
+
+    if (mode == Details) {
+        m_listView->hide();
+        m_view->show();
+        m_activeView = m_view;
+    } else {
+        m_view->hide();
+        m_listView->show();
+        m_activeView = m_listView;
+
+        switch (mode) {
+        case LargeIcons:
+            m_listView->setViewMode(QListView::IconMode);
+            m_listView->setIconSize(QSize(48, 48));
+            m_listView->setGridSize(QSize(112, 86));
+            break;
+        case SmallIcons:
+            m_listView->setViewMode(QListView::IconMode);
+            m_listView->setIconSize(QSize(18, 18));
+            m_listView->setGridSize(QSize(74, 34));
+            break;
+        case ListMode:
+            m_listView->setViewMode(QListView::ListMode);
+            m_listView->setIconSize(QSize(18, 18));
+            m_listView->setGridSize(QSize(170, 24));
+            break;
+        case Details:
+            break;
+        }
+    }
+
+    restoreSelectionByName(selected);
+    if (!current.isEmpty()) {
+        for (int row = 0; row < m_proxy->rowCount(); ++row) {
+            const QModelIndex index = m_proxy->index(row, 0);
+            if (m_model->rowAt(m_proxy->mapToSource(index).row()).fullPath
+                == current) {
+                m_activeView->setCurrentIndex(index);
+                break;
+            }
+        }
+    }
+    m_activeView->setFocus();
+    emit statusChanged();
 }
 
 void FilePanel::setFlatView(bool on)
@@ -607,22 +790,22 @@ void FilePanel::reloadArchive()
 
 void FilePanel::toggleCurrentSelection()
 {
-    const QModelIndex index = m_view->currentIndex();
+    const QModelIndex index = m_activeView->currentIndex();
     if (!index.isValid())
         return;
 
     const QModelIndex source = m_proxy->mapToSource(index);
     const QItemSelectionModel::SelectionFlags flags =
-        m_view->selectionModel()->isSelected(index)
+        m_activeView->selectionModel()->isSelected(index)
             ? QItemSelectionModel::Deselect
             : QItemSelectionModel::Select;
-    m_view->selectionModel()->select(
+    m_activeView->selectionModel()->select(
         index, flags | QItemSelectionModel::Rows);
 
     // Move on to the next row so several items can be picked in a row.
     const QModelIndex next = m_proxy->index(index.row() + 1, index.column());
     if (next.isValid())
-        m_view->setCurrentIndex(next);
+        m_activeView->setCurrentIndex(next);
     (void)source;
 }
 
@@ -630,6 +813,8 @@ void FilePanel::sortBy(int column)
 {
     if (column < 0 || column >= FileTableModel::ColCount)
         return;
+    // Sort through the proxy so the table and the icon/list view agree.
+    m_proxy->sort(column, Qt::AscendingOrder);
     m_view->setSortingEnabled(true);
     m_view->sortByColumn(column, Qt::AscendingOrder);
 }
@@ -902,7 +1087,7 @@ void FilePanel::loadArchiveDir(const QString &innerDir)
 QList<int> FilePanel::selectedModelRows() const
 {
     QList<int> result;
-    const QModelIndexList indexes = m_view->selectionModel()->selectedRows();
+    const QModelIndexList indexes = m_activeView->selectionModel()->selectedRows();
     result.reserve(indexes.size());
     for (const QModelIndex &index : indexes)
         result.append(m_proxy->mapToSource(index).row());
@@ -934,7 +1119,7 @@ QList<FileRow> FilePanel::allFileRows() const
 
 FileRow FilePanel::currentFileRow() const
 {
-    const QModelIndex current = m_view->currentIndex();
+    const QModelIndex current = m_activeView->currentIndex();
     if (!current.isValid())
         return {};
     return m_model->rowAt(m_proxy->mapToSource(current).row());
@@ -942,12 +1127,12 @@ FileRow FilePanel::currentFileRow() const
 
 void FilePanel::selectAll()
 {
-    m_view->selectAll();
+    m_activeView->selectAll();
 }
 
 void FilePanel::deselectAll()
 {
-    m_view->clearSelection();
+    m_activeView->clearSelection();
 }
 
 void FilePanel::invertSelection()
@@ -956,10 +1141,10 @@ void FilePanel::invertSelection()
     const int rows = m_proxy->rowCount();
     for (int i = 0; i < rows; ++i) {
         const QModelIndex index = m_proxy->index(i, 0);
-        if (!m_view->selectionModel()->isSelected(index))
+        if (!m_activeView->selectionModel()->isSelected(index))
             selection.select(index, index);
     }
-    m_view->selectionModel()->select(selection,
+    m_activeView->selectionModel()->select(selection,
                                      QItemSelectionModel::Toggle | QItemSelectionModel::Rows);
 }
 
@@ -979,7 +1164,7 @@ void FilePanel::selectByMask(const QString &pattern, bool select)
         if (regex.match(row.name).hasMatch())
             selection.select(index, index);
     }
-    m_view->selectionModel()->select(
+    m_activeView->selectionModel()->select(
         selection, select ? QItemSelectionModel::Select
                           : QItemSelectionModel::Deselect | QItemSelectionModel::Rows);
 }
@@ -1003,8 +1188,8 @@ void FilePanel::selectFirstRow()
         const FileRow row = m_model->rowAt(m_proxy->mapToSource(index).row());
         if (row.isDotDot)
             continue;
-        m_view->setCurrentIndex(index);
-        m_view->selectionModel()->select(
+        m_activeView->setCurrentIndex(index);
+        m_activeView->selectionModel()->select(
             index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
         return;
     }
@@ -1088,18 +1273,18 @@ void FilePanel::startRowDrag()
 
 void FilePanel::debugSendContextMenu()
 {
-    const QModelIndex index = m_view->currentIndex();
+    const QModelIndex index = m_activeView->currentIndex();
     if (!index.isValid())
         selectFirstRow();
-    const QPoint pos = m_view->visualRect(m_view->currentIndex()).center();
+    const QPoint pos = m_activeView->visualRect(m_activeView->currentIndex()).center();
     QContextMenuEvent event(QContextMenuEvent::Mouse, pos,
-                            m_view->viewport()->mapToGlobal(pos));
-    QApplication::sendEvent(m_view->viewport(), &event);
+                            m_activeView->viewport()->mapToGlobal(pos));
+    QApplication::sendEvent(m_activeView->viewport(), &event);
 }
 
 void FilePanel::debugSelectRowsByName(const QString &needle)
 {
-    m_view->clearSelection();
+    m_activeView->clearSelection();
     QItemSelection selection;
     QModelIndex first;
     for (int row = 0; row < m_proxy->rowCount(); ++row) {
@@ -1113,8 +1298,8 @@ void FilePanel::debugSelectRowsByName(const QString &needle)
         }
     }
     if (first.isValid()) {
-        m_view->setCurrentIndex(first);
-        m_view->selectionModel()->select(
+        m_activeView->setCurrentIndex(first);
+        m_activeView->selectionModel()->select(
             selection,
             QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
     }
@@ -1122,7 +1307,7 @@ void FilePanel::debugSelectRowsByName(const QString &needle)
 
 void FilePanel::setFocusToView()
 {
-    m_view->setFocus();
+    m_activeView->setFocus();
 }
 
 // ---------------------------------------------------------------------------

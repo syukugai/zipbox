@@ -81,6 +81,7 @@ private slots:
     void deselectByType();
     void switchPanel();
     void sortByColumn(int column);
+    void setViewMode(int mode);
 
     // View
     void toggleDualPanel();
@@ -179,6 +180,7 @@ private:
     QAction *m_deselectTypeAction = nullptr;
     QAction *m_flatViewAction = nullptr;
     QAction *m_autoRefreshAction = nullptr;
+    QAction *m_viewModeActions[4] = {nullptr, nullptr, nullptr, nullptr};
     QAction *m_historyAction = nullptr;
     QMenu *m_favoritesMenu = nullptr;
     QAction *m_copyToAction = nullptr;

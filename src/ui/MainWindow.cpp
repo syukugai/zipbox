@@ -282,6 +282,30 @@ void MainWindow::buildActions()
     connect(m_flatViewAction, &QAction::toggled, this,
             &MainWindow::toggleFlatView);
 
+    // Windows 7-Zip: Ctrl+1..4 pick how the file list is displayed.
+    const struct {
+        const char *label;
+        FilePanel::ViewMode mode;
+        const char *shortcut;
+    } modes[] = {
+        {QT_TR_NOOP("Large Icons"), FilePanel::LargeIcons, "Ctrl+1"},
+        {QT_TR_NOOP("Small Icons"), FilePanel::SmallIcons, "Ctrl+2"},
+        {QT_TR_NOOP("List"), FilePanel::ListMode, "Ctrl+3"},
+        {QT_TR_NOOP("Details"), FilePanel::Details, "Ctrl+4"},
+    };
+    for (int i = 0; i < 4; ++i) {
+        auto *action = new QAction(tr(modes[i].label), this);
+        action->setCheckable(true);
+        action->setChecked(i == 3);
+        action->setShortcut(QKeySequence(
+            QString::fromLatin1(modes[i].shortcut)));
+        const int mode = int(modes[i].mode);
+        connect(action, &QAction::triggered, this,
+                [this, mode]() { setViewMode(mode); });
+        addAction(action);          // registers the shortcut
+        m_viewModeActions[i] = action;
+    }
+
     m_autoRefreshAction = new QAction(tr("Auto Refresh"), this);
     m_autoRefreshAction->setCheckable(true);
     m_autoRefreshAction->setChecked(AppSettings::autoRefresh());
@@ -528,6 +552,13 @@ void MainWindow::buildMenus()
     viewMenu->addAction(m_dualPanelAction);
     viewMenu->addAction(m_hiddenAction);
     viewMenu->addSeparator();
+    // Windows 7-Zip: Ctrl+1..4 pick how the list is displayed.
+    for (QAction *action : m_viewModeActions) {
+        if (action)
+            viewMenu->addAction(action);
+    }
+    viewMenu->addSeparator();
+
     // Windows 7-Zip: Ctrl+F3..F7 pick the sort column.
     const struct {
         const char *label;
@@ -2272,6 +2303,18 @@ void MainWindow::switchPanel()
         return;
     }
     setActivePanel(activePanel() == m_leftPanel ? m_rightPanel : m_leftPanel);
+    activePanel()->setFocusToView();
+}
+
+void MainWindow::setViewMode(int mode)
+{
+    const auto viewMode = FilePanel::ViewMode(mode);
+    for (int i = 0; i < 4; ++i) {
+        if (m_viewModeActions[i])
+            m_viewModeActions[i]->setChecked(i == mode);
+    }
+    for (FilePanel *panel : {m_leftPanel, m_rightPanel})
+        panel->setViewMode(viewMode);
     activePanel()->setFocusToView();
 }
 
