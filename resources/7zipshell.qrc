@@ -1,5 +1,24 @@
 <RCC>
     <qresource prefix="/">
         <file>7zipshell.svg</file>
+        <file alias="icons/add.svg">icons/add.svg</file>
+        <file alias="icons/extract.svg">icons/extract.svg</file>
+        <file alias="icons/test.svg">icons/test.svg</file>
+        <file alias="icons/view.svg">icons/view.svg</file>
+        <file alias="icons/edit.svg">icons/edit.svg</file>
+        <file alias="icons/properties.svg">icons/properties.svg</file>
+        <file alias="icons/rename.svg">icons/rename.svg</file>
+        <file alias="icons/delete.svg">icons/delete.svg</file>
+        <file alias="icons/newfolder.svg">icons/newfolder.svg</file>
+        <file alias="icons/move.svg">icons/move.svg</file>
+        <file alias="icons/refresh.svg">icons/refresh.svg</file>
+        <file alias="icons/dualpanel.svg">icons/dualpanel.svg</file>
+        <file alias="icons/options.svg">icons/options.svg</file>
+        <file alias="icons/nav-back.svg">icons/nav-back.svg</file>
+        <file alias="icons/nav-up.svg">icons/nav-up.svg</file>
+        <file alias="icons/nav-home.svg">icons/nav-home.svg</file>
+        <file alias="icons/nav-root.svg">icons/nav-root.svg</file>
+        <file alias="icons/nav-clear.svg">icons/nav-clear.svg</file>
+        <file alias="icons/nav-refresh.svg">icons/nav-refresh.svg</file>
     </qresource>
 </RCC>

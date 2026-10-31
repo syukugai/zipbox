@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QIcon>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSortFilterProxyModel>
@@ -29,6 +30,9 @@
 #include <QtConcurrentRun>
 
 namespace {
+constexpr int kNavIconSize = 18;
+constexpr int kNavButtonSize = 28;
+
 
 // Sorts directories first, then by the selected column.
 class FileSortProxy : public QSortFilterProxyModel
@@ -90,23 +94,35 @@ void FilePanel::buildUi()
     topRow->addWidget(m_driveCombo);
 
     m_pathEdit = new QLineEdit(this);
-    m_pathEdit->setClearButtonEnabled(true);
     m_pathEdit->setToolTip(tr("Path (Enter to open)"));
     topRow->addWidget(m_pathEdit, 1);
 
-    auto makeButton = [this](const QString &text, const QString &tip) {
-        auto *button = new QPushButton(text, this);
-        button->setFixedWidth(30);
+    // The navigation buttons share one icon set and one icon size so that
+    // they line up visually: unicode glyphs render at very different sizes
+    // and weights depending on the font.
+    auto makeButton = [this](const QString &icon, const QString &tip) {
+        auto *button = new QPushButton(this);
+        button->setIcon(QIcon(icon));
+        button->setIconSize(QSize(kNavIconSize, kNavIconSize));
+        button->setFixedSize(kNavButtonSize, kNavButtonSize);
         button->setToolTip(tip);
         button->setFocusPolicy(Qt::NoFocus);
+        button->setFlat(true);
         return button;
     };
 
-    m_backButton = makeButton(QStringLiteral("◀"), tr("Back (Alt+Left)"));
-    m_upButton = makeButton(QStringLiteral("▲"), tr("Up (Backspace)"));
-    m_homeButton = makeButton(QStringLiteral("⌂"), tr("Home"));
-    m_rootButton = makeButton(QStringLiteral("/"), tr("Root"));
-    m_refreshButton = makeButton(QStringLiteral("⟳"), tr("Refresh (Ctrl+R)"));
+    m_clearButton = makeButton(QStringLiteral(":/icons/nav-clear.svg"),
+                               tr("Clear the path"));
+    connect(m_clearButton, &QPushButton::clicked, m_pathEdit, &QLineEdit::clear);
+    m_backButton = makeButton(QStringLiteral(":/icons/nav-back.svg"),
+                              tr("Back (Alt+Left)"));
+    m_upButton = makeButton(QStringLiteral(":/icons/nav-up.svg"),
+                            tr("Up (Backspace)"));
+    m_homeButton = makeButton(QStringLiteral(":/icons/nav-home.svg"), tr("Home"));
+    m_rootButton = makeButton(QStringLiteral(":/icons/nav-root.svg"), tr("Root"));
+    m_refreshButton = makeButton(QStringLiteral(":/icons/nav-refresh.svg"),
+                                 tr("Refresh (Ctrl+R)"));
+    topRow->addWidget(m_clearButton);
     topRow->addWidget(m_backButton);
     topRow->addWidget(m_upButton);
     topRow->addWidget(m_homeButton);

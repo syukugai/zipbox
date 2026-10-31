@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QIcon>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
@@ -219,7 +220,7 @@ void MainWindow::buildActions()
 
     m_addAction = new QAction(tr("Add to Archive..."), this);
     m_addAction->setShortcut(QKeySequence(QStringLiteral("Alt+F5")));
-    m_addAction->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
+    m_addAction->setIcon(QIcon(QStringLiteral(":/icons/add.svg")));
     connect(m_addAction, &QAction::triggered, this, &MainWindow::addToArchive);
 
     m_addFilesAction = new QAction(tr("Add Files to Archive..."), this);
@@ -235,50 +236,50 @@ void MainWindow::buildActions()
 
     m_extractAction = new QAction(tr("Extract / Copy..."), this);
     m_extractAction->setShortcut(QKeySequence(Qt::Key_F5));
-    m_extractAction->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));
+    m_extractAction->setIcon(QIcon(QStringLiteral(":/icons/extract.svg")));
     connect(m_extractAction, &QAction::triggered, this,
             &MainWindow::extractArchive);
 
     m_testAction = new QAction(tr("Test Archive"), this);
     m_testAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+T")));
-    m_testAction->setIcon(style()->standardIcon(QStyle::SP_DialogYesButton));
+    m_testAction->setIcon(QIcon(QStringLiteral(":/icons/test.svg")));
     connect(m_testAction, &QAction::triggered, this, &MainWindow::testArchive);
 
     m_viewAction = new QAction(tr("View"), this);
     m_viewAction->setShortcut(QKeySequence(Qt::Key_F3));
-    m_viewAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogContentsView));
+    m_viewAction->setIcon(QIcon(QStringLiteral(":/icons/view.svg")));
     connect(m_viewAction, &QAction::triggered, this, &MainWindow::viewFile);
 
     m_editAction = new QAction(tr("Edit"), this);
     m_editAction->setShortcut(QKeySequence(Qt::Key_F4));
-    m_editAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));
+    m_editAction->setIcon(QIcon(QStringLiteral(":/icons/edit.svg")));
     connect(m_editAction, &QAction::triggered, this, &MainWindow::editFile);
 
     m_propertiesAction = new QAction(tr("Properties"), this);
     m_propertiesAction->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Return));
-    m_propertiesAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogInfoView));
+    m_propertiesAction->setIcon(QIcon(QStringLiteral(":/icons/properties.svg")));
     connect(m_propertiesAction, &QAction::triggered, this,
             &MainWindow::fileProperties);
 
     m_renameAction = new QAction(tr("Rename"), this);
     m_renameAction->setShortcut(QKeySequence(Qt::Key_F2));
-    m_renameAction->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));
+    m_renameAction->setIcon(QIcon(QStringLiteral(":/icons/rename.svg")));
     connect(m_renameAction, &QAction::triggered, this, &MainWindow::renameFile);
 
     m_deleteAction = new QAction(tr("Delete"), this);
     m_deleteAction->setShortcuts({QKeySequence(Qt::Key_Delete),
                                   QKeySequence(Qt::Key_F8)});
-    m_deleteAction->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
+    m_deleteAction->setIcon(QIcon(QStringLiteral(":/icons/delete.svg")));
     connect(m_deleteAction, &QAction::triggered, this, &MainWindow::deleteFiles);
 
     m_newFolderAction = new QAction(tr("Create Folder"), this);
     m_newFolderAction->setShortcut(QKeySequence(Qt::Key_F7));
-    m_newFolderAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogNewFolder));
+    m_newFolderAction->setIcon(QIcon(QStringLiteral(":/icons/newfolder.svg")));
     connect(m_newFolderAction, &QAction::triggered, this, &MainWindow::newFolder);
 
     m_moveAction = new QAction(tr("Move..."), this);
     m_moveAction->setShortcut(QKeySequence(Qt::Key_F6));
-    m_moveAction->setIcon(style()->standardIcon(QStyle::SP_ArrowRight));
+    m_moveAction->setIcon(QIcon(QStringLiteral(":/icons/move.svg")));
     connect(m_moveAction, &QAction::triggered, this, &MainWindow::moveFiles);
 
     auto *selectAction = new QAction(tr("Select All"), this);
@@ -309,7 +310,7 @@ void MainWindow::buildActions()
     m_dualPanelAction = new QAction(tr("Dual Panel"), this);
     m_dualPanelAction->setShortcut(QKeySequence(Qt::Key_F9));
     m_dualPanelAction->setCheckable(true);
-    m_dualPanelAction->setIcon(style()->standardIcon(QStyle::SP_TitleBarNormalButton));
+    m_dualPanelAction->setIcon(QIcon(QStringLiteral(":/icons/dualpanel.svg")));
     connect(m_dualPanelAction, &QAction::triggered, this,
             &MainWindow::toggleDualPanel);
 
@@ -322,7 +323,7 @@ void MainWindow::buildActions()
 
     auto *refreshAction = new QAction(tr("Refresh"), this);
     refreshAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+R")));
-    refreshAction->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    refreshAction->setIcon(QIcon(QStringLiteral(":/icons/refresh.svg")));
     connect(refreshAction, &QAction::triggered, this,
             &MainWindow::refreshPanels);
 
@@ -331,7 +332,7 @@ void MainWindow::buildActions()
             &MainWindow::showBenchmark);
 
     m_optionsAction = new QAction(tr("Options..."), this);
-    m_optionsAction->setIcon(style()->standardIcon(QStyle::SP_FileDialogListView));
+    m_optionsAction->setIcon(QIcon(QStringLiteral(":/icons/options.svg")));
     connect(m_optionsAction, &QAction::triggered, this, &MainWindow::showOptions);
 
     addAction(selectAction);

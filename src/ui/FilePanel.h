@@ -91,12 +91,12 @@ private:
     // UI
     QComboBox *m_driveCombo = nullptr;
     QLineEdit *m_pathEdit = nullptr;
+    QPushButton *m_clearButton = nullptr;
     QPushButton *m_backButton = nullptr;
     QPushButton *m_upButton = nullptr;
     QPushButton *m_homeButton = nullptr;
     QPushButton *m_rootButton = nullptr;
     QPushButton *m_refreshButton = nullptr;
-    QPushButton *m_panelModeButton = nullptr;
     QTableView *m_view = nullptr;
     QLabel *m_statusLabel = nullptr;
 
