@@ -1,0 +1,35 @@
+//! The password prompt and what it is asking for.
+
+use std::path::PathBuf;
+
+use zs_engine::args::{CompressRequest, ExtractRequest, ListRequest};
+
+use crate::jobs::Side;
+
+/// What needs a password.
+#[derive(Debug, Clone)]
+pub enum PasswordRequest {
+    /// Opening an archive: the header itself is encrypted.
+    Open { side: Side, path: PathBuf },
+    /// Listing an archive.
+    List {
+        side: Side,
+        path: PathBuf,
+        request: ListRequest,
+    },
+    /// Extracting an archive.
+    Extract {
+        request: ExtractRequest,
+        target: PathBuf,
+    },
+    /// Writing an archive.
+    Compress { request: CompressRequest },
+}
+
+/// The answer the dialog gives back.
+#[derive(Debug, Clone, Default)]
+pub struct PasswordResponse {
+    pub password: String,
+    /// False when the user cancelled.
+    pub accepted: bool,
+}

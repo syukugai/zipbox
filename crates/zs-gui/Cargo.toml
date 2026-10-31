@@ -1,0 +1,15 @@
+[package]
+name = "zs-gui"
+description = "GTK interface for 7zipShell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+zs-engine = { path = "../zs-engine" }
+gtk4 = { version = "0.9", features = ["v4_14"] }
+relm4 = "0.9"
+relm4-components = "0.9"
+async-channel = "2"

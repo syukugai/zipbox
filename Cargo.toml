@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/zs-engine"]
+members = ["crates/zs-engine", "crates/zs-gui"]
 
 [workspace.package]
 version = "1.0.0"
