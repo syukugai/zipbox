@@ -68,8 +68,8 @@
 | Calculate checksum | — | ✅ | 含压缩包内文件 |
 | Diff | — | ❌ | 需外部 diff 工具（Options 里可配） |
 | Create Folder | F7 | ✅ | |
-| Create File | Shift+F4 | ❌ | |
-| Link...（创建符号链接/硬链接） | — | ❌ | Linux 上用 `ln` 很容易实现 |
+| Create File | Shift+F4 | ✅ | 本地与压缩包内均可 |
+| Link...（创建符号链接/硬链接） | — | ✅ | 含目录硬链接的 EPERM 报错 |
 | Alternate Streams | — | ⛔ | NTFS 专有，Linux 无对应 |
 | Exit | Alt+F4 | ◐ | 我们是 Ctrl+Q |
 
@@ -235,7 +235,7 @@
 1. ~~**引擎升级到 7-Zip 26.x `7zz`**~~ —— ✅ 已完成：`.deb` / AppImage 内置官方 `7zz` 26.05
 2. ~~**拖放**~~ —— ✅ 已完成：拖出（本地/压缩包）、拖入（复制/移动/加进压缩包），含目标文件夹行识别
    剩余：右键拖放菜单
-3. **压缩包内复制/移动条目**、Create File、Link...（`ln`）
+3. ~~**压缩包内复制/移动条目**、Create File、Link...~~ —— ✅ 已完成
 4. **Flat View**、Folders History（Alt+F12）、Favorites、文件夹书签（Ctrl+0…9）
 5. 压缩对话框：**Path mode**、**Memory usage limit**、**Parameters 字段**、Options（元数据）
 6. 解压对话框：**Eliminate duplication of root folder**（`-spe`）、`*` 归档名替换
@@ -258,4 +258,6 @@
 - PPMd + 字长、Deflate 无字典参数、LZMA2 字典参数的命令行构造
 - 图标与操作一一对应（工具栏 12 项 + 导航栏 6 项，统一尺寸）
 - 拖放：本地文件拖到文件夹行被移动进去；压缩包内条目拖出走临时目录、拖回写入压缩包
+- 压缩包内复制/移动（`sub/old.txt` 复制成功、移动后原条目被删除）
+- 新建文件（本地 + 压缩包内）、符号链接与硬链接（inode 一致）、目录硬链接报 EPERM
 - 全部 ctest 通过（`SltParser` / `ArchiveJob` / `FileSplitter`）

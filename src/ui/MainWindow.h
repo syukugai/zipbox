@@ -6,6 +6,7 @@
 #include <QMainWindow>
 #include <QQueue>
 #include <QUrl>
+#include <memory>
 
 class FilePanel;
 class QLabel;
@@ -57,6 +58,8 @@ private slots:
     void moveFiles();
     void splitFile();
     void combineFile();
+    void createFile();
+    void createLink();
 
     // Edit
     void selectAllFiles();
@@ -115,11 +118,16 @@ private:
                        Qt::DropAction action);
 
     // Archive editing (only for formats 7-Zip can update).
+    // Adds local files to `archive`, under `innerDir`.  `keepAlive` keeps
+    // caller-owned temporary files (the extracted tree) alive until the
+    // asynchronous job is done - the staged tree points into them.
     void appendToArchive(const QString &archive, const QString &innerDir,
-                         const QStringList &localPaths, const QString &password);
+                         const QStringList &localPaths, const QString &password,
+                         std::shared_ptr<void> keepAlive = {});
     void deleteArchiveEntries();
     void renameArchiveEntry();
     void createFolderInArchive();
+    void copyArchiveEntries(bool move);
     bool archiveIsWritable(FilePanel *panel);
 
     void copySelected(bool move);
@@ -146,6 +154,10 @@ private:
     QAction *m_addFilesAction = nullptr;
     QAction *m_splitAction = nullptr;
     QAction *m_combineAction = nullptr;
+    QAction *m_createFileAction = nullptr;
+    QAction *m_linkAction = nullptr;
+    QAction *m_copyToAction = nullptr;
+    QAction *m_moveToAction = nullptr;
     QAction *m_extractAction = nullptr;
     QAction *m_testAction = nullptr;
     QAction *m_viewAction = nullptr;

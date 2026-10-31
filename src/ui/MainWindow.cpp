@@ -18,15 +18,19 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QFileInfo>
 #include <QIcon>
 #include <QInputDialog>
 #include <QLabel>
+#include <QPushButton>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -42,9 +46,38 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <cerrno>
+#include <cstring>
 #include <memory>
 
 namespace {
+
+// Extract the given archive entries into a fresh temporary folder, keeping
+// their paths.  Used to copy/move entries inside an archive: 7-Zip has no
+// "copy within archive" command, so the entries are unpacked and added
+// again at the new place.
+bool extractEntriesToTemp(const QString &archive, const QStringList &items,
+                          const QString &password,
+                          std::shared_ptr<QTemporaryDir> *out)
+{
+    auto temp = std::make_shared<QTemporaryDir>();
+    if (!temp->isValid())
+        return false;
+
+    QStringList args{QStringLiteral("x"), QStringLiteral("-y"),
+                     QStringLiteral("-o") + temp->path()};
+    if (!password.isEmpty())
+        args << QStringLiteral("-p%1").arg(password);
+    args << QStringLiteral("--") << archive << items;
+
+    QProcess proc;
+    proc.start(SevenZ::executable(), args);
+    if (!proc.waitForFinished(-1) || proc.exitCode() != 0)
+        return false;
+
+    *out = temp;
+    return true;
+}
 
 QString defaultArchiveName(const QList<FileRow> &rows, const QString &dir,
                            const QString &format)
@@ -230,6 +263,14 @@ void MainWindow::buildActions()
     connect(m_addFilesAction, &QAction::triggered, this,
             &MainWindow::addFilesToArchive);
 
+    m_createFileAction = new QAction(tr("Create File"), this);
+    m_createFileAction->setShortcut(QKeySequence(QStringLiteral("Shift+F4")));
+    connect(m_createFileAction, &QAction::triggered, this,
+            &MainWindow::createFile);
+
+    m_linkAction = new QAction(tr("Link..."), this);
+    connect(m_linkAction, &QAction::triggered, this, &MainWindow::createLink);
+
     m_splitAction = new QAction(tr("Split File..."), this);
     connect(m_splitAction, &QAction::triggered, this, &MainWindow::splitFile);
 
@@ -279,6 +320,14 @@ void MainWindow::buildActions()
     m_newFolderAction->setShortcut(QKeySequence(Qt::Key_F7));
     m_newFolderAction->setIcon(QIcon(QStringLiteral(":/icons/newfolder.svg")));
     connect(m_newFolderAction, &QAction::triggered, this, &MainWindow::newFolder);
+
+    m_copyToAction = new QAction(tr("Copy To..."), this);
+    connect(m_copyToAction, &QAction::triggered, this,
+            [this]() { copyArchiveEntries(false); });
+
+    m_moveToAction = new QAction(tr("Move To..."), this);
+    connect(m_moveToAction, &QAction::triggered, this,
+            [this]() { copyArchiveEntries(true); });
 
     m_moveAction = new QAction(tr("Move..."), this);
     m_moveAction->setShortcut(QKeySequence(Qt::Key_F6));
@@ -374,6 +423,11 @@ void MainWindow::buildMenus()
     fileMenu->addAction(m_renameAction);
     fileMenu->addAction(m_deleteAction);
     fileMenu->addAction(m_newFolderAction);
+    fileMenu->addAction(m_createFileAction);
+    fileMenu->addAction(m_linkAction);
+    fileMenu->addSeparator();
+    fileMenu->addAction(m_copyToAction);
+    fileMenu->addAction(m_moveToAction);
     fileMenu->addAction(m_moveAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_splitAction);
@@ -477,6 +531,8 @@ void MainWindow::updateStatus()
 
     // Menu items that only make sense in one of the two modes.
     const bool archiveMode = panel->isArchiveMode();
+    const bool archiveWritable =
+        archiveMode && SevenZ::isModifiable(panel->archiveFilePath());
     if (m_addAction)
         m_addAction->setEnabled(!archiveMode);
     if (m_addFilesAction)
@@ -489,6 +545,12 @@ void MainWindow::updateStatus()
         m_combineAction->setVisible(!archiveMode);
     if (m_moveAction)
         m_moveAction->setEnabled(!archiveMode);
+    if (m_linkAction)
+        m_linkAction->setVisible(!archiveMode);
+    if (m_copyToAction)
+        m_copyToAction->setVisible(archiveMode && archiveWritable);
+    if (m_moveToAction)
+        m_moveToAction->setVisible(archiveMode && archiveWritable);
 }
 
 bool MainWindow::ensureEngineAvailable()
@@ -1081,9 +1143,17 @@ void MainWindow::addFilesToArchive()
                     panel->archivePassword());
 }
 
+// Holds two keep-alive handles: the caller's extracted tree and the
+// staging tree this function builds on top of it.
+struct KeepAlivePair {
+    std::shared_ptr<void> first;
+    std::shared_ptr<void> second;
+};
+
 void MainWindow::appendToArchive(const QString &archive, const QString &innerDir,
                                  const QStringList &localPaths,
-                                 const QString &password)
+                                 const QString &password,
+                                 std::shared_ptr<void> keepAlive)
 {
     ArchiveJob::Request request;
     request.type = ArchiveJob::Type::Compress;
@@ -1095,6 +1165,7 @@ void MainWindow::appendToArchive(const QString &archive, const QString &innerDir
 
     if (innerDir.isEmpty()) {
         request.items = localPaths;
+        request.keepAlive = keepAlive;
         runJob(request);
         return;
     }
@@ -1126,7 +1197,10 @@ void MainWindow::appendToArchive(const QString &archive, const QString &innerDir
 
     request.workingDir = temp->path();
     request.items = relativeItems;
-    request.keepAlive = temp;
+    // Both trees must survive until the job finished: the staging tree
+    // holds symlinks that point into the caller's extracted tree.
+    request.keepAlive =
+        std::make_shared<KeepAlivePair>(KeepAlivePair{keepAlive, temp});
     runJob(request);
 }
 
@@ -1474,6 +1548,215 @@ void MainWindow::newFolder()
                              tr("Cannot create folder %1").arg(name));
         return;
     }
+    panel->refresh();
+}
+
+// Copy or move entries to another folder inside the archive.  7-Zip cannot
+// move items within an archive, so they are unpacked, added at the new
+// place and (for a move) deleted from the old one.
+void MainWindow::copyArchiveEntries(bool move)
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable() || !archiveIsWritable(panel))
+        return;
+
+    QStringList items;
+    for (const FileRow &row : panel->selectedFileRows()) {
+        if (!row.isDotDot)
+            items.append(row.fullPath);
+    }
+    if (items.isEmpty())
+        return;
+
+    // Destination folder inside the archive.
+    QStringList folders{QString(), QStringLiteral("/")};
+    for (const FileRow &row : panel->allFileRows()) {
+        if (row.isDir && !row.isDotDot && !row.isVirtualDir)
+            folders.append(row.fullPath);
+    }
+    folders.removeDuplicates();
+
+    bool ok = false;
+    const QString chosen = QInputDialog::getItem(
+        this, move ? tr("Move To") : tr("Copy To"),
+        tr("Destination folder inside the archive:"), folders, 0, true, &ok);
+    if (!ok)
+        return;
+
+    QString destination = chosen.trimmed();
+    while (destination.startsWith(QLatin1Char('/')))
+        destination.remove(0, 1);
+    while (destination.endsWith(QLatin1Char('/')))
+        destination.chop(1);
+
+    std::shared_ptr<QTemporaryDir> temp;
+    if (!extractEntriesToTemp(panel->archiveFilePath(), items,
+                              panel->archivePassword(), &temp)) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot extract the files from the archive."));
+        return;
+    }
+
+    QStringList localPaths;
+    for (const QString &item : items) {
+        const QString path = QDir(temp->path()).filePath(item);
+        if (QFileInfo::exists(path))
+            localPaths.append(path);
+    }
+    if (localPaths.isEmpty())
+        return;
+
+    // The extracted tree has to outlive the job: the staging tree inside
+    // appendToArchive() points into it with symlinks.
+    appendToArchive(panel->archiveFilePath(), destination, localPaths,
+                    panel->archivePassword(), temp);
+
+    if (!move)
+        return;
+
+    // Delete the originals only after the copy was queued.
+    ArchiveJob::Request del;
+    del.type = ArchiveJob::Type::Delete;
+    del.archive = panel->archiveFilePath();
+    del.password = panel->archivePassword();
+    del.items = items;
+    del.keepAlive = temp;
+    runJob(del);
+}
+
+// Windows 7-Zip's "Create File" (Shift+F4): create an empty file, in the
+// current folder or inside the open archive.
+void MainWindow::createFile()
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable())
+        return;
+
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Create File"), tr("File name:"), QLineEdit::Normal,
+        tr("New File.txt"), &ok);
+    if (!ok || name.trimmed().isEmpty())
+        return;
+    if (name.contains(QLatin1Char('/'))) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("The name must not contain '/'."));
+        return;
+    }
+
+    if (!panel->isArchiveMode()) {
+        const QString path = QDir(panel->currentPath()).filePath(name);
+        if (QFileInfo::exists(path)) {
+            QMessageBox::information(this, tr("7zipShell"),
+                                     tr("%1 already exists.").arg(name));
+            return;
+        }
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) {
+            QMessageBox::warning(this, tr("7zipShell"),
+                                 tr("Cannot create file %1").arg(name));
+            return;
+        }
+        file.close();
+        panel->refresh();
+        return;
+    }
+
+    if (!archiveIsWritable(panel))
+        return;
+
+    auto temp = std::make_shared<QTemporaryDir>();
+    if (!temp->isValid()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create a temporary folder."));
+        return;
+    }
+    QFile file(temp->filePath(name));
+    if (!file.open(QIODevice::WriteOnly)) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create file %1").arg(name));
+        return;
+    }
+    file.close();
+
+    appendToArchive(panel->archiveFilePath(), panel->archiveInnerDir(),
+                    QStringList{temp->filePath(name)}, panel->archivePassword(),
+                    temp);
+}
+
+// Windows 7-Zip's "Link..." dialog: create a symbolic or hard link.
+void MainWindow::createLink()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode())
+        return;
+
+    const QList<FileRow> rows = panel->selectedFileRows();
+    const FileRow current = panel->currentFileRow();
+    const QString source = rows.size() == 1 ? rows.first().fullPath
+                          : current.isDotDot ? QString()
+                                            : current.fullPath;
+    if (source.isEmpty()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select the file to link first."));
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Link"));
+    auto *form = new QFormLayout(&dialog);
+    form->addRow(tr("Target:"), new QLabel(source, &dialog));
+
+    auto *typeCombo = new QComboBox(&dialog);
+    typeCombo->addItem(tr("Symbolic link"), QStringLiteral("sym"));
+    typeCombo->addItem(tr("Hard link"), QStringLiteral("hard"));
+    form->addRow(tr("Link type:"), typeCombo);
+
+    auto *nameEdit = new QLineEdit(
+        QFileInfo(source).fileName() + QStringLiteral(".link"), &dialog);
+    form->addRow(tr("Link name:"), nameEdit);
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("OK"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QString name = nameEdit->text().trimmed();
+    if (name.isEmpty() || name.contains(QLatin1Char('/'))) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("The name must not contain '/'."));
+        return;
+    }
+    const QString linkPath = QDir(panel->currentPath()).filePath(name);
+    if (QFileInfo::exists(linkPath)) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("%1 already exists.").arg(name));
+        return;
+    }
+
+    QString error;
+    const bool symbolic =
+        typeCombo->currentData().toString() == QLatin1String("sym");
+    if (symbolic) {
+        if (!QFile::link(source, linkPath))
+            error = tr("Cannot create the symbolic link.");
+    } else {
+        if (::link(QFile::encodeName(source).constData(),
+                   QFile::encodeName(linkPath).constData()) != 0)
+            error = QString::fromLocal8Bit(strerror(errno));
+    }
+
+    if (!error.isEmpty()) {
+        QMessageBox::warning(this, tr("7zipShell"), error);
+        return;
+    }
+    statusBar()->showMessage(tr("Created link: %1").arg(name), 6000);
     panel->refresh();
 }
 
@@ -2217,6 +2500,9 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
             menu.addAction(m_renameAction);
         addSeparator();
         menu.addAction(m_newFolderAction);
+        menu.addAction(m_createFileAction);
+        if (single && !current.isDir)
+            menu.addAction(m_linkAction);
     } else {
         addSeparator();
         menu.addAction(tr("Add Files..."), this,
@@ -2225,6 +2511,11 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
         if (single)
             menu.addAction(m_renameAction);
         menu.addAction(m_deleteAction);
+        if (hasSelection && SevenZ::isModifiable(panel->archiveFilePath())) {
+            addSeparator();
+            menu.addAction(m_copyToAction);
+            menu.addAction(m_moveToAction);
+        }
     }
 
     // ---- properties / checksums ----------------------------------------
