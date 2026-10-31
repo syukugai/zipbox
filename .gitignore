@@ -19,3 +19,11 @@ ui_*.h
 # Editor / OS noise
 *~
 .DS_Store
+
+# Release backups (kept outside the repository)
+/7zipshell-*.bundle
+/7zipshell-*.tar.gz
+/7zipshell_*.deb
+
+# Rust
+/target
