@@ -4,7 +4,8 @@
 //! format handling, encryption and compression all live there.  This crate
 //! is responsible for
 //!
-//! * building the command lines ([`job`]),
+//! * building the command lines ([`args`]),
+//! * turning the console stream into progress and log events ([`progress`]),
 //! * parsing the machine readable output ([`slt`]),
 //! * the small file-format helpers ([`volume`]).
 //!
@@ -22,14 +23,17 @@
 //! }
 //! ```
 
+pub mod args;
 pub mod entry;
 pub mod error;
+pub mod progress;
 pub mod slt;
 pub mod volume;
 
 pub use entry::ArchiveEntry;
 pub use error::EngineError;
 
-// Placeholder for the next step: process handling (compress / extract /
-// test / delete / rename) with the password retry contract.
-// pub mod job;
+pub use args::{
+    CompressRequest, ExtractRequest, OverwriteMode, PathMode, SimpleRequest, UpdateMode,
+};
+pub use progress::{Event, Progress, ProgressParser};
