@@ -186,6 +186,8 @@ MainWindow::MainWindow(QWidget *parent)
                 });
         connect(panel, &FilePanel::urlsDropped, this,
                 &MainWindow::onUrlsDropped);
+        connect(panel, &FilePanel::tabPressed, this,
+                &MainWindow::switchPanel);
     }
 
     // The panel whose child widget owns the keyboard focus is "active",
@@ -386,6 +388,18 @@ void MainWindow::buildActions()
 
     auto *deselectMaskAction = new QAction(tr("Deselect by Mask..."), this);
     deselectMaskAction->setShortcut(QKeySequence(Qt::Key_Minus | Qt::KeypadModifier));
+
+    // Windows 7-Zip: Alt+Num+/Alt+Num- work on the extension of the
+    // current item.
+    auto *selectTypeAction = new QAction(tr("Select by Type"), this);
+    selectTypeAction->setShortcut(QKeySequence(QStringLiteral("Alt++")));
+    connect(selectTypeAction, &QAction::triggered, this,
+            &MainWindow::selectByType);
+
+    auto *deselectTypeAction = new QAction(tr("Deselect by Type"), this);
+    deselectTypeAction->setShortcut(QKeySequence(QStringLiteral("Alt+-")));
+    connect(deselectTypeAction, &QAction::triggered, this,
+            &MainWindow::deselectByType);
     connect(deselectMaskAction, &QAction::triggered, this,
             &MainWindow::deselectByMask);
 
@@ -422,6 +436,8 @@ void MainWindow::buildActions()
     addAction(invertAction);
     addAction(selectMaskAction);
     addAction(deselectMaskAction);
+    addAction(selectTypeAction);
+    addAction(deselectTypeAction);
     addAction(refreshAction);
 
     // Keep a reference so the Edit menu can be built in buildMenus().
@@ -430,6 +446,8 @@ void MainWindow::buildActions()
     m_invertAction = invertAction;
     m_selectMaskAction = selectMaskAction;
     m_deselectMaskAction = deselectMaskAction;
+    m_selectTypeAction = selectTypeAction;
+    m_deselectTypeAction = deselectTypeAction;
     m_refreshAction = refreshAction;
 }
 
@@ -473,12 +491,38 @@ void MainWindow::buildMenus()
     editMenu->addSeparator();
     editMenu->addAction(m_selectMaskAction);
     editMenu->addAction(m_deselectMaskAction);
+    editMenu->addSeparator();
+    editMenu->addAction(m_selectTypeAction);
+    editMenu->addAction(m_deselectTypeAction);
 
     QMenu *viewMenu = menuBar()->addMenu(tr("&View"));
     viewMenu->addAction(m_refreshAction);
     viewMenu->addAction(m_dualPanelAction);
     viewMenu->addAction(m_hiddenAction);
     viewMenu->addSeparator();
+    // Windows 7-Zip: Ctrl+F3..F7 pick the sort column.
+    const struct {
+        const char *label;
+        int column;
+        const char *shortcut;
+    } sorts[] = {
+        {QT_TR_NOOP("Sort by Name"), FileTableModel::ColName, "Ctrl+F3"},
+        {QT_TR_NOOP("Sort by Type"), FileTableModel::ColType, "Ctrl+F4"},
+        {QT_TR_NOOP("Sort by Date"), FileTableModel::ColModified, "Ctrl+F5"},
+        {QT_TR_NOOP("Sort by Size"), FileTableModel::ColSize, "Ctrl+F6"},
+        {QT_TR_NOOP("Unsorted"), -1, "Ctrl+F7"},
+    };
+    for (const auto &sort : sorts) {
+        auto *action = new QAction(tr(sort.label), this);
+        action->setShortcut(QKeySequence(
+            QString::fromLatin1(sort.shortcut)));
+        const int column = sort.column;
+        connect(action, &QAction::triggered, this,
+                [this, column]() { sortByColumn(column); });
+        viewMenu->addAction(action);
+    }
+    viewMenu->addSeparator();
+
     viewMenu->addAction(m_flatViewAction);
     viewMenu->addSeparator();
     viewMenu->addAction(m_historyAction);
@@ -2144,6 +2188,34 @@ void MainWindow::deselectAllFiles()
 void MainWindow::invertSelection()
 {
     activePanel()->invertSelection();
+}
+
+void MainWindow::switchPanel()
+{
+    if (!m_splitter->isVisible() || m_leftPanel->isHidden()
+        || m_rightPanel->isHidden()) {
+        return;
+    }
+    setActivePanel(activePanel() == m_leftPanel ? m_rightPanel : m_leftPanel);
+    activePanel()->setFocusToView();
+}
+
+void MainWindow::sortByColumn(int column)
+{
+    if (column < 0)
+        activePanel()->setUnsorted();
+    else
+        activePanel()->sortBy(column);
+}
+
+void MainWindow::selectByType()
+{
+    activePanel()->selectByExtension(true);
+}
+
+void MainWindow::deselectByType()
+{
+    activePanel()->selectByExtension(false);
 }
 
 void MainWindow::selectByMask()

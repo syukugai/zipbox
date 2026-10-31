@@ -74,6 +74,10 @@ private slots:
     void invertSelection();
     void selectByMask();
     void deselectByMask();
+    void selectByType();
+    void deselectByType();
+    void switchPanel();
+    void sortByColumn(int column);
 
     // View
     void toggleDualPanel();
@@ -164,6 +168,8 @@ private:
     QAction *m_combineAction = nullptr;
     QAction *m_createFileAction = nullptr;
     QAction *m_linkAction = nullptr;
+    QAction *m_selectTypeAction = nullptr;
+    QAction *m_deselectTypeAction = nullptr;
     QAction *m_flatViewAction = nullptr;
     QAction *m_historyAction = nullptr;
     QMenu *m_favoritesMenu = nullptr;

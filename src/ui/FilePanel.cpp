@@ -56,6 +56,8 @@ public:
         onDrop;
     std::function<void()> onActivate;   // Enter: open folder / archive
     std::function<void()> onBack;       // Backspace: one level up
+    std::function<void()> onToggleSelect;  // Insert: select current item
+    std::function<void()> onTab;           // Tab: switch to the other panel
 
     explicit FileTableView(QWidget *parent = nullptr)
         : QTableView(parent)
@@ -85,6 +87,18 @@ protected:
         case Qt::Key_Backspace:
             if (onBack) {
                 onBack();
+                return;
+            }
+            break;
+        case Qt::Key_Insert:
+            if (onToggleSelect) {
+                onToggleSelect();
+                return;
+            }
+            break;
+        case Qt::Key_Tab:
+            if (onTab) {
+                onTab();
                 return;
             }
             break;
@@ -240,6 +254,8 @@ void FilePanel::buildUi()
     table->onDrag = [this]() { startRowDrag(); };
     table->onActivate = [this]() { emit openRequested(currentFileRow()); };
     table->onBack = [this]() { goUp(); };
+    table->onToggleSelect = [this]() { toggleCurrentSelection(); };
+    table->onTab = [this]() { emit tabPressed(); };
     table->accepts = [this](const QMimeData *mime) {
         return mime && mime->hasUrls();
     };
@@ -501,6 +517,42 @@ void FilePanel::reloadArchive()
         return;
     m_loading = true;
     startArchiveListing(m_archiveFile, m_archivePassword, true);
+}
+
+void FilePanel::toggleCurrentSelection()
+{
+    const QModelIndex index = m_view->currentIndex();
+    if (!index.isValid())
+        return;
+
+    const QModelIndex source = m_proxy->mapToSource(index);
+    const QItemSelectionModel::SelectionFlags flags =
+        m_view->selectionModel()->isSelected(index)
+            ? QItemSelectionModel::Deselect
+            : QItemSelectionModel::Select;
+    m_view->selectionModel()->select(
+        index, flags | QItemSelectionModel::Rows);
+
+    // Move on to the next row so several items can be picked in a row.
+    const QModelIndex next = m_proxy->index(index.row() + 1, index.column());
+    if (next.isValid())
+        m_view->setCurrentIndex(next);
+    (void)source;
+}
+
+void FilePanel::sortBy(int column)
+{
+    if (column < 0 || column >= FileTableModel::ColCount)
+        return;
+    m_view->setSortingEnabled(true);
+    m_view->sortByColumn(column, Qt::AscendingOrder);
+}
+
+void FilePanel::setUnsorted()
+{
+    // Sorting off: the proxy keeps the order the listing came in.
+    m_view->setSortingEnabled(false);
+    m_proxy->sort(-1);
 }
 
 void FilePanel::goUp()

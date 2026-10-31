@@ -85,17 +85,17 @@
 | Invert Selection | Num* | ◐ | 我们是 Ctrl+I |
 | Select... | Num+ | ✅ | |
 | Deselect... | Num- | ✅ | |
-| Select by Type | Alt+Num+ | ❌ | 按扩展名批量选择 |
-| Deselect by Type | Alt+Num- | ❌ | |
-| Insert（切换当前项选择） | Insert | ❌ | |
+| Select by Type | Alt+Num+ | ✅ | 也支持 `Alt++` |
+| Deselect by Type | Alt+Num- | ✅ | 也支持 `Alt+-` |
+| Insert（切换当前项选择） | Insert | ✅ | 选中后自动移到下一行 |
 
 ## 3. View 菜单
 
 | 官方菜单项 | 快捷键 | 7zipShell | 备注 |
 |---|---|:---:|---|
 | Large Icons / Small Icons / List / Details | Ctrl+1…4 | ◐ | 仅 Details（表格） |
-| Sort by Name / Type / Date / Size | Ctrl+F3…F6 | ◐ | 仅可点表头排序 |
-| Unsorted | Ctrl+F7 | ❌ | |
+| Sort by Name / Type / Date / Size | Ctrl+F3…F6 | ✅ | 表头点击同样可用 |
+| Unsorted | Ctrl+F7 | ✅ | 关闭排序，恢复原始顺序 |
 | Flat View（平铺显示所有文件） | — | ✅ | 压缩包内与本地目录都支持，名称显示为完整路径 |
 | 2 Panels | F9 | ✅ | |
 | Toolbars（工具栏开关子菜单） | — | ❌ | |
@@ -190,7 +190,7 @@
 | 拖放的复制/移动语义 | ✅ | ✅ 同一文件系统=移动，跨设备=复制；Ctrl 强制复制、Shift 强制移动 |
 | 右键拖放（弹出菜单） | ✅ | ❌ |
 | 新窗口（Open Outside / File > New） | ✅ | ❌ 单窗口 |
-| 双面板切换 | Tab | F9 |
+| 双面板切换 | Tab | ✅ Tab（表格内）/ F9（开关第二面板） |
 | 根目录项（Computer / Documents / Network / `\\.`） | ✅ | ◐ 挂载点下拉框 |
 | 深色模式 | 跟随系统 | ❌ |
 
@@ -240,7 +240,8 @@
 5. ~~压缩对话框：Path mode、Memory usage limit、Parameters 字段~~ —— ✅ 已完成
    （剩 Options 按钮的元数据 / NTFS 选项）
 6. ~~解压对话框：Eliminate duplication of root folder、`*` 归档名替换~~ —— ✅ 已完成
-7. 视图模式（大/小图标、列表、详情）、Auto Refresh、Tab 切换面板、Insert 选择、Select by Type
+7. 视图模式（大/小图标、列表、详情 `Ctrl+1..4`）、Auto Refresh
+   （~~Tab 切换面板、Insert 选择、Select by Type、Unsorted~~ —— ✅ 已完成）
 8. CRC SHA → `file.sha256` 生成与校验（`-thash`）
 9. Options 对话框补齐（Editor / Folders / Settings 页）
 10. Linux 自解压 `.run` 包（`makeself`）、深色模式
@@ -263,4 +264,5 @@
 - 新建文件（本地 + 压缩包内）、符号链接与硬链接（inode 一致）、目录硬链接报 EPERM
 - Flat View（`sub/inner.txt`、`sub/old.txt` 平铺显示）、文件夹历史、收藏夹、书签 `Alt+1` 跳转
 - `-mmemuse`、`-spf`、`-spe`、自由 Parameters 确实改变结果（有单测覆盖）
+- Tab 切换面板、Insert 选择、Select by Type（txt 两个文件被同时选中）、`Ctrl+F6` 按大小排序
 - 全部 ctest 通过（`SltParser` / `ArchiveJob` / `FileSplitter`）

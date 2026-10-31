@@ -72,6 +72,12 @@ public:
     void invertSelection();
     void selectByMask(const QString &pattern, bool select);
     void selectByExtension(bool select);
+    void toggleCurrentSelection();
+
+    // Sorting (View > Sort by ...).  column is a FileTableModel column;
+    // -1 restores the order the listing came in.
+    void sortBy(int column);
+    void setUnsorted();
     void selectFirstRow();
 
     // Smoke-test helpers: dispatch a real context-menu event over the first
@@ -92,6 +98,9 @@ signals:
     // Dragging out needs the panel to produce real files (entries inside an
     // archive are extracted to a temporary folder first).
     void dragRequested();
+
+    // Tab was pressed inside the file list (switch to the other panel).
+    void tabPressed();
     void statusChanged();
     void pathChanged(const QString &path);
     void openRequested(const FileRow &row);
