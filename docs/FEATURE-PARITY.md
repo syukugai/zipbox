@@ -1,8 +1,8 @@
-# 7zipShell 与 Windows 版 7-Zip File Manager 的功能对照
+# 7zipShell 与 Windows 版 7-Zip File Manager 的功能 / UI 对照
 
-本文件把 7zipShell 的功能与 Windows 版 **7-Zip File Manager**（`7zFM.exe`，对照 23.01）
-逐项对比，说明实现程度与差异原因。压缩引擎统一使用官方 7-Zip 命令行（`7zz` / `7z`），
-所以一切压缩/解压行为与 Windows 版一致；差别只在 GUI 层。
+对照基线：**Windows 7-Zip 26.05（2026-10-21）** —— 官方变更日志与 File Manager
+帮助文档（菜单项、Options 对话框）逐条核对。压缩引擎统一走官方 7-Zip 命令行，
+所以纯压缩/解压行为可与 Windows 版完全一致；差异集中在 GUI 层与引擎版本。
 
 ## 图例 / Legend
 
@@ -15,193 +15,230 @@
 
 ---
 
-## 1. 文件管理器（双面板）
+## 0. 引擎版本差距（最需要注意的一项）
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 双面板切换 | F9 | ✅ | 每个面板独立导航历史 |
-| 目录树 | F12 | ❌ | 计划实现 |
-| 驱动器 / 挂载点下拉框 | ✅ | ◐ | Linux 下显示 `/` 与 `/etc/mtab` 挂载点 |
-| 地址栏（可编辑路径） | ✅ | ✅ | 回车跳转 |
-| 列排序（名称/大小/类型/修改时间/属性/CRC） | ✅ | ✅ | 点击表头 |
-| 压缩后大小列 | ✅ | ◐ | 仅压缩包模式显示 |
-| 多选（Ctrl / Shift / 拖选） | ✅ | ✅ | |
-| 显示隐藏文件 | ✅ | ✅ | View → Show hidden |
-| 单面板 / 双面板切换 | F9 | ✅ | |
-| 目录历史（Back / Forward） | ✅ | ◐ | 仅后退（Backspace），无前进列表 |
-| Favourites（收藏夹） | ✅ | ❌ | |
-| 文件关联打开 | ✅ | ◐ | 双击走系统默认程序 / 进入压缩包 |
+| | Windows 7-Zip | 7zipShell 当前 |
+|---|---|---|
+| 版本 | **26.05**（2026-10-21） | 23.01（Ubuntu `7zip` 包，2023-06-20） |
 
-## 2. 压缩包浏览
+差 3 个大版本。23.01 缺少的内容：
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 进入压缩包内部浏览 | Enter | ✅ | 7z/zip/tar/gz/bz2/xz/rar/cab/iso/wim/… |
-| 从任意分卷打开 | ✅ | ✅ | `.001` / `.partN.rar` 自动定位首卷 |
-| 压缩包内目录树 / 子目录导航 | ✅ | ✅ | Enter / Backspace / Ctrl+PgDn / Ctrl+PgUp |
-| 查看压缩包内文件（F3） | ✅ | ✅ | `7z e -so` 流式读取，文本/十六进制 |
-| 解压压缩包内选中项 | ✅ | ✅ | 支持多选、子目录项 |
-| 保持密码重试 | ✅ | ◐ | 仅本次浏览（不记忆到磁盘） |
-| 显示压缩包内文件属性 / CRC / 方法 | ✅ | ✅ | `-slt` 技术列表 |
+| 新增能力 | 引入版本 | 影响 |
+|---|---|---|
+| 哈希：SHA-512 / SHA-384 / SHA3-256 / MD5 | 24.09 | CRC SHA 菜单缺项（本项目已按引擎版本自动放开） |
+| 哈希：XXH64 | 24.01 | 同上 |
+| 格式：ZSTD 解压（`.zst`，以及 zip/squashfs/rpm 里的 zstd） | 24.01 | 无法解压新格式 |
+| 默认字典加大（mx5=32MB、mx7=128MB、mx9=256MB） | 24.09 | 压缩率略低于新版 |
+| `-myv={MMNN}` 解码兼容版本、`-myfa/-myfd` 过滤器开关 | 24.05 | 无法控制兼容性 |
+| `-spo[d|c|r]` 输出目录生成规则 | 26.01 | 解压目标目录命名规则不可控 |
+| `-smemx` RAR 大字典内存上限 | 24.03 | 大字典 RAR 无保护 |
+| RISCV / ARM64 自动过滤器 | 23.00+ | 压缩率 |
+| >64 线程、bzip2 提速 15-40%、Linux 大页 | 25.00 / 26.01 | 性能 |
+| **安全修复**（XZ 堆溢出 RCE、NTFS/UDF/WIM/SquashFS/UEFI 越界读、符号链接安全、MotW 保留等） | 24.01–26.05 | **解压恶意档案有风险** |
 
-## 3. 压缩（Add to Archive）
+> **建议**：把引擎换成官方 7-Zip 26.x 的 `7zz`（可随 `.deb` / AppImage 捆绑，
+> 或在 `Tools > Options > Engine` 里指向新路径）。本项目的 CRC SHA 菜单
+> 已经按引擎版本自动放开对应算法，换上 26.x 立即多出 XXH64 / SHA-384 /
+> SHA-512 / SHA3-256 / MD5 五项。
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 压缩包名称 / 浏览 | ✅ | ✅ | |
-| 压缩格式 7z / zip / tar / wim / gzip / bzip2 / xz | ✅ | ✅ | |
-| 压缩等级 Store…Ultra（`-mx`） | ✅ | ✅ | 0/1/3/5/7/9 |
-| 压缩算法 `-mm`（LZMA2/LZMA/PPMd/BZip2/Deflate/Deflate64/Copy） | ✅ | ✅ | 按格式过滤可选项 |
-| 字典大小 `-md` | ✅ | ✅ | 仅对 LZMA / LZMA2 / BZip2 / PPMd 生效 |
-| 字长（PPMd order） | ✅ | ✅ | 内联为 `-mm=PPMd:mem=…:o=…`（命令行没有独立 `-mw`） |
-| 线程数 `-mmt` | ✅ | ✅ | 0 = 自动 |
-| 固实压缩 `-ms=on/off` | ✅ | ✅ | 仅 7z |
-| 分卷 `-v`（10m/100m/650m/1g/4480m/自定义） | ✅ | ✅ | |
-| 更新模式：添加并替换 / 更新并添加 / 仅更新已有 / 同步 | ✅ | ✅ | 映射到 `a`、`u`、`-up1q1r0x1y2z1w2`、`-up1q0r2x1y2z1w2` |
-| 排除掩码 `-xr!` | ✅ | ✅ | 每行一个掩码 |
-| 密码 `-p` / 加密文件名 `-mhe=on` | ✅ | ✅ | AES-256 |
-| 压缩后删除源文件 `-sdel` | ✅ | ✅ | |
-| 添加到“<名称>.7z”（无对话框） | ✅ | ✅ | 使用上次设置 |
-| 添加到**已有**压缩包的指定子目录 | ✅ | ✅ | 用临时目录树 + 相对路径实现 |
-| 固实分块大小 `-ms=e` | ✅ | ❌ | |
-| 覆盖 `-md` 各算法专属参数（如 LZMA match finder） | ✅ | ❌ | |
+---
 
-## 4. 解压（Extract）
+## 1. File 菜单
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 解压到指定目录 `-o` | ✅ | ✅ | |
-| 覆盖模式：覆盖 / 跳过 / 自动重命名解压文件 / 自动重命名已有文件 | ✅ | ✅ | `-aoa/s/t/u` |
-| 还原完整路径 `-x` / 无路径 `-e` | ✅ | ✅ | |
-| 包含掩码 `-ir!` | ✅ | ✅ | |
-| 密码 | ✅ | ✅ | 失败自动询问密码重试 |
-| 解压到当前目录 | ✅ | ✅ | 右键 "Extract Here" |
-| 解压到“<文件夹名>” | ✅ | ✅ | |
-| 解压到对方面板 | ✅ | ✅ | |
-| 多选逐个解压到各自文件夹 | ✅ | ✅ | "Extract Each to Folder" |
-| 解压时按通配符批量选择 | ✅ | ◐ | 用包含掩码替代 |
-| 解压时删除压缩包 `-sdel` | ✅ | ❌ | |
-| 解压时还原时间戳/属性 | ✅ | ◐ | 由 7-Zip 默认处理，无 GUI 开关 |
-| `-spf` 绝对路径还原 | ✅ | ❌ | |
+| 官方菜单项 | 快捷键 | 7zipShell | 备注 |
+|---|---|:---:|---|
+| System（系统 shell 命令子菜单） | — | ◐ | 对应我们集成到 Nautilus / Dolphin 的右键菜单 |
+| Open | Enter | ✅ | |
+| Open Inside | Ctrl+PgDn | ✅ | |
+| Open Inside *（只打开顶层归档容器） | — | ❌ | |
+| Open Inside #（Parser 模式，列出文件内部的归档） | — | ❌ | CLI 有 `-t#` |
+| Open Outside | Shift+Enter | ◐ | **语义不同**：Windows = 在新窗口打开；我们 = 退出压缩包/上级目录 |
+| View | F3 | ✅ | 文本 / 十六进制 |
+| Edit | F4 | ◐ | 调用系统编辑器，未做"编辑后写回压缩包" |
+| Rename | F2 | ✅ | 压缩包内同样可用（`7z rn`） |
+| Copy To... | F5 | ✅ | |
+| Move To... | F6 | ✅ | |
+| Delete | Delete | ✅ | 压缩包内同样可用（`7z d`） |
+| Split file... | — | ✅ | `.001 .002 …` |
+| Combine files... | — | ✅ | |
+| Properties | Alt+Enter | ✅ | |
+| Comment | Ctrl+Z | ⛔ | CLI 23.01/26.05 均无 `c` 命令 / `-z` 开关 |
+| Calculate checksum | — | ✅ | 含压缩包内文件 |
+| Diff | — | ❌ | 需外部 diff 工具（Options 里可配） |
+| Create Folder | F7 | ✅ | |
+| Create File | Shift+F4 | ❌ | |
+| Link...（创建符号链接/硬链接） | — | ❌ | Linux 上用 `ln` 很容易实现 |
+| Alternate Streams | — | ⛔ | NTFS 专有，Linux 无对应 |
+| Exit | Alt+F4 | ◐ | 我们是 Ctrl+Q |
 
-## 5. 测试（Test）
+> 另外 Windows 7-Zip 的 **Add to archive / Extract / Test** 不在 File 菜单里，
+> 而在工具栏与右键菜单；我们同时放进了 File 菜单（更易发现）。
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 测试当前压缩包 | ✅ | ✅ | Ctrl+T |
-| 批量测试多个压缩包 | ✅ | ✅ | 任务自动排队 |
-| 测试进度 / 日志 | ✅ | ✅ | |
+## 2. Edit 菜单
 
-## 6. 压缩包编辑（写操作）
+| 官方菜单项 | 快捷键 | 7zipShell | 备注 |
+|---|---|:---:|---|
+| Select All | Shift+Num+ | ◐ | 我们是 Ctrl+A |
+| Deselect All | Shift+Num- | ◐ | 我们是 Ctrl+D |
+| Invert Selection | Num* | ◐ | 我们是 Ctrl+I |
+| Select... | Num+ | ✅ | |
+| Deselect... | Num- | ✅ | |
+| Select by Type | Alt+Num+ | ❌ | 按扩展名批量选择 |
+| Deselect by Type | Alt+Num- | ❌ | |
+| Insert（切换当前项选择） | Insert | ❌ | |
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 删除压缩包内条目 | ✅ | ✅ | `7z d` |
-| 压缩包内重命名条目 | ✅ | ✅ | `7z rn`，改目录名会带动子项 |
-| 新建文件夹 | ✅ | ✅ | 添加空目录条目 |
-| 添加文件到压缩包子目录 | ✅ | ✅ | |
-| 压缩包内复制 / 移动条目 | ✅ | ❌ | 需解压后重新添加，排期 |
-| 压缩包注释（Comment） | ✅ | ⛔ | 7-Zip 命令行 23.01 无 `c` 命令 / `-z` 开关 |
-| 可编辑格式 | ✅ | ◐ | 7z / zip / tar / wim；其余（rar、iso、cab、gz…）只读 |
+## 3. View 菜单
 
-## 7. 分割 / 合并（Split / Combine Files）
+| 官方菜单项 | 快捷键 | 7zipShell | 备注 |
+|---|---|:---:|---|
+| Large Icons / Small Icons / List / Details | Ctrl+1…4 | ◐ | 仅 Details（表格） |
+| Sort by Name / Type / Date / Size | Ctrl+F3…F6 | ◐ | 仅可点表头排序 |
+| Unsorted | Ctrl+F7 | ❌ | |
+| Flat View（平铺显示压缩包内所有文件） | — | ❌ | |
+| 2 Panels | F9 | ✅ | |
+| Toolbars（工具栏开关子菜单） | — | ❌ | |
+| Open Root Folder | \ | ◐ | 我们是根按钮 / 根目录项 |
+| Up One Level | Backspace | ✅ | |
+| Folders History... | Alt+F12 | ❌ | 我们只有"后退"，无历史对话框 |
+| Refresh | Ctrl+R | ✅ | |
+| Auto Refresh | — | ❌ | 文件变动自动刷新 |
+| Favorites 菜单（Add folder to Favorites） | — | ❌ | |
+| 文件夹书签 | Ctrl+0…9 | ❌ | |
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| Split File…（按大小切成 `.001` `.002`…） | ✅ | ✅ | 纯字节分割，进度 + 可取消 |
-| Combine Files…（按 `.001` 合并） | ✅ | ✅ | 缺卷检测，覆盖前确认 |
+## 4. Tools / Help
 
-## 8. 校验和（CRC SHA）
+| 官方菜单项 | 快捷键 | 7zipShell | 备注 |
+|---|---|:---:|---|
+| Options... | — | ◐ | 我们 3 页，官方 6 页 |
+| Benchmark | — | ✅ | `7z b`，可调线程/字典 |
+| Contents... | F1 | ❌ | |
+| About 7-Zip... | — | ✅ | |
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| CRC32 / CRC64 / SHA-1 / SHA-256 | ✅ | ✅ | `7z h -scrc…` |
-| BLAKE2sp | ✅ | ✅ | |
-| SHA-384 / SHA-512 | ✅（24.09+） | ✅ | 引擎 ≥ 24.09 时菜单自动出现 |
-| 校验结果对话框 | ✅ | ✅ | 每文件一行 + 合计 |
-| 压缩包内文件的 CRC SHA | ✅ | ✅ | 先解压到临时目录再校验，结果一致 |
+## 5. Options 对话框
 
-## 9. 属性 / 查看器 / 基准测试
+| 官方页 | 内容 | 7zipShell |
+|---|---|---|
+| System | 文件关联管理（当前用户 / 所有用户，逐扩展名 4 态） | ❌（Linux 用 .desktop / mime） |
+| 7-Zip | 集成到右键菜单、级联菜单、菜单图标、消除根目录重复、可选右键项列表 | ◐（安装脚本 + `.deb` 全局菜单） |
+| Folders | 工作目录（系统临时 / 当前 / 指定）、仅移动磁盘 | ❌ |
+| Editor | 查看器 / 编辑器 / Diff 程序路径 | ❌ |
+| Settings | 显示 `..` 项、真实文件图标、整行选择、网格线、单击打开、替代选择模式、系统菜单、大页 | ◐（隐藏文件、网格线、交替行色、确认删除） |
+| Language | 语言 + 已翻译行数 | ✅（English / 简体中文，即时切换） |
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 文件属性（Alt+Enter） | ✅ | ✅ | |
-| 压缩包属性（大小、类型、方法、分块） | ✅ | ✅ | |
-| 查看器（F3，文本 / 十六进制） | ✅ | ✅ | 压缩包内文件可直接查看 |
-| 内置编辑器（F4） | ✅ | ❌ | Linux 上直接调用系统编辑器 |
-| 基准测试（`7z b`） | ✅ | ✅ | 线程数、字典大小可调 |
+## 6. 压缩对话框（Add to Archive）
 
-## 10. 选择操作
+| 官方选项 | 7zipShell | 备注 |
+|---|:---:|---|
+| Archive 名称 / 浏览 | ✅ | |
+| Format（7z/zip/tar/wim/gzip/bzip2/xz） | ✅ | |
+| Compression level（Store…Ultra） | ✅ | 0/1/3/5/7/9 |
+| Compression method（LZMA2/LZMA/PPMd/BZip2/Deflate/Deflate64/Copy） | ✅ | 按格式过滤 |
+| Dictionary size | ✅ | 仅对支持的方法生效 |
+| Word size（PPMd） | ✅ | 内联 `-mm=PPMd:mem=…:o=…` |
+| Number of threads | ✅ | |
+| Solid block size | ✅ | `-ms=on/off`（无自定义块大小） |
+| Block size（BCJ2） | ❌ | |
+| **Memory usage limit**（`-mmemuse`，21.06+） | ❌ | |
+| Update mode（4 种） | ✅ | `a` / `u` / freshen / sync |
+| Delete files after compression（`-sdel`） | ✅ | |
+| **Path mode**（Full / Relative / No path / Absolute，9.33+） | ❌ | `-spf` 等 |
+| **Options 按钮**（22.00+）：元数据选择、NTFS 选项（符号链接/硬链接/备用流/文件安全）、"不改变源文件最后访问时间" | ❌ | |
+| Encryption（密码 / 加密文件名） | ✅ | AES-256 |
+| Split to volumes（`-v`） | ✅ | |
+| Exclude files（`-xr!`） | ✅ | |
+| **Parameters 自由输入框**（任意 `-m` 参数） | ❌ | 高级用户用 |
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 全选 / 取消全选 / 反选 | ✅ | ✅ | Num+ / Num- / Num* |
-| 按掩码选择 / 取消选择 | ✅ | ✅ | |
-| 选择数量与大小统计 | ✅ | ✅ | 状态栏 |
+## 7. 解压对话框（Extract）
 
-## 11. 菜单与快捷键
+| 官方选项 | 7zipShell | 备注 |
+|---|:---:|---|
+| Extract to（支持 `*` 被归档名替换） | ◐ | 无 `*` 替换（需要 `-spor/-spoc/-spod`，26.01+） |
+| **Eliminate duplication of root folder**（`-spe`） | ❌ | |
+| **Path mode**（含 Absolute pathnames） | ❌ | |
+| Overwrite mode（4 种） | ✅ | `-aoa/s/t/u` |
+| Restore file security（WIM） | ⛔ | Windows ACL |
+| Delete archive after extraction | ❌ | |
+| Include mask / 密码 | ✅ | |
 
-| 快捷键 | Windows | 7zipShell | 功能 |
-|--------|:-------:|:---------:|------|
-| Ctrl+O | Open archive | ✅ | 打开压缩包 |
-| Enter / Ctrl+PgDn | Open inside | ✅ | 进入文件夹或压缩包 |
-| Backspace / Ctrl+PgUp | Open outside | ✅ | 返回上级 / 退出压缩包 |
-| Ctrl+W | Close archive | ✅ | |
-| Alt+F5 / Ctrl+A | Add to archive | ✅ | |
-| F5 | Extract / Copy | ✅ | |
-| Ctrl+T | Test archive | ✅ | |
-| F3 | View | ✅ | |
-| F4 | Edit | ◐ | 调用系统编辑器 |
-| Alt+Enter | Properties | ✅ | |
-| F2 | Rename | ✅ | 压缩包内同样可用 |
-| F8 / Del | Delete | ✅ | 压缩包内同样可用 |
-| F7 | Create folder | ✅ | 压缩包内同样可用 |
-| F6 | Move | ✅ | 仅本地模式 |
-| F9 | 双面板切换 | ✅ | |
-| Ctrl+Q | Exit | ✅ | |
+## 8. 右键菜单 / 系统集成
 
-## 12. 设置与本地化
+| 官方（Explorer 右键） | 7zipShell | 备注 |
+|---|:---:|---|
+| Open archive / Extract here / Extract to <dir> | ✅ | |
+| Test | ✅ | |
+| CRC SHA（CRC32 / CRC64 / SHA-1 / SHA-256 / SHA-384 / SHA-512 / SHA3-256 / MD5 / XXH64 / BLAKE2sp） | ✅ | 按引擎版本自动放开 |
+| CRC SHA → `file.sha256` 生成与校验 | ❌ | CLI 有 `-thash`，可实现 |
+| Compress to <name>.7z / .zip（无对话框） | ✅ | |
+| Compress and email | ⛔ | 无邮件客户端集成 |
+| 级联菜单 / 菜单图标开关 | ◐ | Nautilus 子菜单、Dolphin service menu |
+| 文件关联管理 | ◐ | `.desktop` / mime |
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 选项对话框 | ✅ | ✅ | 通用 / 引擎 / 压缩默认值 |
-| 记住窗口、面板布局 | ✅ | ✅ | QSettings |
-| 记住上次目录 | ✅ | ✅ | |
-| 界面语言切换 | ✅ | ✅ | English / 简体中文，即时生效 |
-| 主题（深色模式） | ❌（Windows 无） | ❌ | |
+## 9. UI 细节差异
 
-## 13. 系统集成（Windows 版是 Shell 扩展）
+| 项目 | Windows 7-Zip | 7zipShell |
+|---|---|---|
+| 菜单图标 | **无图标**（经典菜单） | 部分带图标（文件操作类），更接近 Linux 习惯 |
+| 工具栏 | 可开关/自定义 | 固定，不可自定义 |
+| 图标风格 | 自带图标集 | 自绘 SVG（与操作语义一一对应） |
+| 文件列表图标 | 可显示真实文件图标 | 通用文件/文件夹图标 |
+| 列 | Name / Size / Packed / Type / Modified / Attributes / CRC / Encrypted / Method / Block | Name / Size / Packed / Type / Modified / Attributes / CRC（无 Encrypted、Method、Block 列） |
+| 排序 | 26.00 起以文件名作次级排序键 | 仅单键排序 |
+| 状态栏 | 选中数/大小、当前路径 | 同 |
+| 拖放（拖入=添加/移动，拖出=解压） | ✅（4.23 起） | ❌ |
+| 右键拖放 | ✅ | ❌ |
+| 新窗口（Open Outside / File > New） | ✅ | ❌ 单窗口 |
+| 双面板切换 | Tab | F9 |
+| 根目录项（Computer / Documents / Network / `\\.`） | ✅ | ◐ 挂载点下拉框 |
+| 深色模式 | 跟随系统 | ❌ |
 
-| 功能 | Windows | 7zipShell | 备注 |
-|------|:-------:|:---------:|------|
-| 资源管理器右键菜单 | ✅ | ✅ | Nautilus 子菜单 + Dolphin 服务菜单 |
-| 右键：压缩到 / 解压到 / 测试 / 校验 | ✅ | ✅ | |
-| 文件关联（.7z → 程序） | ✅ | ✅ | deb 安装 / desktop 文件 |
-| 拖放文件到面板 | ✅ | ❌ | 见路线图 |
-| 命令行参数（打开文件/文件夹） | ✅ | ✅ | |
+## 10. 快捷键差异
+
+| 键 | Windows 7-Zip | 7zipShell |
+|---|---|---|
+| Enter | Open | 打开内部（进文件夹/压缩包） |
+| Shift+Enter | Open Outside（新窗口） | — |
+| Ctrl+PgDn / Ctrl+PgUp | Open Inside / 上级 | 打开内部 / 打开外部 |
+| Delete | 删除 | ✅ 同 |
+| F8 | — | 删除（额外） |
+| Ctrl+O / Ctrl+W | — | 打开/关闭压缩包 |
+| Ctrl+A / Ctrl+D / Ctrl+I | — | 全选/取消/反选（Windows 用 Num 键） |
+| Num+ / Num- / Num* | 选择/取消/全选 | 选择/取消（反选在 Ctrl+I） |
+| Shift+F4 | Create File | — |
+| Alt+F12 | Folders History | — |
+| Ctrl+F3…F7 | 排序 | — |
+| Ctrl+1…4 | 视图模式 | — |
+| Ctrl+C | 复制文件名 | —（有"复制路径"） |
+| Insert | 切换选择 | — |
+| Alt+F1 / Alt+F2 | 编辑左/右面板地址 | — |
+| Alt+↑ | 在另一面板打开同一文件夹 | — |
+| Alt+← / Alt+→ | 在另一面板打开当前文件夹 | — |
 
 ---
 
 ## 无法实现的功能 ⛔
 
 | 功能 | 原因 |
-|------|------|
-| 压缩包注释（Comment） | 官方 7-Zip 命令行没有 `c` 命令，也没有 `-z` 开关（23.01 实测 `Unknown switch`）。需要直接解析/写入归档头，超出“调用官方 CLI”的范围。 |
-| RAR 写入 / 编辑 | RAR 归档格式闭源，7-Zip 本身只读。 |
-| 7z 自解压模块（SFX） | Windows 7-Zip 附带 `7z.sfx`（PE 可执行文件）；Linux 上没有等价物，可做 `.run` 自解压包（排期）。 |
+|---|---|
+| 压缩包注释（Comment，Ctrl+Z） | 官方 7-Zip 命令行没有 `c` 命令，也没有 `-z` 开关（23.01 与 26.05 均如此）。需直接读写归档头，超出"调用官方 CLI"的范围。 |
+| Alternate Streams（NTFS 备用数据流） | NTFS 专有，Linux 无对应概念 |
+| Restore file security（WIM 的 Windows ACL） | Windows 安全描述符 |
+| Compress and email | 依赖 MAPI / 邮件客户端 |
+| RAR 写入 / 编辑 | RAR 格式闭源，7-Zip 本身只读 |
 
 ## 路线图
 
-按优先级排列：
+按价值排序：
 
-1. **拖放**（drag & drop）：拖入面板 = 添加/移动，拖出 = 解压/复制。
-2. **目录树**（F12）与面板前进历史。
-3. **压缩包内复制/移动条目**（解压 + 重新添加 + 删除的一键封装）。
-4. **解压后删除压缩包 `-sdel`** 与 `-spf` 绝对路径选项。
-5. **内置编辑器（F4）往返**：从压缩包提取 → 编辑 → 自动写回压缩包。
-6. **收藏夹 / 常用目录**。
-7. **Linux 自解压 `.run` 包**（使用 `makeself`）。
-8. **深色模式** 跟随系统。
+1. **引擎升级到 7-Zip 26.x `7zz`** —— 安全修复 + 新哈希 + zstd + 新开关（可捆绑进 deb/AppImage）
+2. **拖放**（拖入=添加/移动，拖出=解压；右键拖放）
+3. **压缩包内复制/移动条目**、Create File、Link...（`ln`）
+4. **Flat View**、Folders History（Alt+F12）、Favorites、文件夹书签（Ctrl+0…9）
+5. 压缩对话框：**Path mode**、**Memory usage limit**、**Parameters 字段**、Options（元数据）
+6. 解压对话框：**Eliminate duplication of root folder**（`-spe`）、`*` 归档名替换
+7. 视图模式（大/小图标、列表、详情）、Auto Refresh、Tab 切换面板、Insert 选择、Select by Type
+8. CRC SHA → `file.sha256` 生成与校验（`-thash`）
+9. Options 对话框补齐（Editor / Folders / Settings 页）
+10. Linux 自解压 `.run` 包（`makeself`）、深色模式
 
 ---
 
@@ -209,8 +246,11 @@
 
 以下流程已在 Xvfb 下用自动化 UI 脚本实测通过：
 
-- 进入压缩包子目录 → 新建文件夹 → 重命名 → 删除 → 退出压缩包（Backspace）
+- 进入压缩包子目录 → 新建文件夹 → 重命名 → 删除 → 退出压缩包
 - 向压缩包子目录添加文件（`docs/extra.txt`）
 - 分割文件（59 个分卷）→ 合并 → MD5 与原文件一致
-- 四种更新模式（`a` / `u` / freshen / sync）与 `-sdel` 有单元测试覆盖
+- 压缩包内文件的 CRC32 / SHA-256 计算，结果与 `sha256sum` 一致
+- 四种更新模式（`a` / `u` / freshen / sync）与 `-sdel`
+- PPMd + 字长、Deflate 无字典参数、LZMA2 字典参数的命令行构造
+- 图标与操作一一对应（工具栏 12 项 + 导航栏 6 项，统一尺寸）
 - 全部 ctest 通过（`SltParser` / `ArchiveJob` / `FileSplitter`）

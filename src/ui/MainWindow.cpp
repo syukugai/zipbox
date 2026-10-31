@@ -1822,14 +1822,15 @@ void MainWindow::testSelectedArchives()
     runJobs(requests);
 }
 
-void MainWindow::computeChecksums(const QString &method)
+void MainWindow::computeChecksums(const QString &method, const QString &label)
 {
+    const QString shown = label.isEmpty() ? method : label;
     FilePanel *panel = activePanel();
     if (!panel->isArchiveMode()) {
         const QStringList paths = selectedPathsForPanel(panel);
         if (paths.isEmpty())
             return;
-        auto *dialog = new ChecksumDialog(method, paths, this);
+        auto *dialog = new ChecksumDialog(method, paths, this, shown);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();
         return;
@@ -1870,7 +1871,8 @@ void MainWindow::computeChecksums(const QString &method)
     connect(dialog, &ProgressDialog::cancelRequested, job, &ArchiveJob::cancel);
 
     connect(job, &ArchiveJob::finished, this,
-            [this, job, dialog, temp, method](bool ok, int, const QString &message) {
+            [this, job, dialog, temp, method, shown](bool ok, int,
+                                                    const QString &message) {
                 dialog->close();
                 dialog->deleteLater();
                 job->deleteLater();
@@ -1893,10 +1895,10 @@ void MainWindow::computeChecksums(const QString &method)
                     return;
 
                 // The temporary folder must survive until the dialog closes.
-                auto *sums = new ChecksumDialog(method, paths, nullptr);
+                auto *sums = new ChecksumDialog(method, paths, nullptr, shown);
                 sums->setAttribute(Qt::WA_DeleteOnClose);
                 sums->setWindowTitle(
-                    tr("%1 Checksums (from archive)").arg(method));
+                    tr("%1 Checksums (from archive)").arg(shown));
                 connect(sums, &QObject::destroyed, this,
                         [temp]() { (void)temp; });
                 sums->show();
@@ -2106,34 +2108,52 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
     menu.addAction(m_propertiesAction);
     if (onlyFiles) {
         // Windows 7-Zip's "CRC SHA >" submenu (works in archives too).
+        // The extra hash methods depend on the engine version: XXH64 came
+        // with 24.01, SHA-384 / SHA-512 / SHA3-256 / MD5 with 24.09.  Older
+        // engines answer "E_NOTIMPL", so the entries are shown on demand.
         QMenu *crcMenu = menu.addMenu(tr("CRC SHA"));
-        crcMenu->addAction(QStringLiteral("CRC32"), this, [this]() {
-            computeChecksums(QStringLiteral("CRC32"));
-        });
-        crcMenu->addAction(QStringLiteral("CRC64"), this, [this]() {
-            computeChecksums(QStringLiteral("CRC64"));
-        });
-        crcMenu->addAction(QStringLiteral("SHA-1"), this, [this]() {
-            computeChecksums(QStringLiteral("SHA1"));
-        });
-        crcMenu->addAction(QStringLiteral("SHA-256"), this, [this]() {
-            computeChecksums(QStringLiteral("SHA256"));
-        });
-        crcMenu->addAction(QStringLiteral("BLAKE2sp"), this, [this]() {
-            computeChecksums(QStringLiteral("BLAKE2sp"));
-        });
-        // SHA-384 / SHA-512 exist only in newer 7-Zip engines (24.09+);
-        // 23.01 answers "E_NOTIMPL", so the entries are added on demand.
+        const auto hash = [this](const char *label, const char *id) {
+            computeChecksums(QString::fromLatin1(id),
+                             QString::fromLatin1(label));
+        };
+        for (const auto &entry : {
+                 qMakePair(QStringLiteral("CRC32"), QStringLiteral("CRC32")),
+                 qMakePair(QStringLiteral("CRC64"), QStringLiteral("CRC64")),
+                 qMakePair(QStringLiteral("SHA-1"), QStringLiteral("SHA1")),
+                 qMakePair(QStringLiteral("SHA-256"),
+                           QStringLiteral("SHA256")),
+                 qMakePair(QStringLiteral("BLAKE2sp"),
+                           QStringLiteral("BLAKE2sp"))})
+            crcMenu->addAction(entry.first, this,
+                               [hash, entry]() {
+                                   hash(entry.first.toLatin1().constData(),
+                                        entry.second.toLatin1().constData());
+                               });
+
         const QStringList version = SevenZ::version().split(QLatin1Char('.'));
         const int major = version.value(0).toInt();
         const int minor = version.value(1).toInt();
-        if (major > 24 || (major == 24 && minor >= 9)) {
-            crcMenu->addAction(QStringLiteral("SHA-384"), this, [this]() {
-                computeChecksums(QStringLiteral("SHA384"));
-            });
-            crcMenu->addAction(QStringLiteral("SHA-512"), this, [this]() {
-                computeChecksums(QStringLiteral("SHA512"));
-            });
+        const auto atLeast = [major, minor](int wantMajor, int wantMinor) {
+            return major > wantMajor
+                   || (major == wantMajor && minor >= wantMinor);
+        };
+        if (atLeast(24, 1))
+            crcMenu->addAction(QStringLiteral("XXH64"), this,
+                               [hash]() { hash("XXH64", "XXH64"); });
+        if (atLeast(24, 9)) {
+            for (const auto &entry : {
+                     qMakePair(QStringLiteral("SHA-384"),
+                               QStringLiteral("SHA384")),
+                     qMakePair(QStringLiteral("SHA-512"),
+                               QStringLiteral("SHA512")),
+                     qMakePair(QStringLiteral("SHA3-256"),
+                               QStringLiteral("SHA3256")),
+                     qMakePair(QStringLiteral("MD5"), QStringLiteral("MD5"))})
+                crcMenu->addAction(entry.first, this,
+                                   [hash, entry]() {
+                                       hash(entry.first.toLatin1().constData(),
+                                            entry.second.toLatin1().constData());
+                                   });
         }
     }
     addSeparator();

@@ -86,7 +86,9 @@ private slots:
     void extractSelectionToOtherPanel();
     void extractSelectionWithDialog();
     void copyPathToClipboard();
-    void computeChecksums(const QString &method);
+    // `method` is passed to "7z h -scrc<method>", `label` is what the user
+    // sees (e.g. "SHA-256" for the method "SHA256").
+    void computeChecksums(const QString &method, const QString &label = {});
     QList<QPair<QString, QStringList>> extractionTargets(FilePanel *panel) const;
     QString contextDestination(FilePanel *panel) const;
 

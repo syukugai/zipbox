@@ -14,18 +14,19 @@
 #include <QVBoxLayout>
 
 ChecksumDialog::ChecksumDialog(const QString &method, const QStringList &paths,
-                               QWidget *parent)
+                               QWidget *parent, const QString &display)
     : QDialog(parent)
     , m_method(method)
+    , m_display(display.isEmpty() ? method : display)
 {
-    setWindowTitle(tr("%1 Checksums").arg(method));
+    setWindowTitle(tr("%1 Checksums").arg(m_display));
     resize(720, 420);
 
     auto *layout = new QVBoxLayout(this);
 
     m_summary = new QLabel(
         tr("Computing %1 checksums for %2 file(s)...")
-            .arg(method)
+            .arg(m_display)
             .arg(paths.size()),
         this);
     layout->addWidget(m_summary);
@@ -67,7 +68,7 @@ ChecksumDialog::ChecksumDialog(const QString &method, const QStringList &paths,
                 const bool ok = status == QProcess::NormalExit
                                 && (exitCode == 0 || exitCode == 1);
                 m_summary->setText(
-                    ok ? tr("%1 checksums ready.").arg(m_method)
+                    ok ? tr("%1 checksums ready.").arg(m_display)
                        : tr("Could not compute the checksums (exit code %1).")
                              .arg(exitCode));
                 m_copyButton->setEnabled(ok);
