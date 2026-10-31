@@ -186,8 +186,9 @@
 | 列 | Name / Size / Packed / Type / Modified / Attributes / CRC / Encrypted / Method / Block | Name / Size / Packed / Type / Modified / Attributes / CRC（无 Encrypted、Method、Block 列） |
 | 排序 | 26.00 起以文件名作次级排序键 | 仅单键排序 |
 | 状态栏 | 选中数/大小、当前路径 | 同 |
-| 拖放（拖入=添加/移动，拖出=解压） | ✅（4.23 起） | ❌ |
-| 右键拖放 | ✅ | ❌ |
+| 拖放（拖入=添加/移动，拖出=解压） | ✅（4.23 起） | ✅ 本地=真实文件 URL；压缩包内=先解压到临时目录再拖出；拖入压缩包=添加条目 |
+| 拖放的复制/移动语义 | ✅ | ✅ 同一文件系统=移动，跨设备=复制；Ctrl 强制复制、Shift 强制移动 |
+| 右键拖放（弹出菜单） | ✅ | ❌ |
 | 新窗口（Open Outside / File > New） | ✅ | ❌ 单窗口 |
 | 双面板切换 | Tab | F9 |
 | 根目录项（Computer / Documents / Network / `\\.`） | ✅ | ◐ 挂载点下拉框 |
@@ -232,7 +233,8 @@
 按价值排序：
 
 1. ~~**引擎升级到 7-Zip 26.x `7zz`**~~ —— ✅ 已完成：`.deb` / AppImage 内置官方 `7zz` 26.05
-2. **拖放**（拖入=添加/移动，拖出=解压；右键拖放）
+2. ~~**拖放**~~ —— ✅ 已完成：拖出（本地/压缩包）、拖入（复制/移动/加进压缩包），含目标文件夹行识别
+   剩余：右键拖放菜单
 3. **压缩包内复制/移动条目**、Create File、Link...（`ln`）
 4. **Flat View**、Folders History（Alt+F12）、Favorites、文件夹书签（Ctrl+0…9）
 5. 压缩对话框：**Path mode**、**Memory usage limit**、**Parameters 字段**、Options（元数据）
@@ -255,4 +257,5 @@
 - 四种更新模式（`a` / `u` / freshen / sync）与 `-sdel`
 - PPMd + 字长、Deflate 无字典参数、LZMA2 字典参数的命令行构造
 - 图标与操作一一对应（工具栏 12 项 + 导航栏 6 项，统一尺寸）
+- 拖放：本地文件拖到文件夹行被移动进去；压缩包内条目拖出走临时目录、拖回写入压缩包
 - 全部 ctest 通过（`SltParser` / `ArchiveJob` / `FileSplitter`）

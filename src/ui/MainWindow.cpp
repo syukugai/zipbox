@@ -34,6 +34,7 @@
 #include <QProgressDialog>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStorageInfo>
 #include <QStyle>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -149,6 +150,8 @@ MainWindow::MainWindow(QWidget *parent)
                 [this, panel](const QPoint &globalPos) {
                     showPanelContextMenu(panel, globalPos);
                 });
+        connect(panel, &FilePanel::urlsDropped, this,
+                &MainWindow::onUrlsDropped);
     }
 
     // The panel whose child widget owns the keyboard focus is "active",
@@ -873,6 +876,127 @@ void MainWindow::openOutside()
         return;
     }
     panel->goUp();
+}
+
+// Drag & drop target.  Dropping onto an archive adds the files to it (at
+// the folder under the cursor); dropping onto a local folder copies them,
+// or moves them when the source is on the same file system - Shift forces
+// a move, Ctrl forces a copy, like Windows Explorer and 7-Zip.
+void MainWindow::onUrlsDropped(const QList<QUrl> &urls, const QString &targetDir,
+                               Qt::DropAction action)
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable())
+        return;
+
+    QStringList paths;
+    for (const QUrl &url : urls) {
+        if (url.isLocalFile()) {
+            const QString path = url.toLocalFile();
+            if (!path.isEmpty())
+                paths.append(path);
+        }
+    }
+    if (paths.isEmpty())
+        return;
+
+    if (panel->isArchiveMode()) {
+        if (!archiveIsWritable(panel))
+            return;
+        appendToArchive(panel->archiveFilePath(), targetDir, paths,
+                        panel->archivePassword());
+        return;
+    }
+
+    // Local folder: the destination is the current folder or the folder
+    // that was under the cursor.
+    QString destination = targetDir;
+    if (destination.isEmpty())
+        destination = panel->currentPath();
+
+    bool move;
+    if (action == Qt::MoveAction)
+        move = true;
+    else if (action == Qt::CopyAction)
+        move = false;
+    else if (QApplication::keyboardModifiers() & Qt::ControlModifier)
+        move = false;
+    else if (QApplication::keyboardModifiers() & Qt::ShiftModifier)
+        move = true;
+    else {
+        // Same file system -> move, like Windows Explorer.
+        move = true;
+        const QFileInfo destInfo(destination);
+        for (const QString &path : paths) {
+            const QFileInfo src(path);
+            if (src.absolutePath() == destInfo.absoluteFilePath()
+                || destination.startsWith(src.absoluteFilePath()
+                                          + QLatin1Char('/'))) {
+                move = false;      // would delete its own source
+                break;
+            }
+            if (src.absolutePath() != destInfo.absoluteFilePath()
+                && QStorageInfo(src.absolutePath()).device()
+                       != QStorageInfo(destination).device())
+                move = false;
+        }
+    }
+
+    QStringList failures;
+    int done = 0;
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        if (!info.exists())
+            continue;
+        // Never drop something into its own subtree.
+        const QString target = QDir(destination).filePath(info.fileName());
+        if (destination == info.absoluteFilePath()
+            || destination.startsWith(info.absoluteFilePath()
+                                      + QLatin1Char('/'))) {
+            failures.append(tr("Cannot move %1 into itself.").arg(path));
+            continue;
+        }
+        if (QFileInfo::exists(target)) {
+            const auto answer = QMessageBox::question(
+                this, tr("7zipShell"),
+                tr("%1 already exists. Overwrite it?").arg(info.fileName()),
+                QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+            if (answer == QMessageBox::Cancel)
+                return;
+            if (answer == QMessageBox::No)
+                continue;
+            if (QFileInfo(target).isDir())
+                QDir(target).removeRecursively();
+            else
+                QFile::remove(target);
+        }
+
+        QString error;
+        if (!copyRecursively(path, target, &error)) {
+            failures.append(error);
+            continue;
+        }
+        ++done;
+        if (move) {
+            if (info.isDir()) {
+                if (!QDir(path).removeRecursively())
+                    failures.append(tr("Cannot remove %1").arg(path));
+            } else if (!QFile::remove(path)) {
+                failures.append(tr("Cannot remove %1").arg(path));
+            }
+        }
+    }
+
+    if (!failures.isEmpty()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Some items could not be processed:\n%1")
+                                 .arg(failures.join(QLatin1Char('\n'))));
+    }
+    statusBar()->showMessage(
+        move ? tr("Moved %1 item(s).").arg(done)
+             : tr("Copied %1 item(s).").arg(done),
+        6000);
+    refreshPanels();
 }
 
 void MainWindow::addToArchive()

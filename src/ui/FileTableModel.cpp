@@ -43,11 +43,22 @@ QVariant FileTableModel::headerData(int section, Qt::Orientation orientation,
     return {};
 }
 
+Qt::DropActions FileTableModel::supportedDragActions() const
+{
+    return Qt::CopyAction | Qt::MoveAction | Qt::LinkAction;
+}
+
 Qt::ItemFlags FileTableModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid())
         return Qt::NoItemFlags;
-    return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+    // Items are draggable (the panel turns them into real file URLs) and
+    // directories accept drops; without these flags Qt never starts a drag.
+    Qt::ItemFlags flags = Qt::ItemIsEnabled | Qt::ItemIsSelectable
+                          | Qt::ItemIsDragEnabled;
+    if (index.isValid() && rowAt(index.row()).isDir)
+        flags |= Qt::ItemIsDropEnabled;
+    return flags;
 }
 
 FileRow FileTableModel::rowAt(int row) const

@@ -5,6 +5,7 @@
 
 #include <QMainWindow>
 #include <QQueue>
+#include <QUrl>
 
 class FilePanel;
 class QLabel;
@@ -108,6 +109,10 @@ private:
     // Shell integration helpers.
     void finishShellAction();
     QString shellDefaultArchiveName(const QStringList &paths) const;
+
+    // Files dropped onto a panel (drag & drop).
+    void onUrlsDropped(const QList<QUrl> &urls, const QString &targetDir,
+                       Qt::DropAction action);
 
     // Archive editing (only for formats 7-Zip can update).
     void appendToArchive(const QString &archive, const QString &innerDir,

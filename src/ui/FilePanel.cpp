@@ -7,6 +7,10 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QContextMenuEvent>
+#include <QDrag>
+#include <QDropEvent>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
@@ -18,10 +22,14 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QIcon>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSortFilterProxyModel>
+#include <QStyle>
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -32,6 +40,61 @@
 namespace {
 constexpr int kNavIconSize = 18;
 constexpr int kNavButtonSize = 28;
+
+// QTableView::startDrag is protected and the view swallows drop events, so
+// the table is a thin subclass that forwards drag and drop to the panel,
+// which knows about both local folders and archives.
+class FileTableView : public QTableView
+{
+public:
+    std::function<void()> onDrag;
+    std::function<bool(const QMimeData *)> accepts;
+    std::function<void(const QList<QUrl> &, Qt::DropAction, const QPoint &)>
+        onDrop;
+
+    explicit FileTableView(QWidget *parent = nullptr)
+        : QTableView(parent)
+    {
+    }
+
+protected:
+    void startDrag(Qt::DropActions) override
+    {
+        if (onDrag)
+            onDrag();
+    }
+
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (accepts && accepts(event->mimeData()))
+            event->acceptProposedAction();
+        else
+            event->ignore();
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (accepts && accepts(event->mimeData())) {
+            setCurrentIndex(indexAt(event->position().toPoint()));
+            event->acceptProposedAction();
+        } else {
+            event->ignore();
+        }
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        if (!accepts || !accepts(event->mimeData())) {
+            event->ignore();
+            return;
+        }
+        const QPoint pos = event->position().toPoint();
+        if (onDrop) {
+            onDrop(event->mimeData()->urls(), event->dropAction(), pos);
+            event->acceptProposedAction();
+        }
+    }
+};
 
 
 // Sorts directories first, then by the selected column.
@@ -137,7 +200,29 @@ void FilePanel::buildUi()
     m_proxy->setSourceModel(m_model);
     m_proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
 
-    m_view = new QTableView(this);
+    auto *table = new FileTableView(this);
+    m_view = table;
+    table->setDragEnabled(true);
+    table->setAcceptDrops(true);
+    table->setDropIndicatorShown(true);
+    table->setDragDropMode(QAbstractItemView::DragDrop);
+    table->setDefaultDropAction(Qt::CopyAction);
+    table->onDrag = [this]() { startRowDrag(); };
+    table->accepts = [this](const QMimeData *mime) {
+        return mime && mime->hasUrls();
+    };
+    table->onDrop = [this](const QList<QUrl> &urls, Qt::DropAction action,
+                           const QPoint &pos) {
+        const QModelIndex index = m_view->indexAt(pos);
+        QString target = m_mode == Mode::Archive ? m_archiveDir : m_currentPath;
+        if (index.isValid()) {
+            const FileRow row =
+                m_model->rowAt(m_proxy->mapToSource(index).row());
+            if (row.isDir && !row.isDotDot)
+                target = row.fullPath;
+        }
+        emit urlsDropped(urls, target, action);
+    };
     m_view->setModel(m_proxy);
     m_view->setSortingEnabled(true);
     m_view->sortByColumn(FileTableModel::ColName, Qt::AscendingOrder);
@@ -672,6 +757,82 @@ void FilePanel::selectFirstRow()
             index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
         return;
     }
+}
+
+// Drag the selected rows out of the panel.  Local files are dragged as
+// their real URLs; entries inside an archive are extracted to a temporary
+// folder first so the drop target receives real files (that is what Windows
+// 7-Zip does as well).  The temporary folder lives until the next drag.
+void FilePanel::startRowDrag()
+{
+    QList<FileRow> rows;
+    for (const FileRow &row : selectedFileRows()) {
+        if (!row.isDotDot && !row.name.isEmpty())
+            rows.append(row);
+    }
+    if (rows.isEmpty())
+        return;
+
+    QMimeData *mime = new QMimeData;
+    QList<QUrl> urls;
+
+    if (m_mode == Mode::Local) {
+        for (const FileRow &row : rows) {
+            if (row.isDotDot)
+                continue;
+            urls.append(QUrl::fromLocalFile(row.fullPath));
+        }
+    } else {
+        auto temp = std::make_shared<QTemporaryDir>();
+        if (!temp->isValid()) {
+            delete mime;
+            return;
+        }
+
+        QStringList args{QStringLiteral("x"), QStringLiteral("-y"),
+                         QStringLiteral("-o") + temp->path()};
+        if (!m_archivePassword.isEmpty())
+            args << QStringLiteral("-p%1").arg(m_archivePassword);
+        args << QStringLiteral("--") << m_archiveFile;
+        QStringList items;
+        for (const FileRow &row : rows) {
+            if (row.isDotDot)
+                continue;
+            items.append(row.fullPath);
+        }
+        if (items.isEmpty()) {
+            delete mime;
+            return;
+        }
+        args << items;
+
+        QProcess proc;
+        proc.start(SevenZ::executable(), args);
+        if (!proc.waitForFinished(-1) || proc.exitCode() != 0) {
+            delete mime;
+            return;
+        }
+
+        // Keep the extracted files around for the whole drag & drop.
+        m_dragTemp = temp;
+        for (const QString &item : items) {
+            const QString path = QDir(temp->path()).filePath(item);
+            if (QFileInfo::exists(path))
+                urls.append(QUrl::fromLocalFile(path));
+        }
+    }
+
+    if (urls.isEmpty()) {
+        delete mime;
+        return;
+    }
+
+    mime->setUrls(urls);
+    auto *drag = new QDrag(m_view);
+    drag->setMimeData(mime);
+    drag->setPixmap(style()->standardIcon(QStyle::SP_FileIcon).pixmap(24, 24));
+    drag->exec(Qt::CopyAction | Qt::MoveAction | Qt::LinkAction);
+    m_dragTemp.reset();
 }
 
 void FilePanel::debugSendContextMenu()

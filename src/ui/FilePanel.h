@@ -4,9 +4,14 @@
 #include "engine/FileRow.h"
 #include "ui/FileTableModel.h"
 
+#include <QUrl>
+
+#include <memory>
 #include <QWidget>
 
 class QComboBox;
+class QDrag;
+class QMimeData;
 class QSortFilterProxyModel;
 class QTableView;
 class QLineEdit;
@@ -64,11 +69,21 @@ public:
     // Smoke-test helpers: dispatch a real context-menu event over the first
     // row so the whole right-click path (hit test -> selection -> menu) runs.
     void debugSendContextMenu();
+    void startRowDrag();
     void debugSelectRowsByName(const QString &needle);
 
     void setFocusToView();
 
 signals:
+    // Files were dropped onto the panel (from another application or from
+    // the other panel).  `targetDir` is the directory that received them:
+    // the current folder, or the folder row that was under the cursor.
+    void urlsDropped(const QList<QUrl> &urls, const QString &targetDir,
+                     Qt::DropAction action);
+
+    // Dragging out needs the panel to produce real files (entries inside an
+    // archive are extracted to a temporary folder first).
+    void dragRequested();
     void statusChanged();
     void pathChanged(const QString &path);
     void openRequested(const FileRow &row);
@@ -98,6 +113,7 @@ private:
     QPushButton *m_rootButton = nullptr;
     QPushButton *m_refreshButton = nullptr;
     QTableView *m_view = nullptr;
+    std::shared_ptr<void> m_dragTemp;   // keeps the extraction dir alive
     QLabel *m_statusLabel = nullptr;
 
     FileTableModel *m_model = nullptr;
