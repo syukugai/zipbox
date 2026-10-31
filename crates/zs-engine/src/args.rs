@@ -81,8 +81,12 @@ pub struct CompressRequest {
     pub extra: Vec<String>,
     /// Adding to an existing archive: keep its format and volume layout.
     pub append: bool,
-    /// Run 7-Zip here so relative item names land where they should.
+    /// Run 7-Zip with this as its current directory, so relative item
+    /// names resolve against it.
     pub working_dir: Option<PathBuf>,
+    /// `-w`: where 7-Zip keeps the temporary files of an update.  A single
+    /// space means the system temporary directory.
+    pub work_dir: Option<PathBuf>,
 }
 
 /// Options of the Extract dialog.
@@ -101,6 +105,40 @@ pub struct ExtractRequest {
     pub include_mask: Vec<String>,
     pub password: String,
     pub working_dir: Option<PathBuf>,
+    pub work_dir: Option<PathBuf>,
+}
+
+/// Listing the contents of an archive.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListRequest {
+    pub archive: PathBuf,
+    /// Entries to list; empty = everything.
+    pub items: Vec<String>,
+    /// Needed for an encrypted header, which 7-Zip cannot read without it.
+    pub password: String,
+    pub working_dir: Option<PathBuf>,
+    pub work_dir: Option<PathBuf>,
+}
+
+impl ListRequest {
+    pub fn new(archive: impl Into<PathBuf>) -> Self {
+        ListRequest {
+            archive: archive.into(),
+            ..ListRequest::default()
+        }
+    }
+
+    pub fn build_args(&self) -> Vec<OsString> {
+        let mut args: Vec<OsString> = vec!["l".into(), "-slt".into(), "-ba".into()];
+        if !self.password.is_empty() {
+            args.push(format!("-p{}", self.password).into());
+        }
+        push_common_tail(&mut args, &self.work_dir, &self.archive);
+        for item in &self.items {
+            args.push(item.into());
+        }
+        args
+    }
 }
 
 /// A test / delete / rename run: the archive plus the items it applies to.
@@ -112,6 +150,8 @@ pub struct SimpleRequest {
     pub renames: Vec<String>,
     pub password: String,
     pub working_dir: Option<PathBuf>,
+    /// `-w`: where 7-Zip keeps the temporary files of an update.
+    pub work_dir: Option<PathBuf>,
 }
 
 impl CompressRequest {
@@ -209,7 +249,7 @@ impl CompressRequest {
                 args.push(token.into());
             }
         }
-        push_common_tail(&mut args, &self.working_dir, &self.archive);
+        push_common_tail(&mut args, &self.work_dir, &self.archive);
 
         for item in &self.items {
             args.push(item.into());
@@ -253,7 +293,7 @@ impl ExtractRequest {
             }
         }
 
-        push_common_tail(&mut args, &self.working_dir, &self.archive);
+        push_common_tail(&mut args, &self.work_dir, &self.archive);
         for item in &self.items {
             args.push(item.into());
         }
@@ -282,7 +322,7 @@ impl SimpleRequest {
         if !self.password.is_empty() {
             args.push(format!("-p{}", self.password).into());
         }
-        push_common_tail(&mut args, &self.working_dir, &self.archive);
+        push_common_tail(&mut args, &self.work_dir, &self.archive);
 
         if command == "rn" {
             for (old, new) in self.items.iter().zip(self.renames.iter()) {
@@ -490,6 +530,24 @@ mod tests {
     }
 
     #[test]
+    fn list_uses_the_technical_format() {
+        let request = ListRequest::new("in.7z");
+        let line = rendered(&request.build_args());
+        assert!(line.starts_with("l -slt -ba "), "{line}");
+        assert!(line.ends_with(" -- in.7z"), "{line}");
+    }
+
+    #[test]
+    fn list_passes_the_password_for_an_encrypted_header() {
+        let mut request = ListRequest::new("in.7z");
+        request.password = "secret".to_string();
+        request.items = vec!["docs".to_string()];
+        let line = rendered(&request.build_args());
+        assert!(line.contains(" -psecret "), "{line}");
+        assert!(line.ends_with(" -- in.7z docs"), "{line}");
+    }
+
+    #[test]
     fn the_archive_name_cannot_be_read_as_a_switch() {
         let request = CompressRequest::new("-weird.7z");
         let line = rendered(&request.build_args());
@@ -499,11 +557,11 @@ mod tests {
     #[test]
     fn working_dir_space_means_system_temp() {
         let mut request = CompressRequest::new("out.7z");
-        request.working_dir = Some(PathBuf::from(" "));
+        request.work_dir = Some(PathBuf::from(" "));
         let line = rendered(&request.build_args());
         assert!(line.contains(" -w -y "), "{line}");
 
-        request.working_dir = Some(PathBuf::from("/tmp/build"));
+        request.work_dir = Some(PathBuf::from("/tmp/build"));
         let line = rendered(&request.build_args());
         assert!(line.contains(" -w/tmp/build "), "{line}");
     }

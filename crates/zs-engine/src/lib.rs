@@ -7,7 +7,8 @@
 //! * building the command lines ([`args`]),
 //! * turning the console stream into progress and log events ([`progress`]),
 //! * parsing the machine readable output ([`slt`]),
-//! * the small file-format helpers ([`volume`]).
+//! * the small file-format helpers ([`volume`]),
+//! * running the binary itself ([`job`]).
 //!
 //! The modules are deliberately free of any UI toolkit so the same code can
 //! back the GTK interface and the tests.
@@ -26,14 +27,14 @@
 pub mod args;
 pub mod entry;
 pub mod error;
+pub mod job;
 pub mod progress;
 pub mod slt;
 pub mod volume;
 
-pub use entry::ArchiveEntry;
-pub use error::EngineError;
-
 pub use args::{
     CompressRequest, ExtractRequest, OverwriteMode, PathMode, SimpleRequest, UpdateMode,
 };
+pub use entry::ArchiveEntry;
+pub use error::EngineError;
 pub use progress::{Event, Progress, ProgressParser};

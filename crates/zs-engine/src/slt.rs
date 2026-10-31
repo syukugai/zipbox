@@ -20,7 +20,12 @@ use crate::entry::ArchiveEntry;
 /// Streaming parser for the `-slt` listing.
 #[derive(Debug, Default)]
 pub struct SltParser {
-    buffer: Vec<u8>,
+    /// Bytes of the line currently arriving; only complete lines are
+    /// turned into fields, so a chunk boundary inside a multi-byte
+    /// character cannot corrupt it.
+    line: Vec<u8>,
+    /// The complete, cleaned lines of the block being built.
+    block: Vec<u8>,
     entries: Vec<ArchiveEntry>,
     parsed_count: usize,
 }
@@ -32,29 +37,20 @@ impl SltParser {
 
     /// Feed raw bytes; any chunking works, including one byte at a time.
     pub fn feed(&mut self, chunk: &[u8]) {
-        let mut start = 0usize;
-        for (i, byte) in chunk.iter().enumerate() {
-            if *byte != b'\n' {
-                continue;
+        for &byte in chunk {
+            if byte == b'\n' {
+                self.end_line();
+            } else {
+                self.line.push(byte);
             }
-            let mut line = &chunk[start..i];
-            if line.ends_with(b"\r") {
-                line = &line[..line.len() - 1];
-            }
-            self.feed_line(line);
-            start = i + 1;
-        }
-        if start < chunk.len() {
-            self.buffer.extend_from_slice(&chunk[start..]);
         }
     }
 
     /// Finish the stream.  7-Zip ends a listing with a block that has no
     /// trailing blank line, so the last one is flushed here.
     pub fn finish(&mut self) {
-        if !is_blank(&self.buffer) {
-            self.close_block();
-        }
+        self.end_line();
+        self.close_block();
     }
 
     /// Entries parsed so far; the internal list is drained.
@@ -147,18 +143,37 @@ impl SltParser {
         entry
     }
 
-    fn feed_line(&mut self, line: &[u8]) {
-        if is_blank(line) {
+    /// Completes the line being received and appends it to the block.
+    fn end_line(&mut self) {
+        if self.line.is_empty() {
+            // A blank line ends the block.
             self.close_block();
             return;
         }
-        self.buffer.extend_from_slice(line);
-        self.buffer.push(b'\n');
+
+        // -bsp1 prints the progress to stdout as well, and because it
+        // redraws in place the progress and the first "Key = Value" line
+        // end up on the SAME physical line.  Applying the backspace and
+        // carriage-return rewriting leaves the clean field line.
+        // A trailing CR belongs to the CRLF line ending; an inner one is a
+        // redraw and is handled by the sanitizer.
+        if self.line.last() == Some(&b'\r') {
+            self.line.pop();
+        }
+        let clean = crate::progress::sanitize_line(&self.line);
+        self.line.clear();
+
+        if clean.is_empty() {
+            self.close_block();
+            return;
+        }
+        self.block.extend_from_slice(clean.as_bytes());
+        self.block.push(b'\n');
     }
 
     fn close_block(&mut self) {
-        if !is_blank(&self.buffer) {
-            let text = String::from_utf8_lossy(&self.buffer).into_owned();
+        if !is_blank(&self.block) {
+            let text = String::from_utf8_lossy(&self.block).into_owned();
             let entry = Self::parse_block(&text);
             if entry.is_valid() {
                 self.entries.push(entry);
@@ -166,7 +181,7 @@ impl SltParser {
             }
             // Blocks without a Path are listing noise and simply dropped.
         }
-        self.buffer.clear();
+        self.block.clear();
     }
 }
 
@@ -477,6 +492,29 @@ mod tests {
         let entry = SltParser::parse_block("Size = 5\nPacked Size = 0\n");
         assert!(!entry.is_valid());
         assert!(entry.path.is_empty());
+    }
+
+    #[test]
+    fn progress_noise_in_front_of_an_entry_is_removed() {
+        // 7-Zip redraws the "0M Scan" line with backspaces and never
+        // terminates it, so the first field shares its physical line.
+        let mut data = String::from("  0M Scan /tmp/thing/");
+        for _ in 0..21 {
+            data.push('\u{8}');
+        }
+        for _ in 0..20 {
+            data.push(' ');
+        }
+        for _ in 0..20 {
+            data.push('\u{8}');
+        }
+        data.push_str("Path = first.txt\nSize = 1\n\n");
+        data.push_str("Path = second.txt\nSize = 2\n\n");
+
+        let entries = SltParser::parse(data.as_bytes());
+        assert_eq!(entries.len(), 2, "{entries:?}");
+        assert_eq!(entries[0].name, "first.txt");
+        assert_eq!(entries[1].name, "second.txt");
     }
 
     #[test]
