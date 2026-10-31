@@ -15,6 +15,8 @@ set(SOURCES
 
     src/app/AppSettings.h
     src/app/AppSettings.cpp
+    src/app/Translation.h
+    src/app/Translation.cpp
 
     src/engine/ArchiveEntry.h
     src/engine/SltParser.h

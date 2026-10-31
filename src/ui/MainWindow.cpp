@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 #include "app/AppSettings.h"
+#include "app/Translation.h"
 #include "engine/FileScanner.h"
 #include "engine/FileSplitter.h"
 #include "engine/SevenZ.h"
@@ -2265,13 +2266,61 @@ void MainWindow::refreshPanels()
     updateStatus();
 }
 
+void MainWindow::restorePanelState(const QString &left, const QString &right)
+{
+    const auto restore = [](FilePanel *panel, const QString &path) {
+        if (path.isEmpty())
+            return;
+        const QFileInfo info(path);
+        if (info.isDir())
+            panel->navigateTo(info.absoluteFilePath());
+        else if (info.exists())
+            panel->openArchive(path);
+    };
+    restore(m_leftPanel, left);
+    restore(m_rightPanel, right);
+}
+
+// Qt resolves tr() when a widget is created, so texts already on screen
+// do not change when a new translator is installed.  Everything here is
+// built in the constructor, so the window is rebuilt instead - the switch
+// is immediate and needs no restart.
 void MainWindow::changeLanguageTo(const QString &language)
 {
     if (AppSettings::language() == language)
         return;
+
+    const auto panelPath = [](FilePanel *panel) {
+        return panel->isArchiveMode() ? panel->archiveFilePath()
+                                      : panel->currentPath();
+    };
+    const QString left = panelPath(m_leftPanel);
+    const QString right = panelPath(m_rightPanel);
+
     AppSettings::setLanguage(language);
-    QMessageBox::information(this, tr("7zipShell"),
-                             tr("The language will change after a restart."));
+    if (!Translation::apply(language)) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("The translation for %1 could not be loaded.")
+                                 .arg(language));
+        return;
+    }
+
+    auto *window = new MainWindow;
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->restorePanelState(left, right);
+    window->resize(size());
+    if (isMaximized())
+        window->showMaximized();
+    else
+        window->show();
+    window->raise();
+    window->activateWindow();
+
+    // Show the new window first so closing this one does not make the
+    // application think its last window went away.
+    qApp->setQuitOnLastWindowClosed(false);
+    close();
+    qApp->setQuitOnLastWindowClosed(true);
 }
 
 void MainWindow::changeLanguage()

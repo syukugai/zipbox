@@ -1,4 +1,5 @@
 #include "app/AppSettings.h"
+#include "app/Translation.h"
 #include "ui/MainWindow.h"
 
 #include <QApplication>
@@ -10,43 +11,7 @@
 #include <QTimer>
 #include <QTranslator>
 
-namespace {
 
-bool installTranslator(const QString &language)
-{
-    if (language == QLatin1String("en"))
-        return true;                    // English is the source language
-
-    auto *qtTranslator = new QTranslator(QApplication::instance());
-    if (qtTranslator->load(QLocale(language), QStringLiteral("qtbase"),
-                           QStringLiteral("_"),
-                           QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
-        QApplication::installTranslator(qtTranslator);
-    }
-
-    auto *translator = new QTranslator(QApplication::instance());
-    const QStringList paths{
-        QStringLiteral(":/i18n"),
-        QCoreApplication::applicationDirPath() + QStringLiteral("/i18n"),
-        QCoreApplication::applicationDirPath() + QStringLiteral("/../share/7zipShell/i18n"),
-    };
-    for (const QString &path : paths) {
-        const QString file = QStringLiteral("%1/7zipShell_%2.qm").arg(path, language);
-        if (qEnvironmentVariableIsSet("SEVENZIP_GUI_DEBUG_I18N")) {
-            fprintf(stderr, "i18n: probing %s (exists=%d)\n",
-                    qPrintable(file), QFile::exists(file) ? 1 : 0);
-        }
-        if (translator->load(QStringLiteral("7zipShell_%1").arg(language), path)) {
-            QApplication::installTranslator(translator);
-            return true;
-        }
-    }
-    fprintf(stderr, "i18n: no translation catalog for '%s' found\n",
-            qPrintable(language));
-    return false;
-}
-
-} // namespace
 
 int main(int argc, char *argv[])
 {
@@ -57,7 +22,7 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName(QStringLiteral("7zipShell"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/7zipshell.svg")));
 
-    installTranslator(AppSettings::language());
+    Translation::apply(AppSettings::language());
 
     // Hidden developer option: render the window and save a PNG.
     //   7zipShell --screenshot /tmp/ui.png
@@ -148,7 +113,10 @@ int main(int argc, char *argv[])
         return app.exec();
     }
 
-    MainWindow window;
-    window.show();
+    // Heap allocated: switching the language at run time replaces the
+    // window with a freshly built one (see MainWindow::changeLanguageTo).
+    auto *window = new MainWindow;
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->show();
     return app.exec();
 }

@@ -28,6 +28,9 @@ public slots:
     // active panel.  Used by CLI args and by the screenshot smoke test.
     void openPath(const QString &path);
 
+    // Carry the two panels over to a rebuilt window (language switch).
+    void restorePanelState(const QString &left, const QString &right);
+
     // Smoke-test helper: pop the context menu of the active panel at a
     // visible position (used by --screenshot with SEVENZIP_GUI_MENU_SHOT).
     void debugShowContextMenu();
