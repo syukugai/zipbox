@@ -256,10 +256,19 @@ void MainWindow::buildActions()
     connect(m_openInsideAction, &QAction::triggered, this,
             &MainWindow::openInside);
 
+    // Windows 7-Zip: "Open Outside" opens the item in a NEW window.
     m_openOutsideAction = new QAction(tr("Open Outside"), this);
-    m_openOutsideAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageUp));
+    m_openOutsideAction->setShortcut(
+        QKeySequence(QStringLiteral("Shift+Return")));
     connect(m_openOutsideAction, &QAction::triggered, this,
-            &MainWindow::openOutside);
+            &MainWindow::openInNewWindow);
+
+    // Leaving a folder / the open archive is "Up One Level".  Backspace is
+    // handled by the file table itself: a global shortcut would take the
+    // key away from the path edit and from dialogs.
+    m_upAction = new QAction(tr("Up One Level"), this);
+    connect(m_upAction, &QAction::triggered, this,
+            &MainWindow::goUpOneLevel);
 
     m_addAction = new QAction(tr("Add to Archive..."), this);
     m_addAction->setShortcut(QKeySequence(QStringLiteral("Alt+F5")));
@@ -372,6 +381,10 @@ void MainWindow::buildActions()
     m_editAction->setShortcut(QKeySequence(Qt::Key_F4));
     m_editAction->setIcon(QIcon(QStringLiteral(":/icons/edit.svg")));
     connect(m_editAction, &QAction::triggered, this, &MainWindow::editFile);
+
+    m_diffAction = new QAction(tr("Diff"), this);
+    connect(m_diffAction, &QAction::triggered, this,
+            &MainWindow::diffFiles);
 
     m_createChecksumAction = new QAction(tr("Create checksum file..."), this);
     connect(m_createChecksumAction, &QAction::triggered, this,
@@ -526,6 +539,9 @@ void MainWindow::buildMenus()
     fileMenu->addAction(m_editAction);
     fileMenu->addAction(m_propertiesAction);
     fileMenu->addAction(m_copyNameAction);
+    fileMenu->addAction(m_diffAction);
+    fileMenu->addAction(m_createChecksumAction);
+    fileMenu->addAction(m_testChecksumAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_renameAction);
     fileMenu->addAction(m_deleteAction);

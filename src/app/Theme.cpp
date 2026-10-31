@@ -2,7 +2,13 @@
 
 #include <QApplication>
 #include <QPalette>
+#include <QtGlobal>
+
+// Qt::ColorScheme and QStyleHints::setColorScheme arrived in Qt 6.5; the
+// package is built against the distribution Qt (6.4 on Ubuntu 24.04).
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
 #include <QStyleHints>
+#endif
 
 QPalette Theme::darkPalette()
 {
@@ -42,13 +48,17 @@ void Theme::apply(const QString &name)
     }
     if (name == QLatin1String("light")) {
         // Force the light scheme where the platform supports it.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         if (auto *hints = QGuiApplication::styleHints())
             hints->setColorScheme(Qt::ColorScheme::Light);
+#endif
         QApplication::setPalette(QPalette());
         return;
     }
     // "system": follow whatever the desktop uses.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     if (auto *hints = QGuiApplication::styleHints())
         hints->setColorScheme(Qt::ColorScheme::Unknown);
+#endif
     QApplication::setPalette(QPalette());
 }

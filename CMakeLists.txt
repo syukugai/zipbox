@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(7zipShell VERSION 0.1.0 LANGUAGES CXX)
+project(7zipShell VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -112,6 +112,18 @@ if(BUILD_TESTS)
         target_link_libraries(test_file_scanner PRIVATE
             Qt6::Core Qt6::Gui Qt6::Test)
         add_test(NAME FileScanner COMMAND test_file_scanner)
+
+        # Menu integrity: catches "declared a QAction but never created or
+        # never put on a menu", which compiles fine and can crash on open.
+        set(APP_SOURCES ${SOURCES})
+        list(REMOVE_ITEM APP_SOURCES src/main.cpp)
+        add_executable(test_menu_actions tests/test_menu_actions.cpp ${APP_SOURCES})
+        target_include_directories(test_menu_actions PRIVATE src)
+        target_link_libraries(test_menu_actions PRIVATE
+            Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Test)
+        add_test(NAME MenuActions COMMAND test_menu_actions)
+        set_tests_properties(MenuActions PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 endif()
 
