@@ -15,13 +15,15 @@
 
 ---
 
-## 0. 引擎版本差距（最需要注意的一项）
+## 0. 引擎版本（已对齐）
 
-| | Windows 7-Zip | 7zipShell 当前 |
+| | Windows 7-Zip | 7zipShell |
 |---|---|---|
-| 版本 | **26.05**（2026-10-21） | 23.01（Ubuntu `7zip` 包，2023-06-20） |
+| 版本 | **26.05**（2026-10-21） | **26.05**（`.deb` / AppImage 内置官方 `7zz`，路径 `/usr/lib/7zipshell/7zz`） |
 
-差 3 个大版本。23.01 缺少的内容：
+打包版自带 26.x 引擎，优先于 `$PATH` 里的任何旧版（源码构建时仍用系统 7-Zip，
+即 Ubuntu 的 23.01）。因此下表中的能力**在打包版里都已可用**；只有直接用
+系统旧引擎跑源码构建时才会缺：
 
 | 新增能力 | 引入版本 | 影响 |
 |---|---|---|
@@ -36,10 +38,10 @@
 | >64 线程、bzip2 提速 15-40%、Linux 大页 | 25.00 / 26.01 | 性能 |
 | **安全修复**（XZ 堆溢出 RCE、NTFS/UDF/WIM/SquashFS/UEFI 越界读、符号链接安全、MotW 保留等） | 24.01–26.05 | **解压恶意档案有风险** |
 
-> **建议**：把引擎换成官方 7-Zip 26.x 的 `7zz`（可随 `.deb` / AppImage 捆绑，
-> 或在 `Tools > Options > Engine` 里指向新路径）。本项目的 CRC SHA 菜单
-> 已经按引擎版本自动放开对应算法，换上 26.x 立即多出 XXH64 / SHA-384 /
-> SHA-512 / SHA3-256 / MD5 五项。
+> 引擎探测顺序：`$SEVENZIP_GUI_BINARY` → `Options > Engine` 里配置的路径 →
+> 内置 `7zz` → `$PATH` → `/usr/lib/7zip/7z`。CRC SHA 菜单按引擎版本自动放开
+> 算法：26.x 上显示 CRC32 / CRC64 / SHA-1 / SHA-256 / BLAKE2sp / XXH64 /
+> SHA-384 / SHA-512 / SHA3-256 / MD5 共 10 项（与 Windows 26.x 一致）。
 
 ---
 
@@ -166,7 +168,7 @@
 |---|:---:|---|
 | Open archive / Extract here / Extract to <dir> | ✅ | |
 | Test | ✅ | |
-| CRC SHA（CRC32 / CRC64 / SHA-1 / SHA-256 / SHA-384 / SHA-512 / SHA3-256 / MD5 / XXH64 / BLAKE2sp） | ✅ | 按引擎版本自动放开 |
+| CRC SHA（CRC32 / CRC64 / SHA-1 / SHA-256 / SHA-384 / SHA-512 / SHA3-256 / MD5 / XXH64 / BLAKE2sp） | ✅ | 10 项齐全（内置 26.x 引擎），压缩包内文件也可计算 |
 | CRC SHA → `file.sha256` 生成与校验 | ❌ | CLI 有 `-thash`，可实现 |
 | Compress to <name>.7z / .zip（无对话框） | ✅ | |
 | Compress and email | ⛔ | 无邮件客户端集成 |
@@ -229,7 +231,7 @@
 
 按价值排序：
 
-1. **引擎升级到 7-Zip 26.x `7zz`** —— 安全修复 + 新哈希 + zstd + 新开关（可捆绑进 deb/AppImage）
+1. ~~**引擎升级到 7-Zip 26.x `7zz`**~~ —— ✅ 已完成：`.deb` / AppImage 内置官方 `7zz` 26.05
 2. **拖放**（拖入=添加/移动，拖出=解压；右键拖放）
 3. **压缩包内复制/移动条目**、Create File、Link...（`ln`）
 4. **Flat View**、Folders History（Alt+F12）、Favorites、文件夹书签（Ctrl+0…9）

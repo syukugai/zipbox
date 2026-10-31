@@ -37,6 +37,20 @@ ctest --test-dir "$BUILD" --output-on-failure
 # -- stage ------------------------------------------------------------------
 DESTDIR="$STAGE" cmake --install "$BUILD"
 
+# Bundled 7-Zip engine (see packaging/build-deb.sh).  It is preferred over
+# whatever is in $PATH, so the shipped version is the one that runs.
+EXTRA_DEPS=""
+if [ -n "${ENGINE_TARBALL:-}" ] && [ -s "$ENGINE_TARBALL" ]; then
+    echo "==> bundling 7-Zip engine ${ENGINE_VERSION:-} from $ENGINE_TARBALL"
+    install -d "$STAGE/usr/lib/7zipshell"
+    tar -xOf "$ENGINE_TARBALL" 7zz > "$STAGE/usr/lib/7zipshell/7zz"
+    chmod 755 "$STAGE/usr/lib/7zipshell/7zz"
+    install -m 644 "$ROOT/LICENSE" "$STAGE/usr/lib/7zipshell/LICENSE.7zip" || true
+else
+    echo "==> no engine tarball, depending on the system 7zip package"
+    EXTRA_DEPS=", 7zip"
+fi
+
 # System-wide file-manager integration (the per-user installer in
 # /usr/share/7zipShell/packaging stays available for other setups).
 install -d "$STAGE/usr/share/nautilus-python/extensions"
@@ -77,6 +91,7 @@ SIZE="$(du -sk --exclude=DEBIAN "$STAGE" | cut -f1)"
 sed -e "s|@VERSION@|$DEBVERSION|g" \
     -e "s|@ARCH@|$ARCH|g" \
     -e "s|@SHLIBS@|$SHLIBS|g" \
+    -e "s|@EXTRA_DEPS@|$EXTRA_DEPS|g" \
     -e "s|@SIZE@|$SIZE|g" \
     "$ROOT/packaging/deb/control.in" > "$STAGE/DEBIAN/control"
 

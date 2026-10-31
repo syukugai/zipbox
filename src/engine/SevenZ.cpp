@@ -2,6 +2,7 @@
 #include "engine/SltParser.h"
 #include "app/AppSettings.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -27,6 +28,24 @@ QString SevenZ::detect()
     const QString configured = AppSettings::sevenZPath();
     if (!configured.isEmpty() && QFileInfo(configured).isExecutable())
         return configured;
+
+    // Engine bundled with the application (deb installs it next to the
+    // program, AppImage keeps it inside the bundle).  It is preferred over
+    // whatever happens to be in $PATH so that the shipped 7-Zip version is
+    // the one that runs.
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList bundled{
+        appDir + QStringLiteral("/7zz"),
+        appDir + QStringLiteral("/../lib/7zipshell/7zz"),
+        appDir + QStringLiteral("/../libexec/7zipShell/7zz"),
+        QStringLiteral("/usr/lib/7zipshell/7zz"),
+        QStringLiteral("/usr/local/lib/7zipshell/7zz"),
+    };
+    for (const QString &candidate : bundled) {
+        const QFileInfo info(candidate);
+        if (info.isExecutable() && info.isFile())
+            return info.canonicalFilePath();
+    }
 
     const QStringList names{QStringLiteral("7zz"), QStringLiteral("7z"),
                             QStringLiteral("7za"), QStringLiteral("7zr")};

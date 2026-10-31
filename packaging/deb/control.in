@@ -3,15 +3,17 @@ Version: @VERSION@
 Section: utils
 Priority: optional
 Architecture: @ARCH@
-Depends: @SHLIBS@, 7zip, libxcb-cursor0, libqt6svg6
-Recommends: python3-nautilus, gir1.2-nautilus-4.0, kio
+Depends: @SHLIBS@, libxcb-cursor0, libqt6svg6@EXTRA_DEPS@
+Recommends: python3-nautilus, gir1.2-nautilus-4.0, kio, 7zip
 Installed-Size: @SIZE@
 Maintainer: syukugai <syukugai@hotmail.com>
 Homepage: https://gitee.com/syukugai/7zipShell
 Description: 7-Zip File Manager clone for Linux
  7zipShell is a Qt Widgets file manager modelled after the Windows 7-Zip
  File Manager.  It browses archives directly and uses the official 7-Zip
- command line tool (7zz / 7z) as its compression engine.
+ command line tool (7zz / 7z) as its compression engine.  The package ships its own 7-Zip 26.x engine
+ (7zz) in /usr/lib/7zipshell, so the newest format and hash support is
+ available without a system-wide 7-Zip install.
  .
  Features include a dual-pane layout, compress/extract/test for 7z, zip,
  tar, wim, gzip, bzip2 and xz, AES-256 encryption, split volumes, a file

@@ -2147,7 +2147,7 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
                      qMakePair(QStringLiteral("SHA-512"),
                                QStringLiteral("SHA512")),
                      qMakePair(QStringLiteral("SHA3-256"),
-                               QStringLiteral("SHA3256")),
+                               QStringLiteral("SHA3-256")),
                      qMakePair(QStringLiteral("MD5"), QStringLiteral("MD5"))})
                 crcMenu->addAction(entry.first, this,
                                    [hash, entry]() {

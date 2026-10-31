@@ -14,7 +14,10 @@ public:
     // Locate the 7-Zip executable.  Order:
     //   1. $SEVENZIP_GUI_BINARY
     //   2. configured value in AppSettings
-    //   3. 7zz, 7z, 7za, 7zr in $PATH
+    //   3. the engine bundled with the application
+    //      (<prefix>/lib/7zipshell/7zz, next to the binary, AppImage)
+    //   4. 7zz, 7z, 7za, 7zr in $PATH
+    //   5. /usr/lib/7zip/7z (Ubuntu's wrapper target)
     // The result is cached; call invalidate() after changing settings.
     static QString executable();
     static void invalidate();

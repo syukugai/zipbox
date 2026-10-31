@@ -23,6 +23,8 @@ compression engine is the official 7-Zip command line tool.
 - **分割 / 合并**（Split File… / Combine Files…）：任意文件按大小切成
   `.001 .002 …`，可逆合并，缺卷检测
 - **测试压缩包**、**基准测试**（`7z b`）
+- **自带 7-Zip 26.x 引擎**：`.deb` / AppImage 内置官方 `7zz`（`/usr/lib/7zipshell/7zz`），
+  优先于系统里任何旧版 7-Zip，直接获得最新格式、哈希算法与安全修复
 - **右键菜单（支持多选）**：对齐 Windows 版 7-Zip 的右键操作 —— 打开 / 查看 / 编辑、
   提取...、解压到当前文件夹、解压到“<文件夹>”、解压到对方面板、测试压缩包、
   添加到压缩包...、添加到“<名称>.7z”、复制 / 移动 / 删除 / 重命名、新建文件夹、
@@ -57,8 +59,9 @@ compression engine is the official 7-Zip command line tool.
 
 - Qt 6.5+（Widgets、Concurrent、LinguistTools）
 - CMake ≥ 3.22、Ninja 或 Make、GCC 13+ / Clang 16+
-- 7-Zip 命令行（Ubuntu：`sudo apt install 7zip`，提供 `/usr/bin/7zz`）；
-  也可在 `Tools > Options > Engine` 中手动指定路径
+- 7-Zip 命令行（Ubuntu：`sudo apt install 7zip`，提供 `/usr/bin/7zz`）。
+  源码构建时用系统里的 7-Zip；打包（`.deb` / AppImage）会自动附带官方
+  7-Zip **26.x** 引擎，也可在 `Tools > Options > Engine` 中手动指定路径
 
 ## 构建 / Build
 
@@ -118,12 +121,16 @@ sudo apt remove 7zipshell
 | `/usr/bin/7zipShell` | 主程序 |
 | `/usr/share/applications/7zipShell.desktop` | 桌面启动项 |
 | `/usr/share/icons/hicolor/.../7zipShell.png` | 图标 |
+| `/usr/lib/7zipshell/7zz` | 内置 7-Zip 26.x 引擎 |
 | `/usr/share/7zipShell/translations/*.qm` | 界面翻译 |
 | `/usr/share/nautilus-python/extensions/nautilus_7zipshell.py` | Nautilus 右键菜单（全局） |
 | `/usr/share/kio/servicemenus/7zipShell.desktop` | Dolphin 右键菜单（全局） |
 | `/usr/share/7zipShell/packaging/` | 按用户安装脚本（可选） |
 
-依赖：`7zip`、`libxcb-cursor0`、`libqt6svg6`；推荐 `python3-nautilus`、
+内置引擎：`/usr/lib/7zipshell/7zz`（官方 7-Zip 26.x），`7zip` 只作为兜底放在
+Recommends 里，不装也不影响使用。
+
+依赖：`libxcb-cursor0`、`libqt6svg6`；推荐 `python3-nautilus`、
 `gir1.2-nautilus-4.0`（Nautilus 菜单）与 `kio`（Dolphin 菜单）。安装完成后
 执行一次 `nautilus -q` 让 Nautilus 重新加载扩展。
 
