@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -72,6 +73,12 @@ AddArchiveDialog::AddArchiveDialog(const QString &defaultArchivePath,
     m_levelCombo->setCurrentIndex(currentLevelIndex);
     form->addRow(tr("Compression level:"), m_levelCombo);
 
+    // Compression method ---------------------------------------------------
+    m_methodCombo = new QComboBox(this);
+    connect(m_methodCombo, &QComboBox::currentIndexChanged, this,
+            [this](int) { updateAvailability(); });
+    form->addRow(tr("Method:"), m_methodCombo);
+
     // Dictionary size ------------------------------------------------------
     m_dictionaryCombo = new QComboBox(this);
     m_dictionaryCombo->setEditable(true);
@@ -84,6 +91,14 @@ AddArchiveDialog::AddArchiveDialog(const QString &defaultArchivePath,
     m_dictionaryCombo->setToolTip(
         tr("Larger dictionaries improve the ratio but need more memory."));
     form->addRow(tr("Dictionary size:"), m_dictionaryCombo);
+
+    // Word size (PPMd only) ------------------------------------------------
+    m_wordSizeEdit = new QLineEdit(this);
+    m_wordSizeEdit->setPlaceholderText(QStringLiteral("32"));
+    m_wordSizeEdit->setToolTip(
+        tr("PPMd word size (order), 2 to 32.  Larger values usually compress "
+           "better."));
+    form->addRow(tr("Word size:"), m_wordSizeEdit);
 
     // Threads --------------------------------------------------------------
     m_threadsSpin = new QSpinBox(this);
@@ -112,14 +127,21 @@ AddArchiveDialog::AddArchiveDialog(const QString &defaultArchivePath,
     // Update mode ----------------------------------------------------------
     m_updateModeCombo = new QComboBox(this);
     m_updateModeCombo->addItem(tr("Add and replace files"), QStringLiteral("a"));
-    m_updateModeCombo->addItem(tr("Add only new files"), QStringLiteral("u"));
-    m_updateModeCombo->addItem(tr("Update existing files only"), QStringLiteral("r"));
+    m_updateModeCombo->addItem(tr("Update and add files"), QStringLiteral("u"));
+    m_updateModeCombo->addItem(tr("Freshen existing files"),
+                               QStringLiteral("freshen"));
+    m_updateModeCombo->addItem(tr("Synchronize files"),
+                               QStringLiteral("sync"));
     form->addRow(tr("Update mode:"), m_updateModeCombo);
 
     // Excludes -------------------------------------------------------------
     m_excludesEdit = new QLineEdit(this);
     m_excludesEdit->setPlaceholderText(tr("e.g. *.tmp  (separate with new lines)"));
     form->addRow(tr("Exclude files:"), m_excludesEdit);
+
+    m_deleteAfterCheck =
+        new QCheckBox(tr("Delete files after compression"), this);
+    form->addRow(QString(), m_deleteAfterCheck);
 
     layout->addLayout(form);
 
@@ -149,16 +171,51 @@ void AddArchiveDialog::updateAvailability()
 {
     const QString format = m_formatCombo->currentData().toString();
     const bool is7z = format == QLatin1String("7z");
-    const bool isTar = format == QLatin1String("tar");
-    const bool isSingleFile =
-        format == QLatin1String("gzip") || format == QLatin1String("bzip2")
-        || format == QLatin1String("xz");
+    const bool isZip = format == QLatin1String("zip");
+
+    // Compression methods offered by the selected format.  The first entry
+    // is the format default, so it is not passed on the command line.
+    const QString previous = m_methodCombo->currentData().toString();
+    QStringList methods;
+    if (is7z)
+        methods = {QStringLiteral("LZMA2"), QStringLiteral("LZMA"),
+                   QStringLiteral("PPMd"), QStringLiteral("BZip2"),
+                   QStringLiteral("Deflate"), QStringLiteral("Copy")};
+    else if (isZip)
+        methods = {QStringLiteral("Deflate"), QStringLiteral("Deflate64"),
+                   QStringLiteral("BZip2"), QStringLiteral("LZMA"),
+                   QStringLiteral("PPMd"), QStringLiteral("Copy")};
+    else if (format == QLatin1String("gzip"))
+        methods = {QStringLiteral("Deflate")};
+    else if (format == QLatin1String("bzip2"))
+        methods = {QStringLiteral("BZip2")};
+    else if (format == QLatin1String("xz"))
+        methods = {QStringLiteral("LZMA2")};
+
+    {
+        const QSignalBlocker blocker(m_methodCombo);
+        m_methodCombo->clear();
+        for (const QString &method : methods)
+            m_methodCombo->addItem(method, method);
+        const int index = m_methodCombo->findData(previous);
+        m_methodCombo->setCurrentIndex(index < 0 ? 0 : index);
+    }
+    m_methodCombo->setEnabled(!methods.isEmpty());
+
+    // Only some methods take a dictionary; 7-Zip rejects "-md" for the
+    // others, so the control is shown accordingly.  PPMd uses it as its
+    // memory size and additionally takes a word size.
+    const QString method = m_methodCombo->currentData().toString().toUpper();
+    const bool ppmd = method == QLatin1String("PPMD");
+    const bool hasDictionary = ppmd || method == QLatin1String("LZMA")
+                               || method == QLatin1String("LZMA2")
+                               || method == QLatin1String("BZIP2");
+    m_wordSizeEdit->setEnabled(ppmd);
+    m_dictionaryCombo->setEnabled(hasDictionary);
 
     m_solidCheck->setEnabled(is7z);
     m_encryptNamesCheck->setEnabled(is7z);
-    m_dictionaryCombo->setEnabled(!isTar && !isSingleFile);
-    m_volumeCombo->setEnabled(format == QLatin1String("7z")
-                              || format == QLatin1String("zip"));
+    m_volumeCombo->setEnabled(is7z || isZip);
     m_passwordEdit->setEnabled(format != QLatin1String("tar")
                                && format != QLatin1String("wim"));
 }
@@ -185,9 +242,21 @@ ArchiveJob::Request AddArchiveDialog::request() const
     request.items = m_items;
     request.format = m_formatCombo->currentData().toString();
     request.level = m_levelCombo->currentData().toInt();
+    const QString method = m_methodCombo->currentData().toString();
+    // The first combo entry is the format default; leave it implicit.
+    request.method = m_methodCombo->currentIndex() > 0 ? method : QString();
+    if (method == QLatin1String("PPMd")) {
+        request.wordSize = m_wordSizeEdit->text().trimmed();
+        bool numeric = false;
+        const int order = request.wordSize.toInt(&numeric);
+        if (numeric && (order < 2 || order > 32))
+            request.wordSize.clear();      // invalid, fall back to the default
+    }
     request.dictionarySize = m_dictionaryCombo->currentText().trimmed();
     request.threads = m_threadsSpin->value();
     request.solid = m_solidCheck->isChecked();
+    request.updateMode = m_updateModeCombo->currentData().toString();
+    request.deleteAfterCompress = m_deleteAfterCheck->isChecked();
     request.password = m_passwordEdit->text();
     request.encryptNames = request.format == QLatin1String("7z")
                            && m_encryptNamesCheck->isChecked();
@@ -202,6 +271,12 @@ ArchiveJob::Request AddArchiveDialog::request() const
 
     if (request.encryptNames && request.format != QLatin1String("7z"))
         request.encryptNames = false;
+
+    // "Store" means no compression at all: use the Copy method when the
+    // format offers one, exactly like the Windows dialog does.
+    if (request.level == 0
+        && m_methodCombo->findData(QStringLiteral("Copy")) >= 0)
+        request.method = QStringLiteral("Copy");
 
     return request;
 }

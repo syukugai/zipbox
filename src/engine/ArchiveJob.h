@@ -1,8 +1,12 @@
 #pragma once
 
+#include <QList>
 #include <QObject>
+#include <QPair>
 #include <QProcess>
 #include <QStringList>
+
+#include <memory>
 
 // Runs one 7-Zip operation (compress / extract / test) asynchronously and
 // translates the console output into Qt signals.
@@ -18,7 +22,7 @@ class ArchiveJob : public QObject
 {
     Q_OBJECT
 public:
-    enum class Type { Compress, Extract, Test };
+    enum class Type { Compress, Extract, Test, Delete, Rename };
 
     struct Request {
         Type type = Type::Extract;
@@ -35,10 +39,36 @@ public:
         int level = 5;              // 0..9  (0 = store)
         QString method;             // empty = format default ("LZMA2")
         QString dictionarySize;     // e.g. "64m", empty = default
+        QString wordSize;           // PPMd order, e.g. "64", empty = default
         int threads = 0;            // 0 = 7-Zip default
         bool solid = true;          // -ms=on/off
         QString volumeSize;         // e.g. "100m", empty = no split
         QString excludes;           // newline separated exclude masks
+
+        // Update mode of the Add dialog, mirroring the Windows combo:
+        //   "a"       : Add and replace files (default)
+        //   "u"       : Update and add files
+        //   "freshen" : Freshen existing files only
+        //   "sync"    : Synchronize (also delete files missing on disk)
+        QString updateMode = QStringLiteral("a");
+
+        // Delete the source files once they are stored (-sdel).
+        bool deleteAfterCompress = false;
+
+        // Compress into an existing archive (7z a): the format, solid mode
+        // and volume size come from the archive, so they are not passed.
+        bool append = false;
+
+        // Base directory for the (relative) item names.  Needed to store
+        // new entries inside a subfolder of an archive.
+        QString workingDir;
+
+        // Rename: pairs of old -> new paths inside the archive.
+        QList<QPair<QString, QString>> renames;
+
+        // Keeps temporary resources (e.g. the temp tree used to add files to
+        // an archive subfolder) alive until the job and any retry are done.
+        std::shared_ptr<void> keepAlive;
 
         // Extract
         QString outputDir;

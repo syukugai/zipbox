@@ -40,7 +40,10 @@ ExtractDialog::ExtractDialog(const QString &archivePath,
     m_overwriteCombo = new QComboBox(this);
     m_overwriteCombo->addItem(tr("Overwrite existing files"), QStringLiteral("a"));
     m_overwriteCombo->addItem(tr("Skip existing files"), QStringLiteral("s"));
-    m_overwriteCombo->addItem(tr("Auto rename extracted files"), QStringLiteral("t"));
+    m_overwriteCombo->addItem(tr("Auto rename extracting file"),
+                              QStringLiteral("t"));
+    m_overwriteCombo->addItem(tr("Auto rename existing file"),
+                              QStringLiteral("u"));
     form->addRow(tr("Overwrite mode:"), m_overwriteCombo);
 
     // Path handling --------------------------------------------------------

@@ -30,12 +30,15 @@ private:
     QLineEdit *m_archiveEdit = nullptr;
     QComboBox *m_formatCombo = nullptr;
     QComboBox *m_levelCombo = nullptr;
+    QComboBox *m_methodCombo = nullptr;
     QComboBox *m_dictionaryCombo = nullptr;
+    QLineEdit *m_wordSizeEdit = nullptr;
     QSpinBox *m_threadsSpin = nullptr;
     QCheckBox *m_solidCheck = nullptr;
     QComboBox *m_volumeCombo = nullptr;
     QComboBox *m_updateModeCombo = nullptr;
     QLineEdit *m_excludesEdit = nullptr;
+    QCheckBox *m_deleteAfterCheck = nullptr;
     QLineEdit *m_passwordEdit = nullptr;
     QCheckBox *m_encryptNamesCheck = nullptr;
 };

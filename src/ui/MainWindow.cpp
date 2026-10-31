@@ -1,6 +1,7 @@
 #include "ui/MainWindow.h"
 #include "app/AppSettings.h"
 #include "engine/FileScanner.h"
+#include "engine/FileSplitter.h"
 #include "engine/SevenZ.h"
 #include "ui/FilePanel.h"
 #include "ui/dialogs/AddArchiveDialog.h"
@@ -28,13 +29,17 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProcess>
+#include <QProgressDialog>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStyle>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <memory>
 
 namespace {
 
@@ -197,10 +202,35 @@ void MainWindow::buildActions()
     connect(m_closeArchiveAction, &QAction::triggered, this,
             &MainWindow::closeArchive);
 
+    // Windows 7-Zip: Enter opens the selected folder / archive, Backspace
+    // leaves it (Ctrl+PgDn / Ctrl+PgUp are the equivalents).
+    m_openInsideAction = new QAction(tr("Open Inside"), this);
+    m_openInsideAction->setShortcuts({QKeySequence(Qt::Key_Return),
+                                      QKeySequence(Qt::CTRL | Qt::Key_PageDown)});
+    connect(m_openInsideAction, &QAction::triggered, this,
+            &MainWindow::openInside);
+
+    m_openOutsideAction = new QAction(tr("Open Outside"), this);
+    m_openOutsideAction->setShortcuts({QKeySequence(Qt::Key_Backspace),
+                                       QKeySequence(Qt::CTRL | Qt::Key_PageUp)});
+    connect(m_openOutsideAction, &QAction::triggered, this,
+            &MainWindow::openOutside);
+
     m_addAction = new QAction(tr("Add to Archive..."), this);
     m_addAction->setShortcut(QKeySequence(QStringLiteral("Alt+F5")));
     m_addAction->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
     connect(m_addAction, &QAction::triggered, this, &MainWindow::addToArchive);
+
+    m_addFilesAction = new QAction(tr("Add Files to Archive..."), this);
+    connect(m_addFilesAction, &QAction::triggered, this,
+            &MainWindow::addFilesToArchive);
+
+    m_splitAction = new QAction(tr("Split File..."), this);
+    connect(m_splitAction, &QAction::triggered, this, &MainWindow::splitFile);
+
+    m_combineAction = new QAction(tr("Combine Files..."), this);
+    connect(m_combineAction, &QAction::triggered, this,
+            &MainWindow::combineFile);
 
     m_extractAction = new QAction(tr("Extract / Copy..."), this);
     m_extractAction->setShortcut(QKeySequence(Qt::Key_F5));
@@ -235,7 +265,8 @@ void MainWindow::buildActions()
     connect(m_renameAction, &QAction::triggered, this, &MainWindow::renameFile);
 
     m_deleteAction = new QAction(tr("Delete"), this);
-    m_deleteAction->setShortcut(QKeySequence(Qt::Key_F8));
+    m_deleteAction->setShortcuts({QKeySequence(Qt::Key_Delete),
+                                  QKeySequence(Qt::Key_F8)});
     m_deleteAction->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
     connect(m_deleteAction, &QAction::triggered, this, &MainWindow::deleteFiles);
 
@@ -322,9 +353,12 @@ void MainWindow::buildMenus()
 {
     QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
     fileMenu->addAction(m_openArchiveAction);
+    fileMenu->addAction(m_openInsideAction);
+    fileMenu->addAction(m_openOutsideAction);
     fileMenu->addAction(m_closeArchiveAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_addAction);
+    fileMenu->addAction(m_addFilesAction);
     fileMenu->addAction(m_extractAction);
     fileMenu->addAction(m_testAction);
     fileMenu->addSeparator();
@@ -336,6 +370,9 @@ void MainWindow::buildMenus()
     fileMenu->addAction(m_deleteAction);
     fileMenu->addAction(m_newFolderAction);
     fileMenu->addAction(m_moveAction);
+    fileMenu->addSeparator();
+    fileMenu->addAction(m_splitAction);
+    fileMenu->addAction(m_combineAction);
     fileMenu->addSeparator();
     fileMenu->addAction(tr("&Exit"), this, &QWidget::close,
                         QKeySequence(QStringLiteral("Ctrl+Q")));
@@ -432,6 +469,21 @@ void MainWindow::updateStatus()
                    .arg(panel->currentPath(), SevenZ::version());
     }
     m_statusLabel->setText(text);
+
+    // Menu items that only make sense in one of the two modes.
+    const bool archiveMode = panel->isArchiveMode();
+    if (m_addAction)
+        m_addAction->setEnabled(!archiveMode);
+    if (m_addFilesAction)
+        m_addFilesAction->setVisible(archiveMode);
+    if (m_closeArchiveAction)
+        m_closeArchiveAction->setEnabled(archiveMode);
+    if (m_splitAction)
+        m_splitAction->setVisible(!archiveMode);
+    if (m_combineAction)
+        m_combineAction->setVisible(!archiveMode);
+    if (m_moveAction)
+        m_moveAction->setEnabled(!archiveMode);
 }
 
 bool MainWindow::ensureEngineAvailable()
@@ -475,6 +527,12 @@ void MainWindow::runJob(const ArchiveJob::Request &request)
     case ArchiveJob::Type::Test:
         title = tr("Testing archive...");
         break;
+    case ArchiveJob::Type::Delete:
+        title = tr("Deleting from archive...");
+        break;
+    case ArchiveJob::Type::Rename:
+        title = tr("Renaming in archive...");
+        break;
     }
 
     auto *job = new ArchiveJob(this);
@@ -491,7 +549,8 @@ void MainWindow::runJob(const ArchiveJob::Request &request)
             [this, job, dialog, request](bool ok, int exitCode,
                                          const QString &message) {
                 if (!ok && !job->wasCancelled()
-                    && request.type != ArchiveJob::Type::Compress
+                    && (!(request.type == ArchiveJob::Type::Compress
+                          && !request.append))
                     && request.password.isEmpty()) {
                     // Most likely the archive is encrypted: explain, then
                     // offer one retry with a password.
@@ -550,13 +609,25 @@ void MainWindow::runJob(const ArchiveJob::Request &request)
                         statusBar()->showMessage(
                             tr("Archive is OK: %1").arg(request.archive), 8000);
                         break;
+                    case ArchiveJob::Type::Delete:
+                        statusBar()->showMessage(
+                            tr("Deleted %1 item(s) from: %2")
+                                .arg(request.items.size())
+                                .arg(request.archive), 8000);
+                        break;
+                    case ArchiveJob::Type::Rename:
+                        statusBar()->showMessage(
+                            tr("Renamed in archive: %1").arg(request.archive),
+                            8000);
+                        break;
                     }
                 } else {
                     // Keep the dialog open so the log stays readable.
                     dialog->setFinished(ok, message);
                 }
 
-                if (ok && request.type == ArchiveJob::Type::Compress) {
+                if (ok && request.type == ArchiveJob::Type::Compress
+                    && !request.append) {
                     const QFileInfo info(request.archive);
                     m_active->navigateTo(info.absolutePath());
                 }
@@ -763,11 +834,43 @@ void MainWindow::openArchive()
 
 void MainWindow::closeArchive()
 {
+    openOutside();
+}
+
+void MainWindow::openInside()
+{
     FilePanel *panel = activePanel();
-    if (panel->isArchiveMode()) {
-        panel->closeArchive();
-        panel->navigateTo(QFileInfo(panel->archiveFilePath()).absolutePath());
+    const FileRow row = panel->currentFileRow();
+    if (row.name.isEmpty() || row.isDotDot)
+        return;
+
+    if (row.isDir) {
+        if (panel->isArchiveMode())
+            panel->enterArchiveDir(row.fullPath);
+        else
+            panel->navigateTo(row.fullPath);
+        return;
     }
+    if (panel->isArchiveMode()) {
+        viewFile();
+        return;
+    }
+    if (isArchiveFile(row.fullPath))
+        panel->openArchive(row.fullPath);
+}
+
+// Windows 7-Zip "Open Outside": leave the archive (Backspace / Ctrl+PgUp).
+void MainWindow::openOutside()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode() && panel->archiveInnerDir().isEmpty()) {
+        const QString folder =
+            QFileInfo(panel->archiveFilePath()).absolutePath();
+        panel->closeArchive();
+        panel->navigateTo(folder);
+        return;
+    }
+    panel->goUp();
 }
 
 void MainWindow::addToArchive()
@@ -775,6 +878,8 @@ void MainWindow::addToArchive()
     if (!ensureEngineAvailable())
         return;
     FilePanel *panel = activePanel();
+    if (panel->isArchiveMode())
+        return;                       // use "Add Files to Archive..." there
     const QList<FileRow> rows = panel->selectedFileRows();
     if (rows.isEmpty()) {
         QMessageBox::information(this, tr("7zipShell"),
@@ -815,6 +920,197 @@ void MainWindow::addToArchiveQuick()
     request.level = AppSettings::defaultCompressionLevel();
     request.threads = 0;
     request.solid = true;
+    runJob(request);
+}
+
+// ---------------------------------------------------------------------------
+// Archive editing (Add / Delete / Rename / Create Folder inside an archive)
+// ---------------------------------------------------------------------------
+
+bool MainWindow::archiveIsWritable(FilePanel *panel)
+{
+    if (!panel->isArchiveMode())
+        return false;
+    if (SevenZ::isModifiable(panel->archiveFilePath()))
+        return true;
+    QMessageBox::information(
+        this, tr("7zipShell"),
+        tr("The archive format of\n%1\ncannot be modified by 7-Zip.\n\n"
+           "Extract the files, change them and create a new archive instead.")
+            .arg(panel->archiveFilePath()));
+    return false;
+}
+
+void MainWindow::addFilesToArchive()
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable() || !archiveIsWritable(panel))
+        return;
+
+    const QStringList files = QFileDialog::getOpenFileNames(
+        this, tr("Add Files to Archive"), panel->currentPath());
+    if (files.isEmpty())
+        return;
+    appendToArchive(panel->archiveFilePath(), panel->archiveInnerDir(), files,
+                    panel->archivePassword());
+}
+
+void MainWindow::appendToArchive(const QString &archive, const QString &innerDir,
+                                 const QStringList &localPaths,
+                                 const QString &password)
+{
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Compress;
+    request.append = true;
+    request.archive = archive;
+    request.password = password;
+    request.level = AppSettings::defaultCompressionLevel();
+    request.format = QFileInfo(archive).suffix().toLower();
+
+    if (innerDir.isEmpty()) {
+        request.items = localPaths;
+        runJob(request);
+        return;
+    }
+
+    // 7-Zip stores the path as it is given on the command line, so files
+    // added to a subfolder are staged in a temporary tree (as symlinks,
+    // which 7-Zip follows) and added with relative names.
+    auto temp = std::make_shared<QTemporaryDir>();
+    if (!temp->isValid()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create a temporary folder."));
+        return;
+    }
+
+    QStringList relativeItems;
+    for (const QString &path : localPaths) {
+        const QFileInfo info(path);
+        const QString relative = innerDir + QLatin1Char('/') + info.fileName();
+        const QString target = QDir(temp->path()).filePath(relative);
+        QDir().mkpath(QFileInfo(target).absolutePath());
+        if (!QFile::link(path, target)) {
+            QMessageBox::warning(
+                this, tr("7zipShell"),
+                tr("Cannot prepare %1 for adding.").arg(info.fileName()));
+            return;
+        }
+        relativeItems.append(relative);
+    }
+
+    request.workingDir = temp->path();
+    request.items = relativeItems;
+    request.keepAlive = temp;
+    runJob(request);
+}
+
+void MainWindow::deleteArchiveEntries()
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable() || !archiveIsWritable(panel))
+        return;
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.isEmpty())
+        return;
+
+    if (AppSettings::confirmDelete()) {
+        const auto answer = QMessageBox::question(
+            this, tr("7zipShell"),
+            tr("Delete %1 item(s) from the archive?").arg(rows.size()),
+            QMessageBox::Yes | QMessageBox::No);
+        if (answer != QMessageBox::Yes)
+            return;
+    }
+
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Delete;
+    request.archive = panel->archiveFilePath();
+    request.password = panel->archivePassword();
+    for (const FileRow &row : rows)
+        request.items.append(row.fullPath);
+    runJob(request);
+}
+
+void MainWindow::renameArchiveEntry()
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable() || !archiveIsWritable(panel))
+        return;
+    const FileRow row = panel->currentFileRow();
+    if (row.name.isEmpty() || row.isDotDot)
+        return;
+
+    bool ok = false;
+    const QString newName = QInputDialog::getText(
+        this, tr("Rename"), tr("New name:"), QLineEdit::Normal, row.name, &ok);
+    if (!ok || newName.isEmpty() || newName == row.name)
+        return;
+    if (newName.contains(QLatin1Char('/'))) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("The name must not contain '/'."));
+        return;
+    }
+
+    const QString parent =
+        row.fullPath.contains(QLatin1Char('/'))
+            ? row.fullPath.left(row.fullPath.lastIndexOf(QLatin1Char('/')))
+            : QString();
+    const QString newPath = parent.isEmpty()
+                                ? newName
+                                : parent + QLatin1Char('/') + newName;
+
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Rename;
+    request.archive = panel->archiveFilePath();
+    request.password = panel->archivePassword();
+    request.renames.append(qMakePair(row.fullPath, newPath));
+    runJob(request);
+}
+
+void MainWindow::createFolderInArchive()
+{
+    FilePanel *panel = activePanel();
+    if (!ensureEngineAvailable() || !archiveIsWritable(panel))
+        return;
+
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Create Folder"), tr("Folder name:"), QLineEdit::Normal,
+        tr("New Folder"), &ok);
+    if (!ok || name.trimmed().isEmpty())
+        return;
+    if (name.contains(QLatin1Char('/'))) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("The name must not contain '/'."));
+        return;
+    }
+
+    auto temp = std::make_shared<QTemporaryDir>();
+    if (!temp->isValid()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create a temporary folder."));
+        return;
+    }
+    const QString innerDir = panel->archiveInnerDir();
+    const QString relative = innerDir.isEmpty()
+                                 ? name
+                                 : innerDir + QLatin1Char('/') + name;
+    if (!QDir(temp->path()).mkpath(relative)) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create folder %1").arg(name));
+        return;
+    }
+
+    // 7-Zip adds empty directories, which is how a folder gets stored.
+    ArchiveJob::Request request;
+    request.type = ArchiveJob::Type::Compress;
+    request.append = true;
+    request.archive = panel->archiveFilePath();
+    request.password = panel->archivePassword();
+    request.level = 0;
+    request.workingDir = temp->path();
+    request.items.append(relative);
+    request.keepAlive = temp;
     runJob(request);
 }
 
@@ -978,8 +1274,7 @@ void MainWindow::renameFile()
 {
     FilePanel *panel = activePanel();
     if (panel->isArchiveMode()) {
-        QMessageBox::information(this, tr("7zipShell"),
-                                 tr("Renaming inside archives is not supported."));
+        renameArchiveEntry();
         return;
     }
     const FileRow row = panel->currentFileRow();
@@ -1005,8 +1300,7 @@ void MainWindow::deleteFiles()
 {
     FilePanel *panel = activePanel();
     if (panel->isArchiveMode()) {
-        QMessageBox::information(this, tr("7zipShell"),
-                                 tr("Deleting inside archives is not supported."));
+        deleteArchiveEntries();
         return;
     }
     const QList<FileRow> rows = panel->selectedFileRows();
@@ -1040,8 +1334,7 @@ void MainWindow::newFolder()
 {
     FilePanel *panel = activePanel();
     if (panel->isArchiveMode()) {
-        QMessageBox::information(this, tr("7zipShell"),
-                                 tr("Creating folders inside archives is not supported."));
+        createFolderInArchive();
         return;
     }
     bool ok = false;
@@ -1055,6 +1348,148 @@ void MainWindow::newFolder()
                              tr("Cannot create folder %1").arg(name));
         return;
     }
+    panel->refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Split / Combine (raw byte volumes, like the 7-Zip File Manager commands)
+// ---------------------------------------------------------------------------
+
+void MainWindow::splitFile()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Close the archive to split a file."));
+        return;
+    }
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.size() != 1 || rows.first().isDir) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select a single file to split."));
+        return;
+    }
+    const QFileInfo info(rows.first().fullPath);
+    if (info.size() <= 0) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("The file is empty."));
+        return;
+    }
+
+    QInputDialog dialog(this);
+    dialog.setWindowTitle(tr("Split File"));
+    dialog.setLabelText(tr("Volume size for \"%1\"\n"
+                           "(for example 100m, 650m, 1g, 4480m):")
+                            .arg(info.fileName()));
+    dialog.setComboBoxItems({QStringLiteral("100m"), QStringLiteral("650m"),
+                             QStringLiteral("1g"), QStringLiteral("4480m")});
+    dialog.setComboBoxEditable(true);
+    dialog.setTextValue(QStringLiteral("100m"));
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const qint64 volumeBytes = FileSplitter::parseSize(dialog.textValue());
+    if (volumeBytes <= 0) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Invalid volume size: %1").arg(dialog.textValue()));
+        return;
+    }
+
+    QProgressDialog progress(tr("Splitting %1...").arg(info.fileName()),
+                             tr("Cancel"), 0, 100, this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(0);
+    progress.setAutoClose(false);
+    progress.show();
+
+    QString error;
+    bool cancelled = false;
+    const QStringList volumes = FileSplitter::split(
+        info.filePath(), volumeBytes, &error,
+        [&progress, &cancelled](qint64 done, qint64 total) {
+            progress.setValue(static_cast<int>(done * 100 / qMax<qint64>(1, total)));
+            QCoreApplication::processEvents();
+            cancelled = progress.wasCanceled();
+            return !cancelled;
+        });
+    progress.close();
+
+    if (volumes.isEmpty()) {
+        if (!cancelled)
+            QMessageBox::warning(this, tr("7zipShell"),
+                                 tr("Cannot split the file:\n%1").arg(error));
+        return;
+    }
+    statusBar()->showMessage(
+        tr("Split into %1 volume(s): %2").arg(volumes.size()).arg(volumes.first()),
+        8000);
+    panel->refresh();
+}
+
+void MainWindow::combineFile()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Close the archive to combine files."));
+        return;
+    }
+
+    QString firstVolume;
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.size() == 1 && !rows.first().isDir
+        && rows.first().name.endsWith(QLatin1String(".001")))
+        firstVolume = rows.first().fullPath;
+
+    if (firstVolume.isEmpty()) {
+        firstVolume = QFileDialog::getOpenFileName(
+            this, tr("Combine Files"), panel->currentPath(),
+            tr("Split volumes (*.001);;All files (*)"));
+        if (firstVolume.isEmpty())
+            return;
+    }
+
+    const QString output = FileSplitter::baseNameFor(firstVolume);
+    if (output.isEmpty()) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("The first volume must end with .001"));
+        return;
+    }
+    if (QFileInfo::exists(output)) {
+        const auto answer = QMessageBox::question(
+            this, tr("Combine Files"),
+            tr("%1 already exists. Overwrite it?").arg(QFileInfo(output).fileName()),
+            QMessageBox::Yes | QMessageBox::No);
+        if (answer != QMessageBox::Yes)
+            return;
+    }
+
+    QProgressDialog progress(tr("Combining volumes..."), tr("Cancel"), 0, 100,
+                             this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(0);
+    progress.setAutoClose(false);
+    progress.show();
+
+    QString error;
+    bool cancelled = false;
+    const bool ok = FileSplitter::combine(
+        firstVolume, output, &error,
+        [&progress, &cancelled](qint64 done, qint64 total) {
+            progress.setValue(static_cast<int>(done * 100 / qMax<qint64>(1, total)));
+            QCoreApplication::processEvents();
+            cancelled = progress.wasCanceled();
+            return !cancelled;
+        });
+    progress.close();
+
+    if (!ok) {
+        if (!cancelled)
+            QMessageBox::warning(this, tr("7zipShell"),
+                                 tr("Cannot combine the volumes:\n%1").arg(error));
+        return;
+    }
+    statusBar()->showMessage(tr("Combined into: %1").arg(output), 8000);
     panel->refresh();
 }
 
@@ -1488,6 +1923,13 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
                            &MainWindow::extractSelectionWithDialog);
             menu.addAction(tr("Extract Here"), this,
                            &MainWindow::extractSelectionHere);
+            menu.addAction(m_testAction);
+            addSeparator();
+            menu.addAction(tr("Add Files..."), this,
+                           &MainWindow::addFilesToArchive);
+            menu.addAction(m_newFolderAction);
+            addSeparator();
+            menu.addAction(tr("Open Outside"), this, &MainWindow::openOutside);
         } else {
             menu.addAction(m_newFolderAction);
             menu.addAction(m_refreshAction);
@@ -1577,6 +2019,14 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
             menu.addAction(m_renameAction);
         addSeparator();
         menu.addAction(m_newFolderAction);
+    } else {
+        addSeparator();
+        menu.addAction(tr("Add Files..."), this,
+                       &MainWindow::addFilesToArchive);
+        menu.addAction(m_newFolderAction);
+        if (single)
+            menu.addAction(m_renameAction);
+        menu.addAction(m_deleteAction);
     }
 
     // ---- properties / checksums ----------------------------------------
@@ -1588,12 +2038,31 @@ void MainWindow::showPanelContextMenu(FilePanel *panel, const QPoint &globalPos)
         crcMenu->addAction(QStringLiteral("CRC32"), this, [this]() {
             computeChecksums(QStringLiteral("CRC32"));
         });
+        crcMenu->addAction(QStringLiteral("CRC64"), this, [this]() {
+            computeChecksums(QStringLiteral("CRC64"));
+        });
         crcMenu->addAction(QStringLiteral("SHA-1"), this, [this]() {
             computeChecksums(QStringLiteral("SHA1"));
         });
         crcMenu->addAction(QStringLiteral("SHA-256"), this, [this]() {
             computeChecksums(QStringLiteral("SHA256"));
         });
+        crcMenu->addAction(QStringLiteral("BLAKE2sp"), this, [this]() {
+            computeChecksums(QStringLiteral("BLAKE2sp"));
+        });
+        // SHA-384 / SHA-512 exist only in newer 7-Zip engines (24.09+);
+        // 23.01 answers "E_NOTIMPL", so the entries are added on demand.
+        const QStringList version = SevenZ::version().split(QLatin1Char('.'));
+        const int major = version.value(0).toInt();
+        const int minor = version.value(1).toInt();
+        if (major > 24 || (major == 24 && minor >= 9)) {
+            crcMenu->addAction(QStringLiteral("SHA-384"), this, [this]() {
+                computeChecksums(QStringLiteral("SHA384"));
+            });
+            crcMenu->addAction(QStringLiteral("SHA-512"), this, [this]() {
+                computeChecksums(QStringLiteral("SHA512"));
+            });
+        }
     }
     addSeparator();
     menu.addAction(tr("Copy Path"), this, &MainWindow::copyPathToClipboard);

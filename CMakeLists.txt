@@ -26,6 +26,8 @@ set(SOURCES
     src/engine/FileRow.h
     src/engine/FileScanner.h
     src/engine/FileScanner.cpp
+    src/engine/FileSplitter.h
+    src/engine/FileSplitter.cpp
 
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
@@ -87,6 +89,13 @@ if(BUILD_TESTS)
         target_link_libraries(test_archive_job PRIVATE
             Qt6::Core Qt6::Gui Qt6::Test)
         add_test(NAME ArchiveJob COMMAND test_archive_job)
+
+        add_executable(test_file_splitter tests/test_file_splitter.cpp
+            src/engine/FileSplitter.cpp)
+        target_include_directories(test_file_splitter PRIVATE src)
+        target_link_libraries(test_file_splitter PRIVATE
+            Qt6::Core Qt6::Test)
+        add_test(NAME FileSplitter COMMAND test_file_splitter)
     endif()
 endif()
 

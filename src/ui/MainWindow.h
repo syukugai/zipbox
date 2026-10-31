@@ -39,8 +39,11 @@ private slots:
     // File
     void openArchive();
     void closeArchive();
+    void openInside();
+    void openOutside();
     void addToArchive();
     void addToArchiveQuick();
+    void addFilesToArchive();
     void extractArchive();
     void testArchive();
     void testSelectedArchives();
@@ -51,6 +54,8 @@ private slots:
     void deleteFiles();
     void newFolder();
     void moveFiles();
+    void splitFile();
+    void combineFile();
 
     // Edit
     void selectAllFiles();
@@ -102,6 +107,14 @@ private:
     void finishShellAction();
     QString shellDefaultArchiveName(const QStringList &paths) const;
 
+    // Archive editing (only for formats 7-Zip can update).
+    void appendToArchive(const QString &archive, const QString &innerDir,
+                         const QStringList &localPaths, const QString &password);
+    void deleteArchiveEntries();
+    void renameArchiveEntry();
+    void createFolderInArchive();
+    bool archiveIsWritable(FilePanel *panel);
+
     void copySelected(bool move);
     QStringList selectedPathsForPanel(FilePanel *panel) const;
 
@@ -120,7 +133,12 @@ private:
     // Actions
     QAction *m_openArchiveAction = nullptr;
     QAction *m_closeArchiveAction = nullptr;
+    QAction *m_openInsideAction = nullptr;
+    QAction *m_openOutsideAction = nullptr;
     QAction *m_addAction = nullptr;
+    QAction *m_addFilesAction = nullptr;
+    QAction *m_splitAction = nullptr;
+    QAction *m_combineAction = nullptr;
     QAction *m_extractAction = nullptr;
     QAction *m_testAction = nullptr;
     QAction *m_viewAction = nullptr;

@@ -223,8 +223,7 @@ QStringList SevenZ::volumes(const QString &path)
     return result;
 }
 
-QList<SevenZ::FormatInfo> SevenZ::supportedWriteFormats()
-{
+QList<SevenZ::FormatInfo> SevenZ::supportedWriteFormats(){
     return {
         {QStringLiteral("7z"), QStringLiteral("7z"), true, true, true},
         {QStringLiteral("zip"), QStringLiteral("Zip"), true, false, true},
@@ -257,4 +256,15 @@ QString SevenZ::archiveTypeForExtension(const QString &ext)
         {QStringLiteral("001"), QStringLiteral("Split archive")},
     };
     return map.value(ext.toLower());
+}
+
+bool SevenZ::isModifiable(const QString &archivePath)
+{
+    static const QRegularExpression volumeRx(QStringLiteral("\\.\\d{3}$"));
+    if (volumeRx.match(archivePath).hasMatch())
+        return false;                      // split volumes: read only
+
+    const QString ext = QFileInfo(archivePath).suffix().toLower();
+    return ext == QLatin1String("7z") || ext == QLatin1String("zip")
+        || ext == QLatin1String("tar") || ext == QLatin1String("wim");
 }

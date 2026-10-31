@@ -41,6 +41,11 @@ public:
     QString currentPath() const { return m_currentPath; }
     QString archiveFilePath() const { return m_archiveFile; }
     QString archiveInnerDir() const { return m_archiveDir; }
+    QString archivePassword() const { return m_archivePassword; }
+
+    // Re-read the archive listing in place, keeping the current folder and
+    // the password.  Used after the archive was modified.
+    void reloadArchive();
 
     // Selection
     QList<int> selectedModelRows() const;
@@ -74,7 +79,8 @@ private:
     void buildUi();
     void loadLocal(const QString &path);
     void loadArchiveDir(const QString &innerDir);
-    void startArchiveListing(const QString &archivePath, const QString &password);
+    void startArchiveListing(const QString &archivePath, const QString &password,
+                             bool keepDir = false);
     void rebuildArchiveRows();
     void updatePathBar();
     void updateDriveCombo();
@@ -101,6 +107,7 @@ private:
     Mode m_mode = Mode::Local;
     QString m_currentPath;
     QString m_archiveFile;
+    QString m_archivePassword;
     QString m_archiveDir;                      // current dir inside archive
     QVector<ArchiveEntry> m_archiveEntries;    // full listing
     QSet<QString> m_archiveDirs;               // explicit + implied directories

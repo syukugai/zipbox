@@ -50,8 +50,14 @@ public:
     };
     static QList<FormatInfo> supportedWriteFormats();
 
-    // Archive formats detected from file extension (for the Type column).
+    // Short description of the archive type from the file extension
+    // (used by the "Type" column and the Properties dialog).
     static QString archiveTypeForExtension(const QString &ext);
+
+    // True when 7-Zip can modify the archive in place (add / delete /
+    // rename): 7z, zip, tar and wim.  Multi-volume archives (.001) are
+    // read-only for us.
+    static bool isModifiable(const QString &archivePath);
 
 private:
     static QString detect();

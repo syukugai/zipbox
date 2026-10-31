@@ -23,6 +23,8 @@ void ArchiveJob::start(const Request &request)
     auto *proc = new QProcess(this);
     m_process = proc;
     proc->setProcessChannelMode(QProcess::SeparateChannels);
+    if (!request.workingDir.isEmpty())
+        proc->setWorkingDirectory(request.workingDir);
 
     connect(proc, &QProcess::readyReadStandardOutput,
             this, &ArchiveJob::onReadyReadStdout);
@@ -75,19 +77,69 @@ QStringList ArchiveJob::buildArguments() const
 
     switch (r.type) {
     case Type::Compress: {
-        args << QStringLiteral("a");
-        args << QStringLiteral("-t%1").arg(r.format);
+        // Windows 7-Zip maps the "Update mode" combo onto the command and
+        // the -u option set (see 7-Zip "Update options" documentation).
+        if (r.updateMode == QLatin1String("u")) {
+            args << QStringLiteral("u");
+        } else {
+            args << QStringLiteral("a");
+            if (r.updateMode == QLatin1String("freshen"))
+                args << QStringLiteral("-up1q1r0x1y2z1w2");
+            else if (r.updateMode == QLatin1String("sync"))
+                args << QStringLiteral("-up1q0r2x1y2z1w2");
+        }
+        // Adding to an existing archive keeps its format, solid mode and
+        // volume layout; only compression parameters are applied.
+        if (!r.append) {
+            args << QStringLiteral("-t%1").arg(r.format);
+            if (r.format == QLatin1String("7z"))
+                args << (r.solid ? QStringLiteral("-ms=on")
+                                 : QStringLiteral("-ms=off"));
+            if (!r.volumeSize.isEmpty())
+                args << QStringLiteral("-v%1").arg(r.volumeSize);
+        }
         args << QStringLiteral("-mx=%1").arg(qBound(0, r.level, 9));
-        if (!r.method.isEmpty())
-            args << QStringLiteral("-mm=%1").arg(r.method);
-        if (!r.dictionarySize.isEmpty())
-            args << QStringLiteral("-md=%1").arg(r.dictionarySize);
+        // Method and its parameters.  7-Zip rejects "-md" for methods without
+        // a dictionary and takes PPMd's parameters inline instead.
+        const QString method = r.method.trimmed();
+        const QString dictionary = r.dictionarySize.trimmed();
+        const QString word = r.wordSize.trimmed();
+        if (method.compare(QLatin1String("PPMd"), Qt::CaseInsensitive) == 0) {
+            QString spec = QStringLiteral("PPMd");
+            if (!dictionary.isEmpty())
+                spec += QStringLiteral(":mem=") + dictionary;
+            if (!word.isEmpty())
+                spec += QStringLiteral(":o=") + word;
+            args << QStringLiteral("-mm=%1").arg(spec);
+        } else {
+            // Method the archive actually uses (the format default when the
+            // request does not name one).
+            QString effective = method;
+            if (effective.isEmpty()) {
+                if (r.format == QLatin1String("zip")
+                    || r.format == QLatin1String("gzip"))
+                    effective = QStringLiteral("Deflate");
+                else if (r.format == QLatin1String("bzip2"))
+                    effective = QStringLiteral("BZip2");
+                else if (r.format == QLatin1String("tar")
+                         || r.format == QLatin1String("wim"))
+                    effective = QStringLiteral("Copy");
+                else
+                    effective = QStringLiteral("LZMA2");
+            }
+            if (!method.isEmpty())
+                args << QStringLiteral("-mm=%1").arg(method);
+            const QString upper = effective.toUpper();
+            const bool hasDictionary = upper == QLatin1String("LZMA")
+                                       || upper == QLatin1String("LZMA2")
+                                       || upper == QLatin1String("BZIP2");
+            if (hasDictionary && !dictionary.isEmpty())
+                args << QStringLiteral("-md=%1").arg(dictionary);
+        }
         if (r.threads > 0)
             args << QStringLiteral("-mmt=%1").arg(r.threads);
-        if (r.format == QLatin1String("7z"))
-            args << (r.solid ? QStringLiteral("-ms=on") : QStringLiteral("-ms=off"));
-        if (!r.volumeSize.isEmpty())
-            args << QStringLiteral("-v%1").arg(r.volumeSize);
+        if (r.deleteAfterCompress)
+            args << QStringLiteral("-sdel");
         if (!r.password.isEmpty()) {
             args << QStringLiteral("-p%1").arg(r.password);
             if (r.encryptNames)
@@ -121,6 +173,18 @@ QStringList ArchiveJob::buildArguments() const
             args << QStringLiteral("-p%1").arg(r.password);
         break;
     }
+    case Type::Delete: {
+        args << QStringLiteral("d");
+        if (!r.password.isEmpty())
+            args << QStringLiteral("-p%1").arg(r.password);
+        break;
+    }
+    case Type::Rename: {
+        args << QStringLiteral("rn");
+        if (!r.password.isEmpty())
+            args << QStringLiteral("-p%1").arg(r.password);
+        break;
+    }
     }
 
     if (r.assumeYes)
@@ -133,12 +197,20 @@ QStringList ArchiveJob::buildArguments() const
         args << QStringLiteral("@%1").arg(r.listFile);
 
     args << QStringLiteral("--") << r.archive;
-    if (r.type == Type::Compress) {
+    switch (r.type) {
+    case Type::Compress:
+    case Type::Extract:
+    case Type::Delete:
         for (const QString &item : r.items)
             args << item;
-    } else if (!r.items.isEmpty() && r.type == Type::Extract) {
-        for (const QString &item : r.items)
-            args << item;
+        break;
+    case Type::Rename:
+        for (const auto &pair : r.renames) {
+            args << pair.first << pair.second;
+        }
+        break;
+    case Type::Test:
+        break;
     }
     return args;
 }

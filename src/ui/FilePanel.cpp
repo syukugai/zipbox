@@ -245,6 +245,7 @@ void FilePanel::navigateTo(const QString &path)
 
     m_mode = Mode::Local;
     m_archiveFile.clear();
+    m_archivePassword.clear();
     m_archiveDir.clear();
     m_archiveEntries.clear();
     m_archiveDirs.clear();
@@ -281,9 +282,17 @@ void FilePanel::refresh()
         if (!m_currentPath.isEmpty())
             loadLocal(m_currentPath);
     } else {
-        openArchive(m_archiveFile);
+        reloadArchive();
     }
     emit statusChanged();
+}
+
+void FilePanel::reloadArchive()
+{
+    if (m_archiveFile.isEmpty() || m_loading)
+        return;
+    m_loading = true;
+    startArchiveListing(m_archiveFile, m_archivePassword, true);
 }
 
 void FilePanel::goUp()
@@ -367,13 +376,13 @@ void FilePanel::openArchive(const QString &archivePath)
 }
 
 void FilePanel::startArchiveListing(const QString &archivePath,
-                                    const QString &password)
+                                    const QString &password, bool keepDir)
 {
     auto *watcher = new QFutureWatcher<QVector<ArchiveEntry>>(this);
     auto *errorStore = new QString;
 
     connect(watcher, &QFutureWatcherBase::finished, this,
-            [this, watcher, archivePath, password, errorStore]() {
+            [this, watcher, archivePath, password, keepDir, errorStore]() {
                 const QVector<ArchiveEntry> entries = watcher->result();
                 watcher->deleteLater();
                 m_loading = false;
@@ -407,9 +416,10 @@ void FilePanel::startArchiveListing(const QString &archivePath,
                     m_history.append(m_currentPath);
                 m_mode = Mode::Archive;
                 m_archiveFile = archivePath;
+                m_archivePassword = password;
                 m_archiveEntries = entries;
                 rebuildArchiveRows();
-                loadArchiveDir(QString());
+                loadArchiveDir(keepDir ? m_archiveDir : QString());
                 updatePathBar();
                 emit statusChanged();
             });
@@ -435,6 +445,7 @@ void FilePanel::closeArchive()
         return;
     m_mode = Mode::Local;
     m_archiveFile.clear();
+    m_archivePassword.clear();
     m_archiveDir.clear();
     m_archiveEntries.clear();
     m_archiveDirs.clear();
