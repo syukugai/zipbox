@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/zs-engine"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://gitee.com/syukugai/7zipShell"
+authors = ["syukugai <syukugai@hotmail.com>"]
+
+[workspace.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }

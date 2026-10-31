@@ -1,0 +1,13 @@
+[package]
+name = "zs-engine"
+description = "7-Zip command line engine wrapper: listing, compression, extraction, testing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono.workspace = true
+
+[dev-dependencies]
