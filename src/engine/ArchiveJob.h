@@ -77,6 +77,10 @@ public:
         // new entries inside a subfolder of an archive.
         QString workingDir;
 
+        // Where 7-Zip keeps the temporary files of an update (-w).
+        // Empty = the engine default.
+        QString workDir;
+
         // Rename: pairs of old -> new paths inside the archive.
         QList<QPair<QString, QString>> renames;
 

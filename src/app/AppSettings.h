@@ -12,6 +12,10 @@ public:
 
     // Language: "en" (default) or "zh_CN".
     static QString language();
+
+    // "system", "light" or "dark".
+    static QString theme();
+    static void setTheme(const QString &name);
     static void setLanguage(const QString &lang);
 
     // Path to the 7-Zip binary; empty = auto detect.
@@ -32,6 +36,23 @@ public:
     static void setAutoRefresh(bool on);
 
     static bool showHidden();
+
+    // Settings page of the Options dialog.
+    static bool showDotDot();
+    static void setShowDotDot(bool on);
+    static bool showRealIcons();
+    static void setShowRealIcons(bool on);
+    static bool fullRowSelect();
+    static void setFullRowSelect(bool on);
+    static bool singleClickOpen();
+    static void setSingleClickOpen(bool on);
+
+    // Folders page: where 7-Zip puts the temporary files of an update.
+    // "temp" = system temp, "current" = next to the archive, "specified".
+    static QString workingFolderMode();
+    static void setWorkingFolderMode(const QString &mode);
+    static QString workingFolder();
+    static void setWorkingFolder(const QString &path);
     static void setShowHidden(bool on);
 
     static bool showGrid();               // table grid lines

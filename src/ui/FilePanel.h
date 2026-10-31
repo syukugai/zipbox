@@ -66,6 +66,9 @@ public:
     // View mode (View > Large Icons / Small Icons / List / Details).
     enum ViewMode { LargeIcons, SmallIcons, ListMode, Details };
     void setViewMode(ViewMode mode);
+
+    // Re-reads the Options > Settings choices that affect the view.
+    void applyViewOptions();
     ViewMode viewMode() const { return m_viewMode; }
 
     // Folders visited in this panel (View > Folders History).
@@ -161,6 +164,7 @@ private:
     QString m_archivePassword;
     bool m_flatView = false;
     bool m_autoRefresh = false;
+    bool m_singleClickOpen = false;
     class QFileSystemWatcher *m_watcher = nullptr;
     class QTimer *m_refreshTimer = nullptr;
     bool m_flatLoading = false;

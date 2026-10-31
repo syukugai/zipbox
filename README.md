@@ -39,6 +39,8 @@ compression engine is the official 7-Zip command line tool.
 - **文件管理器右键集成**：在 Nautilus（GNOME 文件）和 Dolphin（KDE）中选中文件/文件夹
   后可直接“解压到当前文件夹 / 解压到... / 测试压缩包 / 添加到压缩包... / 压缩到当前文件夹
   / CRC 校验值”，操作在 7zipShell 的对话框中执行，不打开主窗口
+- **主题**：跟随系统 / 浅色 / 深色
+- **自解压包**（`.run`）：`文件 > 创建自解压包...`，用 `/bin/sh` + `tar` 自解压，目标机无需安装 7-Zip
 - **双语**：默认英文，可切换简体中文（`View > Language`，**即时生效**，无需重启）
 
 ## 快捷键 / Shortcuts

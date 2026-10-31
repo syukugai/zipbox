@@ -47,6 +47,8 @@ private slots:
     void closeArchive();
     void openInside();
     void openOutside();
+    void openInNewWindow();
+    void goUpOneLevel();
     void addToArchive();
     void addToArchiveQuick();
     void addFilesToArchive();
@@ -60,6 +62,7 @@ private slots:
     void deleteFiles();
     void newFolder();
     void moveFiles();
+    void createSelfExtractor();
     void splitFile();
     void combineFile();
     void createFile();
@@ -124,7 +127,7 @@ private:
     FilePanel *inactivePanel() const;
     void setActivePanel(FilePanel *panel);
 
-    void runJob(const ArchiveJob::Request &request);
+    void runJob(const ArchiveJob::Request &jobRequest);
     void runJobs(const QList<ArchiveJob::Request> &requests);
     bool ensureEngineAvailable();
 
@@ -170,8 +173,10 @@ private:
     QAction *m_closeArchiveAction = nullptr;
     QAction *m_openInsideAction = nullptr;
     QAction *m_openOutsideAction = nullptr;
+    QAction *m_upAction = nullptr;
     QAction *m_addAction = nullptr;
     QAction *m_addFilesAction = nullptr;
+    QAction *m_sfxAction = nullptr;
     QAction *m_splitAction = nullptr;
     QAction *m_combineAction = nullptr;
     QAction *m_createFileAction = nullptr;

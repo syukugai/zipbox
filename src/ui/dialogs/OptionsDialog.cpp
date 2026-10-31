@@ -37,6 +37,14 @@ OptionsDialog::OptionsDialog(QWidget *parent)
     m_languageCombo->setCurrentIndex(langIndex < 0 ? 0 : langIndex);
     viewForm->addRow(tr("Language:"), m_languageCombo);
 
+    m_themeCombo = new QComboBox(viewGroup);
+    m_themeCombo->addItem(tr("Follow the system"), QStringLiteral("system"));
+    m_themeCombo->addItem(tr("Light"), QStringLiteral("light"));
+    m_themeCombo->addItem(tr("Dark"), QStringLiteral("dark"));
+    const int themeIndex = m_themeCombo->findData(AppSettings::theme());
+    m_themeCombo->setCurrentIndex(themeIndex < 0 ? 0 : themeIndex);
+    viewForm->addRow(tr("Theme:"), m_themeCombo);
+
     m_showHiddenCheck = new QCheckBox(tr("Show hidden files"), viewGroup);
     m_showHiddenCheck->setChecked(AppSettings::showHidden());
     viewForm->addRow(QString(), m_showHiddenCheck);
@@ -58,9 +66,64 @@ OptionsDialog::OptionsDialog(QWidget *parent)
     m_confirmExitCheck = new QCheckBox(tr("Confirm on exit"), confirmGroup);
     m_confirmExitCheck->setChecked(AppSettings::confirmExit());
     confirmForm->addRow(QString(), m_confirmExitCheck);
+    m_showDotDotCheck = new QCheckBox(tr("Show .. item"), confirmGroup);
+    m_showDotDotCheck->setChecked(AppSettings::showDotDot());
+    confirmForm->addRow(QString(), m_showDotDotCheck);
+
+    m_realIconsCheck = new QCheckBox(tr("Show real file icons"), confirmGroup);
+    m_realIconsCheck->setChecked(AppSettings::showRealIcons());
+    confirmForm->addRow(QString(), m_realIconsCheck);
+
+    m_fullRowCheck = new QCheckBox(tr("Full row select"), confirmGroup);
+    m_fullRowCheck->setChecked(AppSettings::fullRowSelect());
+    confirmForm->addRow(QString(), m_fullRowCheck);
+
+    m_singleClickCheck = new QCheckBox(tr("Single-click to open an item"),
+                                       confirmGroup);
+    m_singleClickCheck->setChecked(AppSettings::singleClickOpen());
+    confirmForm->addRow(QString(), m_singleClickCheck);
     generalLayout->addWidget(confirmGroup);
     generalLayout->addStretch(1);
     tabs->addTab(general, tr("General"));
+
+    // ---- Folders ---------------------------------------------------------
+    auto *folders = new QWidget(tabs);
+    auto *foldersLayout = new QVBoxLayout(folders);
+    auto *workGroup = new QGroupBox(tr("Working folder"), folders);
+    auto *workForm = new QFormLayout(workGroup);
+    workForm->addRow(QString(), new QLabel(
+        tr("7-Zip uses this folder for the temporary files of an update "
+           "operation."), workGroup));
+
+    m_workFolderModeCombo = new QComboBox(workGroup);
+    m_workFolderModeCombo->addItem(tr("System temp folder"),
+                                   QStringLiteral("temp"));
+    m_workFolderModeCombo->addItem(tr("Current folder"),
+                                   QStringLiteral("current"));
+    m_workFolderModeCombo->addItem(tr("Specified folder"),
+                                   QStringLiteral("specified"));
+    const QString workMode = AppSettings::workingFolderMode();
+    const int workIndex = m_workFolderModeCombo->findData(workMode);
+    m_workFolderModeCombo->setCurrentIndex(workIndex < 0 ? 0 : workIndex);
+    workForm->addRow(tr("Use:"), m_workFolderModeCombo);
+
+    auto *workRow = new QHBoxLayout;
+    m_workFolderEdit = new QLineEdit(AppSettings::workingFolder(), workGroup);
+    m_workFolderEdit->setPlaceholderText(tr("Empty = system temp folder"));
+    workRow->addWidget(m_workFolderEdit, 1);
+    auto *workBrowse = new QPushButton(tr("Browse..."), workGroup);
+    connect(workBrowse, &QPushButton::clicked, this, [this]() {
+        const QString path = QFileDialog::getExistingDirectory(
+            this, tr("Working folder"), m_workFolderEdit->text());
+        if (!path.isEmpty())
+            m_workFolderEdit->setText(path);
+    });
+    workRow->addWidget(workBrowse);
+    workForm->addRow(tr("Folder:"), workRow);
+
+    foldersLayout->addWidget(workGroup);
+    foldersLayout->addStretch(1);
+    tabs->addTab(folders, tr("Folders"));
 
     // ---- Engine ----------------------------------------------------------
     auto *engine = new QWidget(tabs);
@@ -178,7 +241,15 @@ void OptionsDialog::browseSevenZ()
 void OptionsDialog::apply()
 {
     AppSettings::setLanguage(m_languageCombo->currentData().toString());
+    AppSettings::setTheme(m_themeCombo->currentData().toString());
     AppSettings::setShowHidden(m_showHiddenCheck->isChecked());
+    AppSettings::setShowDotDot(m_showDotDotCheck->isChecked());
+    AppSettings::setShowRealIcons(m_realIconsCheck->isChecked());
+    AppSettings::setFullRowSelect(m_fullRowCheck->isChecked());
+    AppSettings::setSingleClickOpen(m_singleClickCheck->isChecked());
+    AppSettings::setWorkingFolderMode(
+        m_workFolderModeCombo->currentData().toString());
+    AppSettings::setWorkingFolder(m_workFolderEdit->text().trimmed());
     AppSettings::setShowGrid(m_showGridCheck->isChecked());
     AppSettings::setAlternateRowColors(m_alternateRowsCheck->isChecked());
     AppSettings::setConfirmDelete(m_confirmDeleteCheck->isChecked());

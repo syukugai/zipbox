@@ -54,7 +54,7 @@
 | Open Inside | Ctrl+PgDn | ✅ | |
 | Open Inside *（只打开顶层归档容器） | — | ❌ | |
 | Open Inside #（Parser 模式，列出文件内部的归档） | — | ❌ | CLI 有 `-t#` |
-| Open Outside | Shift+Enter | ◐ | **语义不同**：Windows = 在新窗口打开；我们 = 退出压缩包/上级目录 |
+| Open Outside | Shift+Enter | ✅ | 在新窗口打开；`Up One Level`（Backspace）才是退出/上级 |
 | View | F3 | ✅ | 文本 / 十六进制 |
 | Edit | F4 | ◐ | 调用系统编辑器，未做"编辑后写回压缩包" |
 | Rename | F2 | ✅ | 压缩包内同样可用（`7z rn`） |
@@ -71,7 +71,7 @@
 | Create File | Shift+F4 | ✅ | 本地与压缩包内均可 |
 | Link...（创建符号链接/硬链接） | — | ✅ | 含目录硬链接的 EPERM 报错 |
 | Alternate Streams | — | ⛔ | NTFS 专有，Linux 无对应 |
-| Exit | Alt+F4 | ◐ | 我们是 Ctrl+Q |
+| Exit | Alt+F4 / Ctrl+Q | ✅ |
 
 > 另外 Windows 7-Zip 的 **Add to archive / Extract / Test** 不在 File 菜单里，
 > 而在工具栏与右键菜单；我们同时放进了 File 菜单（更易发现）。
@@ -122,9 +122,9 @@
 |---|---|---|
 | System | 文件关联管理（当前用户 / 所有用户，逐扩展名 4 态） | ❌（Linux 用 .desktop / mime） |
 | 7-Zip | 集成到右键菜单、级联菜单、菜单图标、消除根目录重复、可选右键项列表 | ◐（安装脚本 + `.deb` 全局菜单） |
-| Folders | 工作目录（系统临时 / 当前 / 指定）、仅移动磁盘 | ❌ |
+| Folders | 工作目录（系统临时 / 当前 / 指定） | ✅ | 映射到 `-w`；"仅移动磁盘"为 Windows 概念 |
 | Editor | 查看器 / 编辑器 / Diff 程序路径 | ◐ | 编辑器（F4）与 Diff 程序可配；查看器为内置 |
-| Settings | 显示 `..` 项、真实文件图标、整行选择、网格线、单击打开、替代选择模式、系统菜单、大页 | ◐（隐藏文件、网格线、交替行色、确认删除） |
+| Settings | 显示 `..` 项、真实文件图标、整行选择、网格线、单击打开、隐藏文件、交替行色 | ✅ | 替代选择模式 / 系统菜单 / 大页为 Windows 概念 |
 | Language | 语言 + 已翻译行数 | ✅（English / 简体中文，即时切换） |
 
 ## 6. 压缩对话框（Add to Archive）
@@ -192,7 +192,7 @@
 | 新窗口（Open Outside / File > New） | ✅ | ❌ 单窗口 |
 | 双面板切换 | Tab | ✅ Tab（表格内）/ F9（开关第二面板） |
 | 根目录项（Computer / Documents / Network / `\\.`） | ✅ | ◐ 挂载点下拉框 |
-| 深色模式 | 跟随系统 | ❌ |
+| 深色模式 | —（Windows 版没有） | ✅ | 跟随系统 / 浅色 / 深色（Linux 特有增强） |
 
 ## 10. 快捷键差异
 
@@ -243,7 +243,7 @@
 7. ~~视图模式（大/小图标、列表、详情 `Ctrl+1..4`）、Auto Refresh~~ —— ✅ 已完成
 8. ~~CRC SHA → `file.sha256` 生成与校验~~ —— ✅ 已完成
 9. ~~Options 对话框补齐（Editor 页）~~ —— ✅ 已完成（剩 Folders / Settings 页）
-10. Linux 自解压 `.run` 包（`makeself`）、深色模式
+10. ~~Linux 自解压 `.run` 包、深色模式~~ —— ✅ 已完成
 
 ---
 

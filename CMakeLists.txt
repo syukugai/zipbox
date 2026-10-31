@@ -17,6 +17,8 @@ set(SOURCES
     src/app/AppSettings.cpp
     src/app/Translation.h
     src/app/Translation.cpp
+    src/app/Theme.h
+    src/app/Theme.cpp
 
     src/engine/ArchiveEntry.h
     src/engine/SltParser.h
@@ -30,6 +32,8 @@ set(SOURCES
     src/engine/FileScanner.cpp
     src/engine/FileSplitter.h
     src/engine/FileSplitter.cpp
+    src/engine/FileSfx.h
+    src/engine/FileSfx.cpp
 
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp

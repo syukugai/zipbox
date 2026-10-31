@@ -1,8 +1,10 @@
 #include "ui/MainWindow.h"
 #include "app/AppSettings.h"
+#include "app/Theme.h"
 #include "app/Translation.h"
 #include "engine/FileScanner.h"
 #include "engine/FileSplitter.h"
+#include "engine/FileSfx.h"
 #include "engine/SevenZ.h"
 #include "ui/FilePanel.h"
 #include "ui/dialogs/AddArchiveDialog.h"
@@ -339,6 +341,10 @@ void MainWindow::buildActions()
         addAction(store);
     }
 
+    m_sfxAction = new QAction(tr("Create Self-Extracting Package..."), this);
+    connect(m_sfxAction, &QAction::triggered, this,
+            &MainWindow::createSelfExtractor);
+
     m_splitAction = new QAction(tr("Split File..."), this);
     connect(m_splitAction, &QAction::triggered, this, &MainWindow::splitFile);
 
@@ -508,6 +514,7 @@ void MainWindow::buildMenus()
     fileMenu->addAction(m_openArchiveAction);
     fileMenu->addAction(m_openInsideAction);
     fileMenu->addAction(m_openOutsideAction);
+    fileMenu->addAction(m_upAction);
     fileMenu->addAction(m_closeArchiveAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_addAction);
@@ -532,6 +539,7 @@ void MainWindow::buildMenus()
     fileMenu->addSeparator();
     fileMenu->addAction(m_splitAction);
     fileMenu->addAction(m_combineAction);
+    fileMenu->addAction(m_sfxAction);
     fileMenu->addSeparator();
     fileMenu->addAction(tr("&Exit"), this, &QWidget::close,
                         QKeySequence(QStringLiteral("Ctrl+Q")));
@@ -735,10 +743,21 @@ QStringList MainWindow::selectedPathsForPanel(FilePanel *panel) const
 // Jobs
 // ---------------------------------------------------------------------------
 
-void MainWindow::runJob(const ArchiveJob::Request &request)
+void MainWindow::runJob(const ArchiveJob::Request &jobRequest)
 {
     if (!ensureEngineAvailable())
         return;
+
+    // Options > Folders: where 7-Zip keeps the temporary files of an
+    // update operation.
+    ArchiveJob::Request request = jobRequest;
+    const QString workMode = AppSettings::workingFolderMode();
+    if (workMode == QLatin1String("temp"))
+        request.workDir = QStringLiteral(" ");   // -w with an empty path
+    else if (workMode == QLatin1String("specified")
+             && !AppSettings::workingFolder().isEmpty())
+        request.workDir = AppSettings::workingFolder();
+    // "current" (next to the archive) is the engine default: no -w switch.
 
     QString title;
     switch (request.type) {
@@ -1083,7 +1102,35 @@ void MainWindow::openInside()
         panel->openArchive(row.fullPath);
 }
 
-// Windows 7-Zip "Open Outside": leave the archive (Backspace / Ctrl+PgUp).
+// Windows 7-Zip "Open Outside" (Shift+Enter): open the current item in a
+// new 7zipShell window instead of navigating this one.
+void MainWindow::openInNewWindow()
+{
+    FilePanel *panel = activePanel();
+    const FileRow row = panel->currentFileRow();
+    QString target;
+    if (row.name.isEmpty() || row.isDotDot)
+        target = panel->isArchiveMode() ? panel->archiveFilePath()
+                                        : panel->currentPath();
+    else
+        target = row.fullPath;
+
+    auto *window = new MainWindow;
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->resize(size());
+    window->move(pos() + QPoint(24, 24));
+    window->show();
+    window->openPath(target);
+    window->raise();
+    window->activateWindow();
+}
+
+// "Up One Level" (Backspace): leave the folder or the open archive.
+void MainWindow::goUpOneLevel()
+{
+    openOutside();
+}
+
 void MainWindow::openOutside()
 {
     FilePanel *panel = activePanel();
@@ -2130,6 +2177,51 @@ void MainWindow::setBookmark(int index)
         tr("Bookmark %1 = %2").arg(index).arg(path), 6000);
 }
 
+// Linux counterpart of the Windows 7-Zip SFX module: packs the selection
+// into a .run file that extracts itself with /bin/sh and tar.
+void MainWindow::createSelfExtractor()
+{
+    FilePanel *panel = activePanel();
+    if (panel->isArchiveMode())
+        return;
+
+    const QList<FileRow> rows = panel->selectedFileRows();
+    if (rows.isEmpty()) {
+        QMessageBox::information(this, tr("7zipShell"),
+                                 tr("Select the files to pack first."));
+        return;
+    }
+
+    QStringList paths;
+    QString base;
+    for (const FileRow &row : rows) {
+        if (row.isDotDot)
+            continue;
+        paths.append(row.fullPath);
+        if (base.isEmpty())
+            base = row.isDir ? row.name : QFileInfo(row.name).completeBaseName();
+    }
+    if (paths.isEmpty())
+        return;
+
+    const QString suggested =
+        QDir(panel->currentPath()).filePath(base + QStringLiteral(".run"));
+    const QString output = QFileDialog::getSaveFileName(
+        this, tr("Create Self-Extracting Package"), suggested,
+        tr("Self-extracting package (*.run);;All files (*)"));
+    if (output.isEmpty())
+        return;
+
+    QString error;
+    if (!FileSfx::create(paths, output, &error)) {
+        QMessageBox::warning(this, tr("7zipShell"),
+                             tr("Cannot create the package:\n%1").arg(error));
+        return;
+    }
+    statusBar()->showMessage(tr("Created %1").arg(output), 8000);
+    panel->refresh();
+}
+
 // ---------------------------------------------------------------------------
 // Split / Combine (raw byte volumes, like the 7-Zip File Manager commands)
 // ---------------------------------------------------------------------------
@@ -2456,8 +2548,13 @@ void MainWindow::showOptions()
     OptionsDialog dialog(this);
     if (dialog.exec() == QDialog::Accepted) {
         m_hiddenAction->setChecked(AppSettings::showHidden());
-        m_leftPanel->refresh();
-        m_rightPanel->refresh();
+        Theme::apply(AppSettings::theme());
+
+        // The listing and the view options take effect on the next load.
+        for (FilePanel *panel : {m_leftPanel, m_rightPanel}) {
+            panel->refresh();
+            panel->applyViewOptions();
+        }
     }
 }
 

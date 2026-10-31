@@ -6,6 +6,8 @@
 #include <QIcon>
 #include <QList>
 
+class QFileIconProvider;
+
 // Table model for one file panel.  Renders both local directories and
 // archive contents; columns follow 7-Zip File Manager:
 //   Name | Size | Compressed | Type | Modified | Attributes | CRC
@@ -56,5 +58,6 @@ private:
     QIcon iconForRow(const FileRow &row) const;
 
     mutable QList<FileRow> m_rows;
+    mutable QFileIconProvider *m_iconProvider = nullptr;
     mutable QHash<QString, QIcon> m_iconCache;
 };

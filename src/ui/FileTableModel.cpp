@@ -1,4 +1,6 @@
+#include "app/AppSettings.h"
 #include "ui/FileTableModel.h"
+#include <QFileIconProvider>
 #include <QFileInfo>
 #include "engine/FileScanner.h"
 
@@ -154,8 +156,16 @@ QVariant FileTableModel::data(const QModelIndex &index, int role) const
         return int(Qt::AlignLeft | Qt::AlignVCenter);
 
     case Qt::DecorationRole:
-        if (index.column() == ColName)
+        if (index.column() == ColName) {
+            // Options > Settings: use the icons the desktop provides for
+            // the file type instead of the generic file / folder glyph.
+            if (AppSettings::showRealIcons() && !row.fullPath.isEmpty()) {
+                if (!m_iconProvider)
+                    m_iconProvider = new QFileIconProvider();
+                return m_iconProvider->icon(QFileInfo(row.fullPath));
+            }
             return iconForRow(row);
+        }
         break;
 
     case Qt::ToolTipRole: {

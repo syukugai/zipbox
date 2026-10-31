@@ -376,7 +376,9 @@ void FilePanel::buildUi()
     for (QAbstractItemView *view : {static_cast<QAbstractItemView *>(table),
                                     static_cast<QAbstractItemView *>(list)}) {
         view->setModel(m_proxy);
-        view->setSelectionBehavior(QAbstractItemView::SelectRows);
+        view->setSelectionBehavior(AppSettings::fullRowSelect()
+                                       ? QAbstractItemView::SelectRows
+                                       : QAbstractItemView::SelectItems);
         view->setSelectionMode(QAbstractItemView::ExtendedSelection);
         view->setEditTriggers(QAbstractItemView::NoEditTriggers);
         view->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -417,6 +419,16 @@ void FilePanel::buildUi()
 
     m_activeView = m_view;
     list->hide();
+
+    // Options > Settings: single click opens the item under the cursor.
+    m_singleClickOpen = AppSettings::singleClickOpen();
+    const auto openAt = [this](const QModelIndex &index) {
+        if (!m_singleClickOpen)
+            return;
+        emit openRequested(m_model->rowAt(m_proxy->mapToSource(index).row()));
+    };
+    connect(table, &QAbstractItemView::clicked, this, openAt);
+    connect(list, &QAbstractItemView::clicked, this, openAt);
 
     // Context menu events are handled by the scroll area (proven to work);
     // the viewport coordinate conversion happens in the slot below.
@@ -625,7 +637,7 @@ void FilePanel::loadLocal(const QString &path)
     rows = FileScanner::scanDirectory(path, AppSettings::showHidden());
 
     QDir dir(path);
-    if (dir.cdUp()) {
+    if (dir.cdUp() && AppSettings::showDotDot()) {
         FileRow dotdot;
         dotdot.name = QStringLiteral("..");
         dotdot.fullPath = dir.absolutePath();
@@ -714,6 +726,21 @@ void FilePanel::restoreSelectionByName(const QStringList &paths)
 // Switch between the four view modes of the Windows 7-Zip View menu.  The
 // selection and the current row are carried over so the switch is not
 // destructive.
+// Options > Settings: show/hide the ".." item, real file icons, full row
+// select and single-click to open.
+void FilePanel::applyViewOptions()
+{
+    for (QAbstractItemView *view : {static_cast<QAbstractItemView *>(m_view),
+                                    static_cast<QAbstractItemView *>(m_listView)}) {
+        view->setSelectionBehavior(AppSettings::fullRowSelect()
+                                       ? QAbstractItemView::SelectRows
+                                       : QAbstractItemView::SelectItems);
+    }
+    // Single click to open is wired once when the view is built; the flag
+    // is checked in the handler so it can be switched without a rebuild.
+    m_singleClickOpen = AppSettings::singleClickOpen();
+}
+
 void FilePanel::setViewMode(ViewMode mode)
 {
     if (m_viewMode == mode)
@@ -1012,8 +1039,8 @@ void FilePanel::loadArchiveDir(const QString &innerDir)
 
     QList<FileRow> rows;
 
-    // ".." row (except at the archive root)
-    if (!innerDir.isEmpty()) {
+    // ".." row (except at the archive root); Options > Settings can hide it.
+    if (!innerDir.isEmpty() && AppSettings::showDotDot()) {
         FileRow dotdot;
         dotdot.name = QStringLiteral("..");
         dotdot.isDir = true;

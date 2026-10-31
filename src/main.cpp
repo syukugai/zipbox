@@ -1,4 +1,5 @@
 #include "app/AppSettings.h"
+#include "app/Theme.h"
 #include "app/Translation.h"
 #include "ui/MainWindow.h"
 
@@ -23,6 +24,7 @@ int main(int argc, char *argv[])
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/7zipshell.svg")));
 
     Translation::apply(AppSettings::language());
+    Theme::apply(AppSettings::theme());
 
     // Hidden developer option: render the window and save a PNG.
     //   7zipShell --screenshot /tmp/ui.png

@@ -202,6 +202,14 @@ QStringList ArchiveJob::buildArguments() const
             args << token;
     }
 
+    if (!r.workDir.isEmpty()) {
+        // A single space means "system temporary directory": 7-Zip reads
+        // an empty -w path that way.
+        args << (r.workDir == QLatin1String(" ")
+                     ? QStringLiteral("-w")
+                     : QStringLiteral("-w%1").arg(r.workDir));
+    }
+
     if (r.assumeYes)
         args << QStringLiteral("-y");
     args << QStringLiteral("-bsp1");   // progress to stdout

@@ -11,6 +11,17 @@ QSettings &AppSettings::store()
     return settings;
 }
 
+QString AppSettings::theme()
+{
+    return store().value(QStringLiteral("theme"),
+                         QStringLiteral("system")).toString();
+}
+
+void AppSettings::setTheme(const QString &name)
+{
+    store().setValue(QStringLiteral("theme"), name);
+}
+
 QString AppSettings::language()
 {
     return store().value(QStringLiteral("ui/language"), QStringLiteral("en"))
@@ -70,6 +81,67 @@ bool AppSettings::autoRefresh()
 void AppSettings::setAutoRefresh(bool on)
 {
     store().setValue(QStringLiteral("autoRefresh"), on);
+}
+
+bool AppSettings::showDotDot()
+{
+    return store().value(QStringLiteral("showDotDot"), true).toBool();
+}
+
+void AppSettings::setShowDotDot(bool on)
+{
+    store().setValue(QStringLiteral("showDotDot"), on);
+}
+
+bool AppSettings::showRealIcons()
+{
+    return store().value(QStringLiteral("showRealIcons"), false).toBool();
+}
+
+void AppSettings::setShowRealIcons(bool on)
+{
+    store().setValue(QStringLiteral("showRealIcons"), on);
+}
+
+bool AppSettings::fullRowSelect()
+{
+    return store().value(QStringLiteral("fullRowSelect"), true).toBool();
+}
+
+void AppSettings::setFullRowSelect(bool on)
+{
+    store().setValue(QStringLiteral("fullRowSelect"), on);
+}
+
+bool AppSettings::singleClickOpen()
+{
+    return store().value(QStringLiteral("singleClickOpen"), false).toBool();
+}
+
+void AppSettings::setSingleClickOpen(bool on)
+{
+    store().setValue(QStringLiteral("singleClickOpen"), on);
+}
+
+QString AppSettings::workingFolderMode()
+{
+    return store().value(QStringLiteral("workingFolderMode"),
+                         QStringLiteral("temp")).toString();
+}
+
+void AppSettings::setWorkingFolderMode(const QString &mode)
+{
+    store().setValue(QStringLiteral("workingFolderMode"), mode);
+}
+
+QString AppSettings::workingFolder()
+{
+    return store().value(QStringLiteral("workingFolder")).toString();
+}
+
+void AppSettings::setWorkingFolder(const QString &path)
+{
+    store().setValue(QStringLiteral("workingFolder"), path);
 }
 
 bool AppSettings::showHidden()

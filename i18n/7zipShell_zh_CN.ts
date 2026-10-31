@@ -269,43 +269,43 @@
         <translation>无法启动 7-Zip。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="332" />
-        <location filename="../src/engine/ArchiveJob.cpp" line="346" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="340" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="354" />
         <source>Operation cancelled.</source>
         <translation>操作已取消。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="334" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="342" />
         <source>7-Zip terminated unexpectedly.</source>
         <translation>7-Zip 意外终止。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="337" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="345" />
         <source>Finished with warnings.</source>
         <translation>完成，但有警告。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="339" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="347" />
         <source>Fatal error.</source>
         <translation>致命错误。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="342" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="350" />
         <source>Command line error.</source>
         <translation>命令行错误。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="344" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="352" />
         <source>Not enough memory.</source>
         <translation>内存不足。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="350" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="358" />
         <source>7-Zip exited with code %1.</source>
         <translation>7-Zip 退出代码：%1。</translation>
     </message>
     <message>
-        <location filename="../src/engine/ArchiveJob.cpp" line="353" />
+        <location filename="../src/engine/ArchiveJob.cpp" line="361" />
         <source>Operation completed successfully.</source>
         <translation>操作成功完成。</translation>
     </message>
@@ -577,49 +577,49 @@
         <translation>刷新（Ctrl+R）</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="519" />
-        <location filename="../src/ui/FilePanel.cpp" line="937" />
+        <location filename="../src/ui/FilePanel.cpp" line="531" />
+        <location filename="../src/ui/FilePanel.cpp" line="964" />
         <source>7zipShell</source>
         <translation>7zipShell</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="520" />
+        <location filename="../src/ui/FilePanel.cpp" line="532" />
         <source>Directory does not exist:
 %1</source>
         <translation>目录不存在：
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="553" />
+        <location filename="../src/ui/FilePanel.cpp" line="565" />
         <source>Scanning %1 ...</source>
         <translation>正在扫描 %1 ...</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="569" />
+        <location filename="../src/ui/FilePanel.cpp" line="581" />
         <source>Flat view is limited to %1 files.</source>
         <translation>平铺视图最多显示 %1 个文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="634" />
-        <location filename="../src/ui/FilePanel.cpp" line="1022" />
-        <location filename="../src/ui/FilePanel.cpp" line="1047" />
+        <location filename="../src/ui/FilePanel.cpp" line="646" />
+        <location filename="../src/ui/FilePanel.cpp" line="1049" />
+        <location filename="../src/ui/FilePanel.cpp" line="1074" />
         <source>File Folder</source>
         <translation>文件夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="928" />
+        <location filename="../src/ui/FilePanel.cpp" line="955" />
         <source>Password required</source>
         <translation>需要密码</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="939" />
+        <location filename="../src/ui/FilePanel.cpp" line="966" />
         <source>Cannot open archive:
 %1</source>
         <translation>无法打开压缩包：
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="940" />
+        <location filename="../src/ui/FilePanel.cpp" line="967" />
         <source>Cannot open archive:
 %1
 
@@ -630,12 +630,12 @@
 %2</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="1344" />
+        <location filename="../src/ui/FilePanel.cpp" line="1371" />
         <source>Files: %1  Folders: %2  Size: %3</source>
         <translation>文件：%1  文件夹：%2  大小：%3</translation>
     </message>
     <message>
-        <location filename="../src/ui/FilePanel.cpp" line="1350" />
+        <location filename="../src/ui/FilePanel.cpp" line="1377" />
         <source>%1 selected  Size: %2  Compressed: %3</source>
         <translation>已选择 %1 项  大小：%2  压缩后：%3</translation>
     </message>
@@ -904,6 +904,39 @@
     </message>
 </context>
 <context>
+    <name>FileSfx</name>
+    <message>
+        <location filename="../src/engine/FileSfx.cpp" line="54" />
+        <source>Nothing to pack.</source>
+        <translation>没有要打包的内容。</translation>
+    </message>
+    <message>
+        <location filename="../src/engine/FileSfx.cpp" line="64" />
+        <source>Select items from a single folder to pack them.</source>
+        <translation>请从同一个文件夹中选择要打包的项目。</translation>
+    </message>
+    <message>
+        <location filename="../src/engine/FileSfx.cpp" line="77" />
+        <source>Cannot start tar.</source>
+        <translation>无法启动 tar。</translation>
+    </message>
+    <message>
+        <location filename="../src/engine/FileSfx.cpp" line="79" />
+        <source>tar failed: %1</source>
+        <translation>tar 执行失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/engine/FileSfx.cpp" line="83" />
+        <source>tar produced no data.</source>
+        <translation>tar 未产生数据。</translation>
+    </message>
+    <message>
+        <location filename="../src/engine/FileSfx.cpp" line="98" />
+        <source>Internal error building the header.</source>
+        <translation>构建自解压头时发生内部错误。</translation>
+    </message>
+</context>
+<context>
     <name>FileSplitter</name>
     <message>
         <location filename="../src/engine/FileSplitter.cpp" line="57" />
@@ -950,57 +983,57 @@
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="30" />
+        <location filename="../src/ui/FileTableModel.cpp" line="32" />
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="32" />
+        <location filename="../src/ui/FileTableModel.cpp" line="34" />
         <source>Size</source>
         <translation>大小</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="34" />
+        <location filename="../src/ui/FileTableModel.cpp" line="36" />
         <source>Compressed</source>
         <translation>压缩后</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="36" />
+        <location filename="../src/ui/FileTableModel.cpp" line="38" />
         <source>Type</source>
         <translation>类型</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="38" />
+        <location filename="../src/ui/FileTableModel.cpp" line="40" />
         <source>Modified</source>
         <translation>修改时间</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="40" />
+        <location filename="../src/ui/FileTableModel.cpp" line="42" />
         <source>Attributes</source>
         <translation>属性</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="42" />
+        <location filename="../src/ui/FileTableModel.cpp" line="44" />
         <source>CRC</source>
         <translation>CRC</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="165" />
+        <location filename="../src/ui/FileTableModel.cpp" line="175" />
         <source>Compressed: %1</source>
         <translation>压缩后：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="167" />
+        <location filename="../src/ui/FileTableModel.cpp" line="177" />
         <source>Method: %1</source>
         <translation>压缩方法：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="169" />
+        <location filename="../src/ui/FileTableModel.cpp" line="179" />
         <source>Encrypted</source>
         <translation>已加密</translation>
     </message>
     <message>
-        <location filename="../src/ui/FileTableModel.cpp" line="171" />
+        <location filename="../src/ui/FileTableModel.cpp" line="181" />
         <source>Link target: %1</source>
         <translation>链接目标：%1</translation>
     </message>
@@ -1056,405 +1089,412 @@
         <translation>7zipShell 文件管理器</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="149" />
+        <location filename="../src/ui/MainWindow.cpp" line="151" />
         <source>7zipShell File Manager</source>
         <translation>7zipShell 文件管理器</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="238" />
+        <location filename="../src/ui/MainWindow.cpp" line="240" />
         <source>Open Archive...</source>
         <translation>打开压缩包...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="243" />
+        <location filename="../src/ui/MainWindow.cpp" line="245" />
         <source>Close Archive</source>
         <translation>关闭压缩包</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="250" />
+        <location filename="../src/ui/MainWindow.cpp" line="252" />
         <source>Open Inside</source>
         <translation>打开内部</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="257" />
-        <location filename="../src/ui/MainWindow.cpp" line="2871" />
+        <location filename="../src/ui/MainWindow.cpp" line="259" />
+        <location filename="../src/ui/MainWindow.cpp" line="2968" />
         <source>Open Outside</source>
         <translation>打开外部</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="262" />
+        <location filename="../src/ui/MainWindow.cpp" line="264" />
         <source>Add to Archive...</source>
         <translation>添加到压缩包...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="267" />
+        <location filename="../src/ui/MainWindow.cpp" line="269" />
         <source>Add Files to Archive...</source>
         <translation>添加文件到压缩包...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="271" />
-        <location filename="../src/ui/MainWindow.cpp" line="1900" />
+        <location filename="../src/ui/MainWindow.cpp" line="273" />
+        <location filename="../src/ui/MainWindow.cpp" line="1947" />
         <source>Create File</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="276" />
+        <location filename="../src/ui/MainWindow.cpp" line="278" />
         <source>Link...</source>
         <translation>创建链接...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="280" />
+        <location filename="../src/ui/MainWindow.cpp" line="282" />
         <source>Flat View</source>
         <translation>平铺视图</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="291" />
+        <location filename="../src/ui/MainWindow.cpp" line="293" />
         <source>Large Icons</source>
         <translation>大图标</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="292" />
+        <location filename="../src/ui/MainWindow.cpp" line="294" />
         <source>Small Icons</source>
         <translation>小图标</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="293" />
+        <location filename="../src/ui/MainWindow.cpp" line="295" />
         <source>List</source>
         <translation>列表</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="294" />
+        <location filename="../src/ui/MainWindow.cpp" line="296" />
         <source>Details</source>
         <translation>详细信息</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="309" />
+        <location filename="../src/ui/MainWindow.cpp" line="311" />
         <source>Auto Refresh</source>
         <translation>自动刷新</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="319" />
+        <location filename="../src/ui/MainWindow.cpp" line="321" />
         <source>Folders History...</source>
         <translation>文件夹历史...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="327" />
+        <location filename="../src/ui/MainWindow.cpp" line="329" />
         <source>Open folder bookmark %1</source>
         <translation>打开文件夹书签 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="334" />
+        <location filename="../src/ui/MainWindow.cpp" line="336" />
         <source>Create folder bookmark %1</source>
         <translation>创建文件夹书签 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="342" />
+        <location filename="../src/ui/MainWindow.cpp" line="344" />
+        <source>Create Self-Extracting Package...</source>
+        <translation>创建自解压包...</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="348" />
         <source>Split File...</source>
         <translation>分割文件...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="345" />
+        <location filename="../src/ui/MainWindow.cpp" line="351" />
         <source>Combine Files...</source>
         <translation>合并文件...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="349" />
+        <location filename="../src/ui/MainWindow.cpp" line="355" />
         <source>Extract / Copy...</source>
         <translation>提取 / 复制...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="355" />
-        <location filename="../src/ui/MainWindow.cpp" line="2936" />
+        <location filename="../src/ui/MainWindow.cpp" line="361" />
+        <location filename="../src/ui/MainWindow.cpp" line="3033" />
         <source>Test Archive</source>
         <translation>测试压缩包</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="360" />
+        <location filename="../src/ui/MainWindow.cpp" line="366" />
         <source>View</source>
         <translation>查看</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="365" />
+        <location filename="../src/ui/MainWindow.cpp" line="371" />
         <source>Edit</source>
         <translation>编辑</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="370" />
+        <location filename="../src/ui/MainWindow.cpp" line="376" />
         <source>Create checksum file...</source>
         <translation>创建校验值文件...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="374" />
-        <location filename="../src/ui/MainWindow.cpp" line="3178" />
+        <location filename="../src/ui/MainWindow.cpp" line="380" />
+        <location filename="../src/ui/MainWindow.cpp" line="3275" />
         <source>Test checksum file</source>
         <translation>校验校验值文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="378" />
+        <location filename="../src/ui/MainWindow.cpp" line="384" />
         <source>Copy Name</source>
         <translation>复制文件名</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="383" />
+        <location filename="../src/ui/MainWindow.cpp" line="389" />
         <source>Properties</source>
         <translation>属性</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="389" />
-        <location filename="../src/ui/MainWindow.cpp" line="1494" />
-        <location filename="../src/ui/MainWindow.cpp" line="1749" />
+        <location filename="../src/ui/MainWindow.cpp" line="395" />
+        <location filename="../src/ui/MainWindow.cpp" line="1541" />
+        <location filename="../src/ui/MainWindow.cpp" line="1796" />
         <source>Rename</source>
         <translation>重命名</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="394" />
+        <location filename="../src/ui/MainWindow.cpp" line="400" />
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="400" />
-        <location filename="../src/ui/MainWindow.cpp" line="1527" />
-        <location filename="../src/ui/MainWindow.cpp" line="1805" />
+        <location filename="../src/ui/MainWindow.cpp" line="406" />
+        <location filename="../src/ui/MainWindow.cpp" line="1574" />
+        <location filename="../src/ui/MainWindow.cpp" line="1852" />
         <source>Create Folder</source>
         <translation>新建文件夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="405" />
+        <location filename="../src/ui/MainWindow.cpp" line="411" />
         <source>Copy To...</source>
         <translation>复制到...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="409" />
+        <location filename="../src/ui/MainWindow.cpp" line="415" />
         <source>Move To...</source>
         <translation>移动到...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="413" />
+        <location filename="../src/ui/MainWindow.cpp" line="419" />
         <source>Move...</source>
         <translation>移动...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="418" />
+        <location filename="../src/ui/MainWindow.cpp" line="424" />
         <source>Select All</source>
         <translation>全选</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="423" />
+        <location filename="../src/ui/MainWindow.cpp" line="429" />
         <source>Deselect All</source>
         <translation>取消全选</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="428" />
+        <location filename="../src/ui/MainWindow.cpp" line="434" />
         <source>Invert Selection</source>
         <translation>反选</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="433" />
+        <location filename="../src/ui/MainWindow.cpp" line="439" />
         <source>Select by Mask...</source>
         <translation>按掩码选择...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="438" />
+        <location filename="../src/ui/MainWindow.cpp" line="444" />
         <source>Deselect by Mask...</source>
         <translation>按掩码取消选择...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="443" />
+        <location filename="../src/ui/MainWindow.cpp" line="449" />
         <source>Select by Type</source>
         <translation>按类型选择</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="449" />
+        <location filename="../src/ui/MainWindow.cpp" line="455" />
         <source>Deselect by Type</source>
         <translation>按类型取消选择</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="457" />
+        <location filename="../src/ui/MainWindow.cpp" line="463" />
         <source>Dual Panel</source>
         <translation>双面板</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="464" />
+        <location filename="../src/ui/MainWindow.cpp" line="470" />
         <source>Show Hidden Files</source>
         <translation>显示隐藏文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="471" />
+        <location filename="../src/ui/MainWindow.cpp" line="477" />
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="477" />
+        <location filename="../src/ui/MainWindow.cpp" line="483" />
         <source>Benchmark...</source>
         <translation>基准测试...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="481" />
+        <location filename="../src/ui/MainWindow.cpp" line="487" />
         <source>Options...</source>
         <translation>选项...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="507" />
+        <location filename="../src/ui/MainWindow.cpp" line="513" />
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="536" />
+        <location filename="../src/ui/MainWindow.cpp" line="544" />
         <source>&amp;Exit</source>
         <translation>退出(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="539" />
+        <location filename="../src/ui/MainWindow.cpp" line="547" />
         <source>&amp;Edit</source>
         <translation>编辑(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="550" />
+        <location filename="../src/ui/MainWindow.cpp" line="558" />
         <source>&amp;View</source>
         <translation>查看(&amp;V)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="568" />
+        <location filename="../src/ui/MainWindow.cpp" line="576" />
         <source>Sort by Name</source>
         <translation>按名称排序</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="569" />
+        <location filename="../src/ui/MainWindow.cpp" line="577" />
         <source>Sort by Type</source>
         <translation>按类型排序</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="570" />
+        <location filename="../src/ui/MainWindow.cpp" line="578" />
         <source>Sort by Date</source>
         <translation>按日期排序</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="571" />
+        <location filename="../src/ui/MainWindow.cpp" line="579" />
         <source>Sort by Size</source>
         <translation>按大小排序</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="572" />
+        <location filename="../src/ui/MainWindow.cpp" line="580" />
         <source>Unsorted</source>
         <translation>不排序</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="589" />
+        <location filename="../src/ui/MainWindow.cpp" line="597" />
         <source>Favorites</source>
         <translation>收藏夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="592" />
+        <location filename="../src/ui/MainWindow.cpp" line="600" />
         <source>Add folder to Favorites</source>
         <translation>将文件夹加入收藏夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="603" />
+        <location filename="../src/ui/MainWindow.cpp" line="611" />
         <source>Remove current folder</source>
         <translation>移除当前文件夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="609" />
+        <location filename="../src/ui/MainWindow.cpp" line="617" />
         <source>Language</source>
         <translation>语言</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="615" />
+        <location filename="../src/ui/MainWindow.cpp" line="623" />
         <source>&amp;Tools</source>
         <translation>工具(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="619" />
+        <location filename="../src/ui/MainWindow.cpp" line="627" />
         <source>&amp;Help</source>
         <translation>帮助(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="620" />
-        <location filename="../src/ui/MainWindow.cpp" line="622" />
+        <location filename="../src/ui/MainWindow.cpp" line="628" />
+        <location filename="../src/ui/MainWindow.cpp" line="630" />
         <source>About 7zipShell</source>
         <translation>关于 7zipShell</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="623" />
+        <location filename="../src/ui/MainWindow.cpp" line="631" />
         <source>&lt;b&gt;7zipShell&lt;/b&gt; %1&lt;br&gt;&lt;br&gt;A Linux clone of the 7-Zip File Manager.&lt;br&gt;Engine: %2&lt;br&gt;&lt;br&gt;7-Zip is created by Igor Pavlov.</source>
         <translation>&lt;b&gt;7zipShell&lt;/b&gt; %1&lt;br&gt;&lt;br&gt;7-Zip 文件管理器的 Linux 复刻版。&lt;br&gt;引擎：%2&lt;br&gt;&lt;br&gt;7-Zip 由 Igor Pavlov 制作。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="634" />
+        <location filename="../src/ui/MainWindow.cpp" line="642" />
         <source>Main</source>
         <translation>主工具栏</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="680" />
+        <location filename="../src/ui/MainWindow.cpp" line="688" />
         <source>Archive: %1   Folder: /%2   Engine: 7-Zip %3</source>
         <translation>压缩包：%1   文件夹：/%2   引擎：7-Zip %3</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="684" />
+        <location filename="../src/ui/MainWindow.cpp" line="692" />
         <source>Folder: %1   Engine: 7-Zip %2</source>
         <translation>文件夹：%1   引擎：7-Zip %2</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="718" />
-        <location filename="../src/ui/MainWindow.cpp" line="1212" />
-        <location filename="../src/ui/MainWindow.cpp" line="1242" />
-        <location filename="../src/ui/MainWindow.cpp" line="1262" />
-        <location filename="../src/ui/MainWindow.cpp" line="1273" />
+        <location filename="../src/ui/MainWindow.cpp" line="726" />
+        <location filename="../src/ui/MainWindow.cpp" line="1259" />
         <location filename="../src/ui/MainWindow.cpp" line="1289" />
-        <location filename="../src/ui/MainWindow.cpp" line="1374" />
-        <location filename="../src/ui/MainWindow.cpp" line="1427" />
-        <location filename="../src/ui/MainWindow.cpp" line="1440" />
-        <location filename="../src/ui/MainWindow.cpp" line="1467" />
-        <location filename="../src/ui/MainWindow.cpp" line="1498" />
-        <location filename="../src/ui/MainWindow.cpp" line="1532" />
-        <location filename="../src/ui/MainWindow.cpp" line="1539" />
-        <location filename="../src/ui/MainWindow.cpp" line="1548" />
-        <location filename="../src/ui/MainWindow.cpp" line="1594" />
-        <location filename="../src/ui/MainWindow.cpp" line="1667" />
-        <location filename="../src/ui/MainWindow.cpp" line="1683" />
-        <location filename="../src/ui/MainWindow.cpp" line="1701" />
-        <location filename="../src/ui/MainWindow.cpp" line="1716" />
-        <location filename="../src/ui/MainWindow.cpp" line="1755" />
-        <location filename="../src/ui/MainWindow.cpp" line="1775" />
-        <location filename="../src/ui/MainWindow.cpp" line="1790" />
-        <location filename="../src/ui/MainWindow.cpp" line="1810" />
-        <location filename="../src/ui/MainWindow.cpp" line="1858" />
+        <location filename="../src/ui/MainWindow.cpp" line="1309" />
+        <location filename="../src/ui/MainWindow.cpp" line="1320" />
+        <location filename="../src/ui/MainWindow.cpp" line="1336" />
+        <location filename="../src/ui/MainWindow.cpp" line="1421" />
+        <location filename="../src/ui/MainWindow.cpp" line="1474" />
+        <location filename="../src/ui/MainWindow.cpp" line="1487" />
+        <location filename="../src/ui/MainWindow.cpp" line="1514" />
+        <location filename="../src/ui/MainWindow.cpp" line="1545" />
+        <location filename="../src/ui/MainWindow.cpp" line="1579" />
+        <location filename="../src/ui/MainWindow.cpp" line="1586" />
+        <location filename="../src/ui/MainWindow.cpp" line="1595" />
+        <location filename="../src/ui/MainWindow.cpp" line="1641" />
+        <location filename="../src/ui/MainWindow.cpp" line="1714" />
+        <location filename="../src/ui/MainWindow.cpp" line="1730" />
+        <location filename="../src/ui/MainWindow.cpp" line="1748" />
+        <location filename="../src/ui/MainWindow.cpp" line="1763" />
+        <location filename="../src/ui/MainWindow.cpp" line="1802" />
+        <location filename="../src/ui/MainWindow.cpp" line="1822" />
+        <location filename="../src/ui/MainWindow.cpp" line="1837" />
+        <location filename="../src/ui/MainWindow.cpp" line="1857" />
         <location filename="../src/ui/MainWindow.cpp" line="1905" />
-        <location filename="../src/ui/MainWindow.cpp" line="1913" />
-        <location filename="../src/ui/MainWindow.cpp" line="1919" />
-        <location filename="../src/ui/MainWindow.cpp" line="1933" />
-        <location filename="../src/ui/MainWindow.cpp" line="1939" />
-        <location filename="../src/ui/MainWindow.cpp" line="1963" />
-        <location filename="../src/ui/MainWindow.cpp" line="1995" />
-        <location filename="../src/ui/MainWindow.cpp" line="2001" />
-        <location filename="../src/ui/MainWindow.cpp" line="2019" />
+        <location filename="../src/ui/MainWindow.cpp" line="1952" />
+        <location filename="../src/ui/MainWindow.cpp" line="1960" />
+        <location filename="../src/ui/MainWindow.cpp" line="1966" />
+        <location filename="../src/ui/MainWindow.cpp" line="1980" />
+        <location filename="../src/ui/MainWindow.cpp" line="1986" />
+        <location filename="../src/ui/MainWindow.cpp" line="2010" />
         <location filename="../src/ui/MainWindow.cpp" line="2042" />
-        <location filename="../src/ui/MainWindow.cpp" line="2141" />
-        <location filename="../src/ui/MainWindow.cpp" line="2147" />
-        <location filename="../src/ui/MainWindow.cpp" line="2153" />
-        <location filename="../src/ui/MainWindow.cpp" line="2172" />
-        <location filename="../src/ui/MainWindow.cpp" line="2198" />
-        <location filename="../src/ui/MainWindow.cpp" line="2212" />
+        <location filename="../src/ui/MainWindow.cpp" line="2048" />
+        <location filename="../src/ui/MainWindow.cpp" line="2066" />
+        <location filename="../src/ui/MainWindow.cpp" line="2089" />
+        <location filename="../src/ui/MainWindow.cpp" line="2190" />
+        <location filename="../src/ui/MainWindow.cpp" line="2217" />
         <location filename="../src/ui/MainWindow.cpp" line="2233" />
-        <location filename="../src/ui/MainWindow.cpp" line="2267" />
-        <location filename="../src/ui/MainWindow.cpp" line="2417" />
-        <location filename="../src/ui/MainWindow.cpp" line="2604" />
-        <location filename="../src/ui/MainWindow.cpp" line="2633" />
-        <location filename="../src/ui/MainWindow.cpp" line="2675" />
-        <location filename="../src/ui/MainWindow.cpp" line="2715" />
-        <location filename="../src/ui/MainWindow.cpp" line="2747" />
-        <location filename="../src/ui/MainWindow.cpp" line="3049" />
-        <location filename="../src/ui/MainWindow.cpp" line="3059" />
-        <location filename="../src/ui/MainWindow.cpp" line="3065" />
-        <location filename="../src/ui/MainWindow.cpp" line="3130" />
-        <location filename="../src/ui/MainWindow.cpp" line="3161" />
-        <location filename="../src/ui/MainWindow.cpp" line="3230" />
-        <location filename="../src/ui/MainWindow.cpp" line="3268" />
+        <location filename="../src/ui/MainWindow.cpp" line="2239" />
+        <location filename="../src/ui/MainWindow.cpp" line="2245" />
+        <location filename="../src/ui/MainWindow.cpp" line="2264" />
+        <location filename="../src/ui/MainWindow.cpp" line="2290" />
+        <location filename="../src/ui/MainWindow.cpp" line="2304" />
+        <location filename="../src/ui/MainWindow.cpp" line="2325" />
+        <location filename="../src/ui/MainWindow.cpp" line="2359" />
+        <location filename="../src/ui/MainWindow.cpp" line="2509" />
+        <location filename="../src/ui/MainWindow.cpp" line="2701" />
+        <location filename="../src/ui/MainWindow.cpp" line="2730" />
+        <location filename="../src/ui/MainWindow.cpp" line="2772" />
+        <location filename="../src/ui/MainWindow.cpp" line="2812" />
+        <location filename="../src/ui/MainWindow.cpp" line="2844" />
+        <location filename="../src/ui/MainWindow.cpp" line="3146" />
+        <location filename="../src/ui/MainWindow.cpp" line="3156" />
+        <location filename="../src/ui/MainWindow.cpp" line="3162" />
+        <location filename="../src/ui/MainWindow.cpp" line="3227" />
+        <location filename="../src/ui/MainWindow.cpp" line="3258" />
+        <location filename="../src/ui/MainWindow.cpp" line="3327" />
+        <location filename="../src/ui/MainWindow.cpp" line="3365" />
         <source>7zipShell</source>
         <translation>7zipShell</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="719" />
+        <location filename="../src/ui/MainWindow.cpp" line="727" />
         <source>The 7-Zip engine was not found.
 
 Install it (e.g. `sudo apt install 7zip`) or set the path in Tools &gt; Options &gt; Engine.</source>
@@ -1463,128 +1503,128 @@ Install it (e.g. `sudo apt install 7zip`) or set the path in Tools &gt; Options 
 请先安装（例如 `sudo apt install 7zip`），或在“工具 &gt; 选项 &gt; 引擎”中指定路径。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="746" />
+        <location filename="../src/ui/MainWindow.cpp" line="765" />
         <source>Compressing...</source>
         <translation>正在压缩...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="749" />
+        <location filename="../src/ui/MainWindow.cpp" line="768" />
         <source>Extracting...</source>
         <translation>正在解压...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="752" />
+        <location filename="../src/ui/MainWindow.cpp" line="771" />
         <source>Testing archive...</source>
         <translation>正在测试压缩包...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="755" />
+        <location filename="../src/ui/MainWindow.cpp" line="774" />
         <source>Deleting from archive...</source>
         <translation>正在从压缩包删除...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="758" />
+        <location filename="../src/ui/MainWindow.cpp" line="777" />
         <source>Renaming in archive...</source>
         <translation>正在压缩包内重命名...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="788" />
+        <location filename="../src/ui/MainWindow.cpp" line="807" />
         <source>This archive is encrypted. Enter the password to continue.</source>
         <translation>该压缩包已加密，请输入密码后继续。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="793" />
+        <location filename="../src/ui/MainWindow.cpp" line="812" />
         <source>Password required</source>
         <translation>需要密码</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="805" />
+        <location filename="../src/ui/MainWindow.cpp" line="824" />
         <source>Cancelled: this archive needs a password.</source>
         <translation>已取消：该压缩包需要密码才能解压。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="825" />
+        <location filename="../src/ui/MainWindow.cpp" line="844" />
         <source>Archive created: %1</source>
         <translation>已创建压缩包：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="830" />
+        <location filename="../src/ui/MainWindow.cpp" line="849" />
         <source>Extracted to: %1</source>
         <translation>已解压到：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="834" />
+        <location filename="../src/ui/MainWindow.cpp" line="853" />
         <source>Archive is OK: %1</source>
         <translation>压缩包完好：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="838" />
+        <location filename="../src/ui/MainWindow.cpp" line="857" />
         <source>Deleted %1 item(s) from: %2</source>
         <translation>已从 %2 删除 %1 个项目</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="844" />
+        <location filename="../src/ui/MainWindow.cpp" line="863" />
         <source>Renamed in archive: %1</source>
         <translation>已在压缩包内重命名：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1050" />
+        <location filename="../src/ui/MainWindow.cpp" line="1069" />
         <source>Archives (*.7z *.zip *.rar *.tar *.gz *.tgz *.bz2 *.xz *.cab *.iso *.wim *.001);;All files (*)</source>
         <translation>压缩包 (*.7z *.zip *.rar *.tar *.gz *.tgz *.bz2 *.xz *.cab *.iso *.wim *.001);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1053" />
-        <location filename="../src/ui/MainWindow.cpp" line="2905" />
+        <location filename="../src/ui/MainWindow.cpp" line="1072" />
+        <location filename="../src/ui/MainWindow.cpp" line="3002" />
         <source>Open Archive</source>
         <translation>打开压缩包</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1140" />
+        <location filename="../src/ui/MainWindow.cpp" line="1187" />
         <source>Copy here</source>
         <translation>复制到此处</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1141" />
+        <location filename="../src/ui/MainWindow.cpp" line="1188" />
         <source>Move here</source>
         <translation>移动到此处</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1142" />
+        <location filename="../src/ui/MainWindow.cpp" line="1189" />
         <source>Link here</source>
         <translation>链接到此处</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1159" />
+        <location filename="../src/ui/MainWindow.cpp" line="1206" />
         <source>Created %1 link(s).</source>
         <translation>已创建 %1 个链接。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1207" />
+        <location filename="../src/ui/MainWindow.cpp" line="1254" />
         <source>Cannot move %1 into itself.</source>
         <translation>不能把 %1 移动到它自身内部。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1247" />
+        <location filename="../src/ui/MainWindow.cpp" line="1294" />
         <source>Moved %1 item(s).</source>
         <translation>已移动 %1 个项目。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1248" />
+        <location filename="../src/ui/MainWindow.cpp" line="1295" />
         <source>Copied %1 item(s).</source>
         <translation>已复制 %1 个项目。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1263" />
+        <location filename="../src/ui/MainWindow.cpp" line="1310" />
         <source>Select the files to compress first.</source>
         <translation>请先选择要压缩的文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1273" />
+        <location filename="../src/ui/MainWindow.cpp" line="1320" />
         <source>Please enter an archive name.</source>
         <translation>请输入压缩包名称。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1375" />
+        <location filename="../src/ui/MainWindow.cpp" line="1422" />
         <source>The archive format of
 %1
 cannot be modified by 7-Zip.
@@ -1596,539 +1636,562 @@ Extract the files, change them and create a new archive instead.</source>
 请先解压文件，修改后重新创建压缩包。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1388" />
+        <location filename="../src/ui/MainWindow.cpp" line="1435" />
         <source>Add Files to Archive</source>
         <translation>添加文件到压缩包</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1290" />
-        <location filename="../src/ui/MainWindow.cpp" line="1428" />
-        <location filename="../src/ui/MainWindow.cpp" line="1540" />
-        <location filename="../src/ui/MainWindow.cpp" line="1934" />
-        <location filename="../src/ui/MainWindow.cpp" line="2716" />
+        <location filename="../src/ui/MainWindow.cpp" line="1337" />
+        <location filename="../src/ui/MainWindow.cpp" line="1475" />
+        <location filename="../src/ui/MainWindow.cpp" line="1587" />
+        <location filename="../src/ui/MainWindow.cpp" line="1981" />
+        <location filename="../src/ui/MainWindow.cpp" line="2813" />
         <source>Cannot create a temporary folder.</source>
         <translation>无法创建临时文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1441" />
+        <location filename="../src/ui/MainWindow.cpp" line="1488" />
         <source>Cannot prepare %1 for adding.</source>
         <translation>无法准备要添加的文件：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1468" />
+        <location filename="../src/ui/MainWindow.cpp" line="1515" />
         <source>Delete %1 item(s) from the archive?</source>
         <translation>从压缩包中删除 %1 个项目？</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1499" />
-        <location filename="../src/ui/MainWindow.cpp" line="1533" />
-        <location filename="../src/ui/MainWindow.cpp" line="1906" />
-        <location filename="../src/ui/MainWindow.cpp" line="1996" />
+        <location filename="../src/ui/MainWindow.cpp" line="1546" />
+        <location filename="../src/ui/MainWindow.cpp" line="1580" />
+        <location filename="../src/ui/MainWindow.cpp" line="1953" />
+        <location filename="../src/ui/MainWindow.cpp" line="2043" />
         <source>The name must not contain '/'.</source>
         <translation>名称不能包含“/”。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1595" />
+        <location filename="../src/ui/MainWindow.cpp" line="1642" />
         <source>Select the files to copy first.</source>
         <translation>请先选择要复制的文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1628" />
-        <location filename="../src/ui/MainWindow.cpp" line="2653" />
+        <location filename="../src/ui/MainWindow.cpp" line="1675" />
+        <location filename="../src/ui/MainWindow.cpp" line="2750" />
         <source>Extract to Folder</source>
         <translation>解压到文件夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1668" />
-        <location filename="../src/ui/MainWindow.cpp" line="2676" />
+        <location filename="../src/ui/MainWindow.cpp" line="1715" />
+        <location filename="../src/ui/MainWindow.cpp" line="2773" />
         <source>Select an archive to test.</source>
         <translation>请选择要测试的压缩包。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1684" />
+        <location filename="../src/ui/MainWindow.cpp" line="1731" />
         <source>Select a file to view.</source>
         <translation>请选择要查看的文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1702" />
+        <location filename="../src/ui/MainWindow.cpp" line="1749" />
         <source>Editing files inside an archive is not supported yet.
 Extract the file first.</source>
         <translation>暂不支持编辑压缩包内的文件。
 请先解压该文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1494" />
-        <location filename="../src/ui/MainWindow.cpp" line="1749" />
+        <location filename="../src/ui/MainWindow.cpp" line="1541" />
+        <location filename="../src/ui/MainWindow.cpp" line="1796" />
         <source>New name:</source>
         <translation>新名称：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1756" />
+        <location filename="../src/ui/MainWindow.cpp" line="1803" />
         <source>Cannot rename %1 to %2</source>
         <translation>无法将 %1 重命名为 %2</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1776" />
+        <location filename="../src/ui/MainWindow.cpp" line="1823" />
         <source>Delete %1 item(s)?</source>
         <translation>确定删除 %1 个项目吗？</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1791" />
+        <location filename="../src/ui/MainWindow.cpp" line="1838" />
         <source>Could not delete:
 %1</source>
         <translation>无法删除：
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1527" />
-        <location filename="../src/ui/MainWindow.cpp" line="1805" />
+        <location filename="../src/ui/MainWindow.cpp" line="1574" />
+        <location filename="../src/ui/MainWindow.cpp" line="1852" />
         <source>Folder name:</source>
         <translation>文件夹名称：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1528" />
-        <location filename="../src/ui/MainWindow.cpp" line="1806" />
+        <location filename="../src/ui/MainWindow.cpp" line="1575" />
+        <location filename="../src/ui/MainWindow.cpp" line="1853" />
         <source>New Folder</source>
         <translation>新建文件夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1549" />
-        <location filename="../src/ui/MainWindow.cpp" line="1811" />
+        <location filename="../src/ui/MainWindow.cpp" line="1596" />
+        <location filename="../src/ui/MainWindow.cpp" line="1858" />
         <source>Cannot create folder %1</source>
         <translation>无法创建文件夹 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2142" />
+        <location filename="../src/ui/MainWindow.cpp" line="2234" />
         <source>Close the archive to split a file.</source>
         <translation>请先关闭压缩包，再分割文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2148" />
+        <location filename="../src/ui/MainWindow.cpp" line="2240" />
         <source>Select a single file to split.</source>
         <translation>请选择一个文件进行分割。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2154" />
+        <location filename="../src/ui/MainWindow.cpp" line="2246" />
         <source>The file is empty.</source>
         <translation>文件为空。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2159" />
+        <location filename="../src/ui/MainWindow.cpp" line="2251" />
         <source>Split File</source>
         <translation>分割文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2160" />
+        <location filename="../src/ui/MainWindow.cpp" line="2252" />
         <source>Volume size for "%1"
 (for example 100m, 650m, 1g, 4480m):</source>
         <translation>“%1”的分卷大小
 （例如 100m、650m、1g、4480m）：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2173" />
+        <location filename="../src/ui/MainWindow.cpp" line="2265" />
         <source>Invalid volume size: %1</source>
         <translation>分卷大小无效：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2177" />
+        <location filename="../src/ui/MainWindow.cpp" line="2269" />
         <source>Splitting %1...</source>
         <translation>正在分割 %1...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1144" />
-        <location filename="../src/ui/MainWindow.cpp" line="1985" />
-        <location filename="../src/ui/MainWindow.cpp" line="2178" />
-        <location filename="../src/ui/MainWindow.cpp" line="2246" />
+        <location filename="../src/ui/MainWindow.cpp" line="1191" />
+        <location filename="../src/ui/MainWindow.cpp" line="2032" />
+        <location filename="../src/ui/MainWindow.cpp" line="2270" />
+        <location filename="../src/ui/MainWindow.cpp" line="2338" />
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2199" />
+        <location filename="../src/ui/MainWindow.cpp" line="2291" />
         <source>Cannot split the file:
 %1</source>
         <translation>无法分割文件：
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2203" />
+        <location filename="../src/ui/MainWindow.cpp" line="2295" />
         <source>Split into %1 volume(s): %2</source>
         <translation>已分割为 %1 个分卷：%2</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2213" />
+        <location filename="../src/ui/MainWindow.cpp" line="2305" />
         <source>Close the archive to combine files.</source>
         <translation>请先关闭压缩包，再合并文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2225" />
-        <location filename="../src/ui/MainWindow.cpp" line="2239" />
+        <location filename="../src/ui/MainWindow.cpp" line="2317" />
+        <location filename="../src/ui/MainWindow.cpp" line="2331" />
         <source>Combine Files</source>
         <translation>合并文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2226" />
+        <location filename="../src/ui/MainWindow.cpp" line="2318" />
         <source>Split volumes (*.001);;All files (*)</source>
         <translation>分卷 (*.001);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2234" />
+        <location filename="../src/ui/MainWindow.cpp" line="2326" />
         <source>The first volume must end with .001</source>
         <translation>第一个分卷必须以 .001 结尾</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1213" />
-        <location filename="../src/ui/MainWindow.cpp" line="2240" />
+        <location filename="../src/ui/MainWindow.cpp" line="1260" />
+        <location filename="../src/ui/MainWindow.cpp" line="2332" />
         <source>%1 already exists. Overwrite it?</source>
         <translation>%1 已存在，是否覆盖？</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1713" />
+        <location filename="../src/ui/MainWindow.cpp" line="1760" />
         <source>Opened %1 in %2</source>
         <translation>已在 %2 中打开 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1717" />
-        <location filename="../src/ui/MainWindow.cpp" line="3066" />
+        <location filename="../src/ui/MainWindow.cpp" line="1764" />
+        <location filename="../src/ui/MainWindow.cpp" line="3163" />
         <source>Cannot start %1.</source>
         <translation>无法启动 %1。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1844" />
+        <location filename="../src/ui/MainWindow.cpp" line="1891" />
         <source>Move To</source>
         <translation>移动到</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1844" />
+        <location filename="../src/ui/MainWindow.cpp" line="1891" />
         <source>Copy To</source>
         <translation>复制到</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1845" />
+        <location filename="../src/ui/MainWindow.cpp" line="1892" />
         <source>Destination folder inside the archive:</source>
         <translation>压缩包内的目标文件夹：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1859" />
+        <location filename="../src/ui/MainWindow.cpp" line="1906" />
         <source>Cannot extract the files from the archive.</source>
         <translation>无法从压缩包中解压文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1900" />
+        <location filename="../src/ui/MainWindow.cpp" line="1947" />
         <source>File name:</source>
         <translation>文件名：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1901" />
+        <location filename="../src/ui/MainWindow.cpp" line="1948" />
         <source>New File.txt</source>
         <translation>新建 文件.txt</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1914" />
-        <location filename="../src/ui/MainWindow.cpp" line="2002" />
+        <location filename="../src/ui/MainWindow.cpp" line="1961" />
+        <location filename="../src/ui/MainWindow.cpp" line="2049" />
         <source>%1 already exists.</source>
         <translation>%1 已存在。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1920" />
-        <location filename="../src/ui/MainWindow.cpp" line="1940" />
+        <location filename="../src/ui/MainWindow.cpp" line="1967" />
+        <location filename="../src/ui/MainWindow.cpp" line="1987" />
         <source>Cannot create file %1</source>
         <translation>无法创建文件 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1964" />
+        <location filename="../src/ui/MainWindow.cpp" line="2011" />
         <source>Select the file to link first.</source>
         <translation>请先选择要链接的文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1969" />
+        <location filename="../src/ui/MainWindow.cpp" line="2016" />
         <source>Link</source>
         <translation>创建链接</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1971" />
+        <location filename="../src/ui/MainWindow.cpp" line="2018" />
         <source>Target:</source>
         <translation>目标：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1974" />
+        <location filename="../src/ui/MainWindow.cpp" line="2021" />
         <source>Symbolic link</source>
         <translation>符号链接</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1975" />
+        <location filename="../src/ui/MainWindow.cpp" line="2022" />
         <source>Hard link</source>
         <translation>硬链接</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1976" />
+        <location filename="../src/ui/MainWindow.cpp" line="2023" />
         <source>Link type:</source>
         <translation>链接类型：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1980" />
+        <location filename="../src/ui/MainWindow.cpp" line="2027" />
         <source>Link name:</source>
         <translation>链接名称：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1984" />
+        <location filename="../src/ui/MainWindow.cpp" line="2031" />
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2011" />
+        <location filename="../src/ui/MainWindow.cpp" line="2058" />
         <source>Cannot create the symbolic link.</source>
         <translation>无法创建符号链接。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2022" />
+        <location filename="../src/ui/MainWindow.cpp" line="2069" />
         <source>Created link: %1</source>
         <translation>已创建链接：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2043" />
+        <location filename="../src/ui/MainWindow.cpp" line="2090" />
         <source>No folders have been visited yet.</source>
         <translation>还没有访问过任何文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2048" />
+        <location filename="../src/ui/MainWindow.cpp" line="2095" />
         <source>Folders History</source>
         <translation>文件夹历史</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2051" />
+        <location filename="../src/ui/MainWindow.cpp" line="2098" />
         <source>Double-click a folder to open it:</source>
         <translation>双击文件夹即可打开：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2061" />
+        <location filename="../src/ui/MainWindow.cpp" line="2108" />
         <source>Close</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2085" />
+        <location filename="../src/ui/MainWindow.cpp" line="2132" />
         <source>Already in Favorites: %1</source>
         <translation>已在收藏夹中：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2092" />
+        <location filename="../src/ui/MainWindow.cpp" line="2139" />
         <source>Added to Favorites: %1</source>
         <translation>已加入收藏夹：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2100" />
+        <location filename="../src/ui/MainWindow.cpp" line="2147" />
         <source>Not in Favorites: %1</source>
         <translation>不在收藏夹中：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2104" />
+        <location filename="../src/ui/MainWindow.cpp" line="2151" />
         <source>Removed from Favorites: %1</source>
         <translation>已从收藏夹移除：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2111" />
+        <location filename="../src/ui/MainWindow.cpp" line="2158" />
         <source>Bookmark %1 is empty.</source>
         <translation>书签 %1 为空。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2116" />
+        <location filename="../src/ui/MainWindow.cpp" line="2163" />
         <source>Bookmark %1 points to a missing folder: %2</source>
         <translation>书签 %1 指向的文件夹不存在：%2</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2130" />
+        <location filename="../src/ui/MainWindow.cpp" line="2177" />
         <source>Bookmark %1 = %2</source>
         <translation>书签 %1 = %2</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2246" />
+        <location filename="../src/ui/MainWindow.cpp" line="2191" />
+        <source>Select the files to pack first.</source>
+        <translation>请先选择要打包的文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="2210" />
+        <source>Create Self-Extracting Package</source>
+        <translation>创建自解压包</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="2211" />
+        <source>Self-extracting package (*.run);;All files (*)</source>
+        <translation>自解压包 (*.run);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="2218" />
+        <source>Cannot create the package:
+%1</source>
+        <translation>无法创建自解压包：
+%1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/MainWindow.cpp" line="2338" />
         <source>Combining volumes...</source>
         <translation>正在合并分卷...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2268" />
+        <location filename="../src/ui/MainWindow.cpp" line="2360" />
         <source>Cannot combine the volumes:
 %1</source>
         <translation>无法合并分卷：
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2271" />
+        <location filename="../src/ui/MainWindow.cpp" line="2363" />
         <source>Combined into: %1</source>
         <translation>已合并为：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2343" />
+        <location filename="../src/ui/MainWindow.cpp" line="2435" />
         <source>Select by Mask</source>
         <translation>按掩码选择</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2343" />
-        <location filename="../src/ui/MainWindow.cpp" line="2353" />
+        <location filename="../src/ui/MainWindow.cpp" line="2435" />
+        <location filename="../src/ui/MainWindow.cpp" line="2445" />
         <source>File mask:</source>
         <translation>文件掩码：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2353" />
+        <location filename="../src/ui/MainWindow.cpp" line="2445" />
         <source>Deselect by Mask</source>
         <translation>按掩码取消选择</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2634" />
+        <location filename="../src/ui/MainWindow.cpp" line="2731" />
         <source>Select an archive to extract.</source>
         <translation>请选择要解压的压缩包。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2729" />
+        <location filename="../src/ui/MainWindow.cpp" line="2826" />
         <source>Preparing checksums...</source>
         <translation>正在准备校验值...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2731" />
+        <location filename="../src/ui/MainWindow.cpp" line="2828" />
         <source>Extracting %1 item(s) for the checksum...</source>
         <translation>正在解压 %1 个项目以便计算校验值...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2748" />
+        <location filename="../src/ui/MainWindow.cpp" line="2845" />
         <source>Cannot extract the files:
 %1</source>
         <translation>无法解压文件：
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2766" />
+        <location filename="../src/ui/MainWindow.cpp" line="2863" />
         <source>%1 Checksums (from archive)</source>
         <translation>%1 校验值（来自压缩包）</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2848" />
+        <location filename="../src/ui/MainWindow.cpp" line="2945" />
         <source>Up</source>
         <translation>上级目录</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2863" />
-        <location filename="../src/ui/MainWindow.cpp" line="2919" />
+        <location filename="../src/ui/MainWindow.cpp" line="2960" />
+        <location filename="../src/ui/MainWindow.cpp" line="3016" />
         <source>Extract Here</source>
         <translation>解压到当前文件夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2867" />
-        <location filename="../src/ui/MainWindow.cpp" line="2966" />
+        <location filename="../src/ui/MainWindow.cpp" line="2964" />
+        <location filename="../src/ui/MainWindow.cpp" line="3063" />
         <source>Add Files...</source>
         <translation>添加文件...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2880" />
+        <location filename="../src/ui/MainWindow.cpp" line="2977" />
         <source>Open in File Manager</source>
         <translation>在文件管理器中打开</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2894" />
-        <location filename="../src/ui/MainWindow.cpp" line="2901" />
+        <location filename="../src/ui/MainWindow.cpp" line="2991" />
+        <location filename="../src/ui/MainWindow.cpp" line="2998" />
         <source>Open</source>
         <translation>打开</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2861" />
-        <location filename="../src/ui/MainWindow.cpp" line="2917" />
+        <location filename="../src/ui/MainWindow.cpp" line="2958" />
+        <location filename="../src/ui/MainWindow.cpp" line="3014" />
         <source>Extract...</source>
         <translation>提取...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2932" />
+        <location filename="../src/ui/MainWindow.cpp" line="3029" />
         <source>Extract to Other Panel</source>
         <translation>解压到对方面板</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3036" />
+        <location filename="../src/ui/MainWindow.cpp" line="3133" />
         <source>Copy Path</source>
         <translation>复制路径</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2605" />
+        <location filename="../src/ui/MainWindow.cpp" line="2702" />
         <source>The other panel is not a local folder.
 Switch the other panel to a folder first (F9 shows both panels).</source>
         <translation>对方面板不是本地文件夹。
 请先把对方面板切换到某个文件夹（按 F9 显示双面板）。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2418" />
+        <location filename="../src/ui/MainWindow.cpp" line="2510" />
         <source>The translation for %1 could not be loaded.</source>
         <translation>无法加载 %1 的翻译文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2925" />
+        <location filename="../src/ui/MainWindow.cpp" line="3022" />
         <source>Extract to "%1"</source>
         <translation>解压到“%1”</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2929" />
+        <location filename="../src/ui/MainWindow.cpp" line="3026" />
         <source>Extract Each to Folder</source>
         <translation>分别解压到各自文件夹</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2935" />
+        <location filename="../src/ui/MainWindow.cpp" line="3032" />
         <source>Test Archives</source>
         <translation>测试压缩包</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2947" />
+        <location filename="../src/ui/MainWindow.cpp" line="3044" />
         <source>Add to "%1"</source>
         <translation>添加到“%1”</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2954" />
+        <location filename="../src/ui/MainWindow.cpp" line="3051" />
         <source>Copy...</source>
         <translation>复制...</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="2987" />
+        <location filename="../src/ui/MainWindow.cpp" line="3084" />
         <source>CRC SHA</source>
         <translation>CRC SHA</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3050" />
+        <location filename="../src/ui/MainWindow.cpp" line="3147" />
         <source>Set the diff program in Tools &gt; Options &gt; Editor first.</source>
         <translation>请先在 工具 &gt; 选项 &gt; 编辑器 中设置比较程序。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3060" />
+        <location filename="../src/ui/MainWindow.cpp" line="3157" />
         <source>Select exactly two files to compare.</source>
         <translation>请选中恰好两个文件进行比较。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3069" />
+        <location filename="../src/ui/MainWindow.cpp" line="3166" />
         <source>Started %1</source>
         <translation>已启动 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3086" />
+        <location filename="../src/ui/MainWindow.cpp" line="3183" />
         <source>Create checksum file</source>
         <translation>创建校验值文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3086" />
+        <location filename="../src/ui/MainWindow.cpp" line="3183" />
         <source>Hash method:</source>
         <translation>哈希算法：</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3131" />
+        <location filename="../src/ui/MainWindow.cpp" line="3228" />
         <source>Cannot create the checksum file:
 %1</source>
         <translation>无法创建校验值文件：
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3136" />
+        <location filename="../src/ui/MainWindow.cpp" line="2221" />
+        <location filename="../src/ui/MainWindow.cpp" line="3233" />
         <source>Created %1</source>
         <translation>已创建 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3162" />
+        <location filename="../src/ui/MainWindow.cpp" line="3259" />
         <source>Select a checksum file (.sha256, .sha1, .md5, ...) first.</source>
         <translation>请先选择校验值文件（.sha256、.sha1、.md5 等）。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3180" />
+        <location filename="../src/ui/MainWindow.cpp" line="3277" />
         <source>The checksum file is correct.
 
 %1</source>
@@ -2137,7 +2200,7 @@ Switch the other panel to a folder first (F9 shows both panels).</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3181" />
+        <location filename="../src/ui/MainWindow.cpp" line="3278" />
         <source>Checksum mismatch.
 
 %1</source>
@@ -2146,41 +2209,41 @@ Switch the other panel to a folder first (F9 shows both panels).</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3183" />
+        <location filename="../src/ui/MainWindow.cpp" line="3280" />
         <source>Checksum file is OK.</source>
         <translation>校验值文件验证通过。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3202" />
+        <location filename="../src/ui/MainWindow.cpp" line="3299" />
         <source>Copied %1 name(s).</source>
         <translation>已复制 %1 个文件名。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3231" />
+        <location filename="../src/ui/MainWindow.cpp" line="3328" />
         <source>Use Extract to unpack files from the archive.</source>
         <translation>请使用“提取”来释放压缩包中的文件。</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3243" />
+        <location filename="../src/ui/MainWindow.cpp" line="3340" />
         <source>Move to</source>
         <translation>移动到</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="3243" />
+        <location filename="../src/ui/MainWindow.cpp" line="3340" />
         <source>Copy to</source>
         <translation>复制到</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1234" />
-        <location filename="../src/ui/MainWindow.cpp" line="1236" />
-        <location filename="../src/ui/MainWindow.cpp" line="3260" />
-        <location filename="../src/ui/MainWindow.cpp" line="3262" />
+        <location filename="../src/ui/MainWindow.cpp" line="1281" />
+        <location filename="../src/ui/MainWindow.cpp" line="1283" />
+        <location filename="../src/ui/MainWindow.cpp" line="3357" />
+        <location filename="../src/ui/MainWindow.cpp" line="3359" />
         <source>Cannot remove %1</source>
         <translation>无法删除 %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="1243" />
-        <location filename="../src/ui/MainWindow.cpp" line="3269" />
+        <location filename="../src/ui/MainWindow.cpp" line="1290" />
+        <location filename="../src/ui/MainWindow.cpp" line="3366" />
         <source>Some items could not be processed:
 %1</source>
         <translation>部分项目未能处理：
@@ -2210,178 +2273,265 @@ Switch the other panel to a folder first (F9 shows both panels).</source>
         <translation>语言：</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="40" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="48" />
         <source>Show hidden files</source>
         <translation>显示隐藏文件</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="44" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="52" />
         <source>Show table grid</source>
         <translation>显示表格网格线</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="48" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="56" />
         <source>Alternate row colors</source>
         <translation>隔行变色</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="53" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="61" />
         <source>Confirmations</source>
         <translation>操作确认</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="55" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="63" />
         <source>Confirm file deletion</source>
         <translation>删除文件前确认</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="58" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="66" />
         <source>Confirm on exit</source>
         <translation>退出前确认</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="63" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="87" />
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="68" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="131" />
         <source>7-Zip engine</source>
         <translation>7-Zip 引擎</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="74" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="137" />
         <source>Empty = auto detect (7zz / 7z / 7za)</source>
         <translation>留空表示自动检测（7zz / 7z / 7za）</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="76" />
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="145" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="114" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="139" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="208" />
         <source>Browse...</source>
         <translation>浏览...</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="80" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="41" />
+        <source>Follow the system</source>
+        <translation>跟随系统</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="42" />
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="43" />
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="46" />
+        <source>Theme:</source>
+        <translation>主题：</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="69" />
+        <source>Show .. item</source>
+        <translation>显示上级目录（..）项</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="73" />
+        <source>Show real file icons</source>
+        <translation>显示文件真实图标</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="77" />
+        <source>Full row select</source>
+        <translation>整行选择</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="81" />
+        <source>Single-click to open an item</source>
+        <translation>单击打开项目</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="92" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="117" />
+        <source>Working folder</source>
+        <translation>工作目录</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="95" />
+        <source>7-Zip uses this folder for the temporary files of an update operation.</source>
+        <translation>7-Zip 在更新压缩包时用此目录存放临时文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="99" />
+        <source>System temp folder</source>
+        <translation>系统临时目录</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="101" />
+        <source>Current folder</source>
+        <translation>当前文件夹</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="103" />
+        <source>Specified folder</source>
+        <translation>指定文件夹</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="108" />
+        <source>Use:</source>
+        <translation>使用：</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="112" />
+        <source>Empty = system temp folder</source>
+        <translation>留空 = 系统临时目录</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="122" />
+        <source>Folder:</source>
+        <translation>目录：</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="126" />
+        <source>Folders</source>
+        <translation>目录</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="143" />
         <source>Executable:</source>
         <translation>程序路径：</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="83" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="146" />
         <source>Detected version: %1</source>
         <translation>检测到的版本：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="84" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="147" />
         <source>not found</source>
         <translation>未找到</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="90" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="153" />
         <source>Engine</source>
         <translation>引擎</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="95" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="158" />
         <source>External programs</source>
         <translation>外部程序</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="99" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="162" />
         <source>Empty = system default editor</source>
         <translation>留空 = 系统默认编辑器</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="100" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="163" />
         <source>Editor (F4):</source>
         <translation>编辑器（F4）：</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="103" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="166" />
         <source>Empty = no diff command</source>
         <translation>留空 = 不提供比较功能</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="104" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="167" />
         <source>Diff program:</source>
         <translation>比较程序：</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="108" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="171" />
         <source>Editor</source>
         <translation>编辑器</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="113" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="176" />
         <source>Defaults</source>
         <translation>默认设置</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="122" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="185" />
         <source>Archive format:</source>
         <translation>压缩格式：</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="129" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="192" />
         <source>Store</source>
         <translation>仅存储</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="129" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="192" />
         <source>Fastest</source>
         <translation>最快</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="130" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="193" />
         <source>Fast</source>
         <translation>快速</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="130" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="193" />
         <source>Normal</source>
         <translation>标准</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="131" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="194" />
         <source>Maximum</source>
         <translation>最大</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="131" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="194" />
         <source>Ultra</source>
         <translation>极限</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="140" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="203" />
         <source>Compression level:</source>
         <translation>压缩等级：</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="148" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="211" />
         <source>Default extraction folder</source>
         <translation>默认解压目录</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="153" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="216" />
         <source>Extract to:</source>
         <translation>解压到：</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="157" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="220" />
         <source>Archives</source>
         <translation>压缩包</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="163" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="226" />
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="164" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="227" />
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="173" />
+        <location filename="../src/ui/dialogs/OptionsDialog.cpp" line="236" />
         <source>Select the 7-Zip executable</source>
         <translation>选择 7-Zip 可执行文件</translation>
     </message>
@@ -2566,12 +2716,12 @@ Switch the other panel to a folder first (F9 shows both panels).</source>
         <translation>无法创建目录：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="122" />
+        <location filename="../src/ui/MainWindow.cpp" line="124" />
         <source>Cannot create directory: %1</source>
         <translation>无法创建目录：%1</translation>
     </message>
     <message>
-        <location filename="../src/ui/MainWindow.cpp" line="138" />
+        <location filename="../src/ui/MainWindow.cpp" line="140" />
         <source>Cannot copy %1 to %2</source>
         <translation>无法将 %1 复制到 %2</translation>
     </message>
