@@ -96,6 +96,16 @@ if(BUILD_TESTS)
         target_link_libraries(test_file_splitter PRIVATE
             Qt6::Core Qt6::Test)
         add_test(NAME FileSplitter COMMAND test_file_splitter)
+
+        add_executable(test_file_scanner tests/test_file_scanner.cpp
+            src/engine/FileScanner.cpp
+            src/engine/SltParser.cpp
+            src/engine/SevenZ.cpp
+            src/app/AppSettings.cpp)
+        target_include_directories(test_file_scanner PRIVATE src)
+        target_link_libraries(test_file_scanner PRIVATE
+            Qt6::Core Qt6::Gui Qt6::Test)
+        add_test(NAME FileScanner COMMAND test_file_scanner)
     endif()
 endif()
 

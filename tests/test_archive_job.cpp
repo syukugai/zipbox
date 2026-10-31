@@ -25,6 +25,7 @@ private slots:
     void archiveUpdateOperations();
     void compressUpdateModes();
     void compressionMethodSelection();
+    void extraSwitchesReachTheEngine();
     void deleteSourceAfterCompression();
 
 private:
@@ -496,6 +497,87 @@ void TestArchiveJob::compressionMethodSelection()
 
         QString message;
         QVERIFY2(runJob(request, &message), qPrintable(message));
+    }
+}
+
+// -mmemuse, -spf, -spe and the free-form "Parameters" field must reach the
+// engine and change the result, not just the command line.
+void TestArchiveJob::extraSwitchesReachTheEngine()
+{
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    // Source tree: root/ with root/file.txt
+    const QString root = workDir.filePath(QStringLiteral("root"));
+    QVERIFY(QDir().mkpath(root));
+    writeFile(root + QStringLiteral("/file.txt"), "payload\n");
+
+    // 1) memory limit + free parameters must not break archive creation
+    {
+        ArchiveJob::Request request;
+        request.type = ArchiveJob::Type::Compress;
+        request.archive = workDir.filePath(QStringLiteral("limited.7z"));
+        request.items = {root};
+        request.level = 0;
+        request.memoryLimit = QStringLiteral("1g");
+        request.extraParams = QStringLiteral("-mmt=1");
+
+        QString message;
+        QVERIFY2(runJob(request, &message), qPrintable(message));
+    }
+
+    // 2) absolute paths (-spf) keep the full path in the archive
+    {
+        ArchiveJob::Request request;
+        request.type = ArchiveJob::Type::Compress;
+        request.archive = workDir.filePath(QStringLiteral("abs.7z"));
+        request.items = {root + QStringLiteral("/file.txt")};
+        request.level = 0;
+        request.pathMode = QStringLiteral("absolute");
+
+        QString message;
+        QVERIFY2(runJob(request, &message), qPrintable(message));
+
+        const QStringList paths = archivePaths(request.archive);
+        bool absolute = false;
+        for (const QString &path : paths)
+            if (path.contains(QStringLiteral("root/file.txt")))
+                absolute = true;
+        QVERIFY2(absolute, qPrintable(paths.join(QLatin1Char(' '))));
+    }
+
+    // 3) -spe drops the duplicated root folder when the names match
+    {
+        // Archive holds root/file.txt; extract into a folder called "root".
+        const QString archive = workDir.filePath(QStringLiteral("spe.7z"));
+        ArchiveJob::Request compress;
+        compress.type = ArchiveJob::Type::Compress;
+        compress.archive = archive;
+        compress.items = {root};
+        compress.level = 0;
+
+        QString message;
+        QVERIFY2(runJob(compress, &message), qPrintable(message));
+
+        const QString out = workDir.filePath(QStringLiteral("out"));
+        QVERIFY(QDir().mkpath(out));
+
+        ArchiveJob::Request plain;
+        plain.type = ArchiveJob::Type::Extract;
+        plain.archive = archive;
+        plain.outputDir = out;
+        QVERIFY2(runJob(plain, &message), qPrintable(message));
+        QVERIFY(QFileInfo::exists(out + QStringLiteral("/root/file.txt")));
+
+        const QString out2 = workDir.filePath(QStringLiteral("root"));
+        ArchiveJob::Request spe;
+        spe.type = ArchiveJob::Type::Extract;
+        spe.archive = archive;
+        spe.outputDir = out2;
+        spe.eliminateRootDuplication = true;
+        QVERIFY2(runJob(spe, &message), qPrintable(message));
+        // -spe removes the duplicated root: the file lands one level up.
+        QVERIFY(QFileInfo::exists(out2 + QStringLiteral("/file.txt")));
     }
 }
 

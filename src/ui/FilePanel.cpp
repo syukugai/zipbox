@@ -29,6 +29,7 @@
 #include <QIcon>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QStyle>
 #include <QTableView>
@@ -42,6 +43,9 @@
 
 namespace {
 constexpr int kNavIconSize = 18;
+// Flat View walks whole trees; keep the list bounded so a huge folder
+// cannot exhaust the memory.
+constexpr int kMaxFlatRows = 200000;
 constexpr int kNavButtonSize = 28;
 
 // QTableView::startDrag is protected and the view swallows drop events, so
@@ -451,23 +455,10 @@ void FilePanel::loadLocal(const QString &path)
     QList<FileRow> rows;
 
     if (m_flatView) {
-        // Flat View: every file below this folder, shown with its path
-        // relative to the folder.
-        const QDir root(path);
-        QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::System,
-                        QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            it.next();
-            const QFileInfo info = it.fileInfo();
-            FileRow row = FileScanner::rowForFile(info);
-            row.name = root.relativeFilePath(info.absoluteFilePath());
-            rows.append(row);
-        }
-        std::sort(rows.begin(), rows.end(),
-                  [](const FileRow &a, const FileRow &b) {
-                      return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
-                  });
-        m_model->setRows(rows);
+        // Flat View: every file below this folder (see FileScanner::scanFlat
+        // for the loop-safe walk).
+        m_model->setRows(
+            FileScanner::scanFlat(path, AppSettings::showHidden(), kMaxFlatRows));
         updateStatusText();
         return;
     }

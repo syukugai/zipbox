@@ -392,12 +392,14 @@ void MainWindow::buildActions()
     // Windows 7-Zip: Alt+Num+/Alt+Num- work on the extension of the
     // current item.
     auto *selectTypeAction = new QAction(tr("Select by Type"), this);
-    selectTypeAction->setShortcut(QKeySequence(QStringLiteral("Alt++")));
+    selectTypeAction->setShortcut(
+        QKeySequence(Qt::ALT | Qt::Key_Plus));
     connect(selectTypeAction, &QAction::triggered, this,
             &MainWindow::selectByType);
 
     auto *deselectTypeAction = new QAction(tr("Deselect by Type"), this);
-    deselectTypeAction->setShortcut(QKeySequence(QStringLiteral("Alt+-")));
+    deselectTypeAction->setShortcut(
+        QKeySequence(Qt::ALT | Qt::Key_Minus));
     connect(deselectTypeAction, &QAction::triggered, this,
             &MainWindow::deselectByType);
     connect(deselectMaskAction, &QAction::triggered, this,

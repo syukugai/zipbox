@@ -265,4 +265,5 @@
 - Flat View（`sub/inner.txt`、`sub/old.txt` 平铺显示）、文件夹历史、收藏夹、书签 `Alt+1` 跳转
 - `-mmemuse`、`-spf`、`-spe`、自由 Parameters 确实改变结果（有单测覆盖）
 - Tab 切换面板、Insert 选择、Select by Type（txt 两个文件被同时选中）、`Ctrl+F6` 按大小排序
+- Flat View 对符号链接循环安全：`a/back -> ..` 不被跟随，内存稳定（修复前 `QDirIterator` 无限递归导致进程被杀）
 - 全部 ctest 通过（`SltParser` / `ArchiveJob` / `FileSplitter`）

@@ -20,6 +20,12 @@ public:
     // One row for a file or directory on disk (name and full path are set).
     static FileRow rowForFile(const QFileInfo &info);
 
+    // Flat View listing: every file below `path`, name = path relative to
+    // `path`.  The walk never enters the same directory twice, so circular
+    // symbolic links cannot make it recurse for ever.
+    static QList<FileRow> scanFlat(const QString &path, bool showHidden,
+                                  int maxRows = 200000);
+
     // Type name for a local file / directory.
     static QString typeName(const QString &name, bool isDir);
 

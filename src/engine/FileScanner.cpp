@@ -2,7 +2,10 @@
 #include "engine/SevenZ.h"
 
 #include <QDateTime>
+#include <algorithm>
+
 #include <QDir>
+#include <QSet>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -88,6 +91,55 @@ QList<FileRow> FileScanner::scanDirectory(const QString &path, bool showHidden)
             continue;
         rows.append(rowForFile(info));
     }
+    return rows;
+}
+
+QList<FileRow> FileScanner::scanFlat(const QString &path, bool showHidden,
+                                    int maxRows)
+{
+    QList<FileRow> rows;
+    const QDir root(path);
+    if (!root.exists())
+        return rows;
+
+    // Remember the directories that were already entered.  QDirIterator
+    // follows symlinked folders, so a circular link would make it recurse
+    // for ever and the process would be killed for using all the memory.
+    QSet<QString> visited;
+    QList<QDir> pending;
+    const QString canonicalRoot = QFileInfo(path).canonicalFilePath();
+    visited.insert(canonicalRoot.isEmpty() ? path : canonicalRoot);
+    pending.append(root);
+
+    QDir::Filters filters = QDir::AllEntries | QDir::NoDotAndDotDot
+                            | QDir::System;
+    if (showHidden)
+        filters |= QDir::Hidden;
+
+    while (!pending.isEmpty() && rows.size() < maxRows) {
+        const QDir dir = pending.takeLast();
+        const QFileInfoList entries =
+            dir.entryInfoList(filters, QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo &info : entries) {
+            if (rows.size() >= maxRows)
+                break;
+            if (info.isDir()) {
+                const QString canonical = info.canonicalFilePath();
+                if (canonical.isEmpty() || visited.contains(canonical))
+                    continue;          // circular link or broken link
+                visited.insert(canonical);
+                pending.append(QDir(info.absoluteFilePath()));
+                continue;
+            }
+            FileRow row = rowForFile(info);
+            row.name = root.relativeFilePath(info.absoluteFilePath());
+            rows.append(row);
+        }
+    }
+
+    std::sort(rows.begin(), rows.end(), [](const FileRow &a, const FileRow &b) {
+        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+    });
     return rows;
 }
 
