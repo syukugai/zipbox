@@ -92,6 +92,12 @@ struct Panel {
     /// it has to rebuild its store: rebuilding moves the cursor back to
     /// the first row.
     version: u64,
+    /// The listing that is running and the folder it walks: a change
+    /// folds into it instead of starting a second walk of the tree.
+    listing: Option<zs_engine::job::CancelToken>,
+    listing_folder: Option<PathBuf>,
+    /// A change came while the listing was running: list again after it.
+    stale: bool,
     /// Sort key: 0 name, 1 type, 2 date, 3 size, 4 unsorted.
     sort_key: u8,
     sort_ascending: bool,
@@ -367,10 +373,33 @@ impl AppModel {
         }
 
         let folder = self.panel(side).folder.clone();
-        if self.flat {
-            jobs::list_folder_flat(notifier(sender), side, folder.clone());
+        // One walk of the tree at a time.  A change that comes while the
+        // panel is being listed folds into the listing that is running;
+        // walking another folder cancels the old walk right away - a
+        // flat view of a big tree is long, and piling walks up behind
+        // each other is what once froze the machine.
+        {
+            let panel = self.panel_mut(side);
+            if panel.listing.is_some() {
+                if panel.listing_folder.as_deref() == Some(folder.as_path()) {
+                    panel.stale = true;
+                    return;
+                }
+                if let Some(token) = panel.listing.take() {
+                    token.cancel();
+                }
+                panel.listing_folder = None;
+            }
+        }
+        let token = if self.flat {
+            jobs::list_folder_flat(notifier(sender), side, folder.clone())
         } else {
-            jobs::list_folder(notifier(sender), side, folder.clone());
+            jobs::list_folder(notifier(sender), side, folder.clone())
+        };
+        {
+            let panel = self.panel_mut(side);
+            panel.listing = Some(token);
+            panel.listing_folder = Some(folder.clone());
         }
         self.attach_monitor(side, folder, sender);
     }
@@ -391,9 +420,8 @@ impl AppModel {
             return;
         };
         let sender = sender.clone();
+        let pending = std::rc::Rc::new(std::cell::RefCell::new(None::<gtk4::glib::SourceId>));
         monitor.connect_changed(move |_, _, _, event| {
-            // The hint arrives once the writer is done; the rest would
-            // reload the panel once per chunk written.
             if matches!(
                 event,
                 gtk4::gio::FileMonitorEvent::ChangesDoneHint
@@ -403,7 +431,26 @@ impl AppModel {
                     | gtk4::gio::FileMonitorEvent::MovedIn
                     | gtk4::gio::FileMonitorEvent::MovedOut
             ) {
-                sender.input(Msg::Refresh(side));
+                // A folder can change many times a second and a listing
+                // walks the whole tree: the panel reloads after two
+                // quiet seconds, not on every change.
+                let sender = sender.clone();
+                let pending = pending.clone();
+                {
+                    let mut slot = pending.borrow_mut();
+                    if let Some(id) = slot.take() {
+                        id.remove();
+                    }
+                }
+                let armed = pending.clone();
+                *pending.borrow_mut() = Some(gtk4::glib::timeout_add_local(
+                    std::time::Duration::from_secs(2),
+                    move || {
+                        sender.input(Msg::Refresh(side));
+                        *armed.borrow_mut() = None;
+                        gtk4::glib::ControlFlow::Break
+                    },
+                ));
             }
         });
         self.panel_mut(side).monitor = Some(monitor);
@@ -653,14 +700,30 @@ impl AppModel {
                 path,
                 entries,
             } => {
-                let panel = self.panel_mut(side);
-                // A listing that arrived after the panel moved on.
-                if panel.archive.is_some() || panel.folder != path {
-                    return;
+                let (stale, capped) = {
+                    let panel = self.panel_mut(side);
+                    panel.listing = None;
+                    panel.listing_folder = None;
+                    let stale = std::mem::take(&mut panel.stale);
+                    // A listing that arrived after the panel moved on.
+                    if panel.archive.is_some() || panel.folder != path {
+                        return;
+                    }
+                    let capped = entries.len() >= crate::jobs::FLAT_ROW_LIMIT;
+                    panel.rows = entries;
+                    panel.version += 1;
+                    panel.selected.clear();
+                    (stale, capped)
+                };
+                if capped {
+                    self.set_status(tr_format(
+                        "The flat view stops at %1 rows",
+                        &[&crate::jobs::FLAT_ROW_LIMIT.to_string()],
+                    ));
                 }
-                panel.rows = entries;
-                panel.version += 1;
-                panel.selected.clear();
+                if stale {
+                    sender.input(Msg::Refresh(side));
+                }
             }
 
             JobResult::Archive {
@@ -731,6 +794,22 @@ impl AppModel {
             }
 
             JobResult::Failed { error, context } => {
+                if matches!(error, zs_engine::EngineError::Cancelled) {
+                    // A walk that a newer listing replaced, or work the
+                    // user stopped: nothing to report.
+                    return;
+                }
+                // A listing that failed is over as well.
+                for side in [Side::Left, Side::Right] {
+                    let panel = self.panel_mut(side);
+                    if panel.listing.is_some() {
+                        panel.listing = None;
+                        panel.listing_folder = None;
+                        if std::mem::take(&mut panel.stale) {
+                            sender.input(Msg::Refresh(side));
+                        }
+                    }
+                }
                 if error.is_password_related() {
                     self.set_status(t("Password required"));
                     let old_pending = std::mem::replace(&mut self.pending, Pending::Nothing);
@@ -2442,13 +2521,15 @@ fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets, show_pa
     // wrong item after every message.
     if widgets.shown.get() != panel.version {
         widgets.shown.set(panel.version);
-        widgets.store.remove_all();
+        // One splice, not one append per row: every append announces a
+        // change to the sorting and selection models behind the view,
+        // and a flat view has a hundred thousand rows to announce.
+        let mut rows: Vec<FileItem> = Vec::with_capacity(panel.rows.len() + 1);
         if show_parent {
-            widgets.store.append(&FileItem::parent_row());
+            rows.push(FileItem::parent_row());
         }
-        for entry in &panel.rows {
-            widgets.store.append(&entry.to_item());
-        }
+        rows.extend(panel.rows.iter().map(|entry| entry.to_item()));
+        widgets.store.splice(0, widgets.store.n_items(), &rows);
     }
 
     // Status bar: selected count, selected size, focused size and time.
@@ -2684,6 +2765,7 @@ fn toolbar_icon(action: &str) -> &'static str {
         "copy-to" => "edit-copy-symbolic",
         "move-to" => "go-next-symbolic",
         "delete" => "edit-delete-symbolic",
+        "two-panels" => "sidebar-show-symbolic",
         _ => "dialog-information-symbolic",
     }
 }
@@ -2701,7 +2783,13 @@ fn toolbar_button(action: &str, label: &str) -> ToolbarButton {
     content.append(&image);
     content.append(&text);
 
-    let button = gtk::Button::new();
+    // The panel switch is a toggle: the button shows whether the second
+    // panel is up.
+    let button: gtk::Button = if action == "two-panels" {
+        gtk::ToggleButton::new().upcast()
+    } else {
+        gtk::Button::new()
+    };
     button.set_child(Some(&content));
     button.set_action_name(Some(&format!("win.{action}")));
     button.set_tooltip_text(Some(label));

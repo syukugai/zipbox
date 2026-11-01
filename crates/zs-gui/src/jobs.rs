@@ -79,17 +79,20 @@ impl LocalEntry {
 }
 
 /// Lists a local folder.
-pub fn list_folder<F>(notify: F, side: Side, path: PathBuf)
+pub fn list_folder<F>(notify: F, side: Side, path: PathBuf) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
-    spawn(notify, move |_progress, _cancel| {
+    spawn(notify, move |_progress, cancel| {
         let mut entries = Vec::new();
         let dir = std::fs::read_dir(&path);
 
         match dir {
             Ok(reader) => {
                 for item in reader.flatten() {
+                    if cancel.is_cancelled() {
+                        return cancelled();
+                    }
                     let metadata = match item.metadata() {
                         Ok(metadata) => metadata,
                         Err(_) => continue,
@@ -121,19 +124,31 @@ where
             path,
             entries,
         }
-    });
+    })
+}
+
+/// A listing that was replaced by a newer one says nothing on the way
+/// out.
+fn cancelled() -> JobResult {
+    JobResult::Failed {
+        error: EngineError::Cancelled,
+        context: String::new(),
+    }
 }
 
 /// Lists a local folder and everything under it, the Flat View.  The
 /// rows are named by their path relative to `path`, the way the flat
 /// view of 7zFM shows them.
-pub fn list_folder_flat<F>(notify: F, side: Side, path: PathBuf)
+pub fn list_folder_flat<F>(notify: F, side: Side, path: PathBuf) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
-    spawn(notify, move |_progress, _cancel| {
+    spawn(notify, move |_progress, cancel| {
         let mut entries = Vec::new();
-        if let Err(error) = walk_flat(&path, &path, &mut entries) {
+        if let Err(error) = walk_flat(&path, &path, &mut entries, cancel) {
+            if matches!(error, EngineError::Cancelled) {
+                return cancelled();
+            }
             return JobResult::Failed {
                 error,
                 context: format!("cannot read {}", path.display()),
@@ -145,15 +160,34 @@ where
             path,
             entries,
         }
-    });
+    })
 }
+
+/// How many rows the flat view collects before it stops.  The flat view
+/// of a big tree (a home folder with build directories) holds every
+/// file in memory and sorts them all; past this many rows nothing is
+/// readable anyway, and the machine should not pay for it.
+pub const FLAT_ROW_LIMIT: usize = 100_000;
 
 /// Collects the rows of one folder level and descends into real
 /// directories; symlinks are shown as items but never descended into,
-/// so a link cycle cannot loop the walk.
-fn walk_flat(base: &Path, dir: &Path, entries: &mut Vec<LocalEntry>) -> Result<(), EngineError> {
+/// so a link cycle cannot loop the walk.  A walk of a big tree is long,
+/// so every step looks at the cancel token: a newer listing ends this
+/// walk right here instead of piling up behind it.
+fn walk_flat(
+    base: &Path,
+    dir: &Path,
+    entries: &mut Vec<LocalEntry>,
+    cancel: &CancelToken,
+) -> Result<(), EngineError> {
     let reader = std::fs::read_dir(dir).map_err(|error| EngineError::Other(error.to_string()))?;
     for item in reader.flatten() {
+        if cancel.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+        if entries.len() >= FLAT_ROW_LIMIT {
+            return Ok(());
+        }
         let Ok(file_type) = item.file_type() else {
             continue;
         };
@@ -177,20 +211,31 @@ fn walk_flat(base: &Path, dir: &Path, entries: &mut Vec<LocalEntry>) -> Result<(
             modified_raw: time_nanos(metadata.modified().ok()),
         });
         if file_type.is_dir() {
-            walk_flat(base, &item.path(), entries)?;
+            walk_flat(base, &item.path(), entries, cancel)?;
         }
     }
     Ok(())
 }
 
 /// Folders first, then natural name order - the default of 7zFM, which
-/// also uses the name as the tie-breaker of every other sort.
-fn sort_entries(entries: &mut [LocalEntry]) {
-    entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+/// also uses the name as the tie-breaker of every other sort.  The
+/// lower-cased keys are built once per row: comparing two lower-cased
+/// strings per step allocates twice per comparison, which keeps a big
+/// flat view sorting for minutes.
+fn sort_entries(entries: &mut Vec<LocalEntry>) {
+    let mut keyed: Vec<(bool, String, LocalEntry)> = std::mem::take(entries)
+        .into_iter()
+        .map(|entry| {
+            let key = entry.name.to_lowercase();
+            (entry.is_dir, key, entry)
+        })
+        .collect();
+    keyed.sort_by(|a, b| match (a.0, b.0) {
         (true, false) => std::cmp::Ordering::Less,
         (false, true) => std::cmp::Ordering::Greater,
-        _ => crate::file_item::natural_cmp(&a.name.to_lowercase(), &b.name.to_lowercase()),
+        _ => crate::file_item::natural_cmp(&a.1, &b.1),
     });
+    entries.extend(keyed.into_iter().map(|(_, _, entry)| entry));
 }
 
 pub fn time_nanos(time: Option<std::time::SystemTime>) -> i64 {

@@ -370,6 +370,7 @@ pub const STANDARD_BUTTONS: &[(&str, &str)] = &[
     ("move-to", "Move"),
     ("delete", "Delete"),
     ("properties", "Info"),
+    ("two-panels", "2 Panels"),
 ];
 
 // ---------------------------------------------------------------------------

@@ -205,6 +205,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "The language changes when the program restarts",
         "语言将在程序重启后生效",
     ),
+    ("The flat view stops at %1 rows", "平面视图最多显示 %1 行"),
     // P4: the Extract / Compress dialogs and the progress window.
     ("Working...", "正在处理..."),
     ("Cancelling...", "正在取消..."),
