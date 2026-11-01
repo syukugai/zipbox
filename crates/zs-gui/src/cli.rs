@@ -15,11 +15,20 @@ pub enum Action {
     /// The file manager's "Extract to..." - same as Extract Here for
     /// now, since the dialog would need a GUI.
     ExtractDialog(Vec<PathBuf>),
+    /// "Extract to \"name\\\"": each archive into a folder of its own.
+    ExtractToName(Vec<PathBuf>),
     Test(Vec<PathBuf>),
     Crc {
         method: String,
         paths: Vec<PathBuf>,
     },
+    /// "SHA-256 -> file.sha256": write the hash next to the file.
+    CrcSave {
+        method: String,
+        paths: Vec<PathBuf>,
+    },
+    /// "Checksum : Test": verify the hash files next to the files.
+    CrcCheck(Vec<PathBuf>),
     /// The file manager's "Add to archive" - compresses each path into
     /// an archive of its own.
     Add {
@@ -37,6 +46,7 @@ pub fn parse(args: &[String]) -> Option<Action> {
     match first.as_str() {
         "--extract-here" | "-e" => Some(Action::ExtractHere(paths(rest))),
         "--extract-dialog" => Some(Action::ExtractDialog(paths(rest))),
+        "--extract-to-name" => Some(Action::ExtractToName(paths(rest))),
         "--test" | "-t" => Some(Action::Test(paths(rest))),
         "--add-dialog" | "--add-quick" => {
             // The archive name comes from the first path.
@@ -55,6 +65,14 @@ pub fn parse(args: &[String]) -> Option<Action> {
                 paths: paths(files),
             })
         }
+        "--crc-save" => {
+            let (method, files) = rest.split_first()?;
+            Some(Action::CrcSave {
+                method: method.clone(),
+                paths: paths(files),
+            })
+        }
+        "--crc-check" => Some(Action::CrcCheck(paths(rest))),
         _ => None,
     }
 }
@@ -91,6 +109,25 @@ pub fn run(action: Action) -> i32 {
                 }
             }
         }
+        Action::ExtractToName(archives) => {
+            for archive in &archives {
+                let target = archive
+                    .parent()
+                    .map(|parent| {
+                        parent.join(
+                            archive
+                                .file_stem()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .as_ref(),
+                        )
+                    })
+                    .unwrap_or_else(|| PathBuf::from("extracted"));
+                if !extract_into(&engine, archive, &target) {
+                    failed = true;
+                }
+            }
+        }
         Action::Test(archives) => {
             for archive in &archives {
                 if !test(&engine, archive) {
@@ -116,6 +153,20 @@ pub fn run(action: Action) -> i32 {
                 }
             }
         }
+        Action::CrcSave { method, paths } => {
+            for path in &paths {
+                if !crc_save(&engine, &method, path) {
+                    failed = true;
+                }
+            }
+        }
+        Action::CrcCheck(paths) => {
+            for path in &paths {
+                if !crc_check(&engine, path) {
+                    failed = true;
+                }
+            }
+        }
     }
 
     if failed {
@@ -135,15 +186,26 @@ fn extract_here(engine: &Engine, archive: &Path) -> bool {
         eprintln!("7zipShell: cannot find a folder for {}", archive.display());
         return false;
     };
+    extract_into(engine, archive, parent)
+}
 
-    let mut request = ExtractRequest::new(archive, parent);
-    // The file manager menus extract everything, keeping the folder
-    // structure, overwriting silently - the same as 7-Zip's own shell
-    // extension on Windows.
+/// Extracts one archive into `target`, keeping the folder structure and
+/// overwriting silently - the same as 7-Zip's own shell extension.
+fn extract_into(engine: &Engine, archive: &Path, target: &Path) -> bool {
+    if !archive.is_file() {
+        eprintln!("7zipShell: no such file: {}", archive.display());
+        return false;
+    }
+    if let Err(error) = std::fs::create_dir_all(target) {
+        eprintln!("7zipShell: cannot create {}: {error}", target.display());
+        return false;
+    }
+
+    let mut request = ExtractRequest::new(archive, target);
     request.restore_paths = true;
     request.overwrite = OverwriteMode::Overwrite;
 
-    println!("{} -> {}", archive.display(), parent.display());
+    println!("{} -> {}", archive.display(), target.display());
     match engine.extract(&request, &mut |_update| (), &Default::default()) {
         Ok(report) => {
             if report.output.exit_code == 0 {
@@ -274,4 +336,146 @@ fn report(error: &EngineError, path: &Path) {
     } else {
         eprintln!("7zipShell: {}: {error}", path.display());
     }
+}
+
+/// The hash of a file as `7zz h` prints it, or None.
+fn hash_of(engine: &Engine, method: &str, path: &Path) -> Option<String> {
+    // The engine runs in the folder of the file; a bare name has no
+    // folder and would point the working directory nowhere.
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let args: Vec<std::ffi::OsString> = vec![
+        "h".into(),
+        // 26.05 wants the method attached directly: -scrcSHA256.
+        format!("-scrc{method}").into(),
+        path.display().to_string().into(),
+    ];
+    let mut stdout = Vec::new();
+    let output = engine.run_in(path.parent(), &args, |chunk| {
+        stdout.extend_from_slice(chunk)
+    });
+    let output = output.ok()?;
+    if output.exit_code != 0 {
+        return None;
+    }
+    // 7-Zip prints a banner and a table; the hash is the first word of
+    // the line that is a long run of hex digits.
+    let stdout = String::from_utf8_lossy(&stdout);
+    for line in stdout.lines() {
+        let first = line.split_whitespace().next().unwrap_or("");
+        let is_hash = first.len() >= 8
+            && first.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+            && first.chars().any(|c| c.is_ascii_alphanumeric());
+        if is_hash {
+            return Some(first.to_string());
+        }
+    }
+    None
+}
+
+/// The file extension of a hash file: SHA256 -> .sha256, and so on.
+fn hash_ext(method: &str) -> String {
+    format!(".{}", method.to_ascii_lowercase().replace('-', ""))
+}
+
+/// The method a hash file extension stands for, if any.
+fn method_for_ext(extension: &str) -> Option<&'static str> {
+    match extension
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "sha256" => Some("SHA256"),
+        "sha1" => Some("SHA1"),
+        "sha384" => Some("SHA384"),
+        "sha512" => Some("SHA512"),
+        "md5" => Some("MD5"),
+        "crc32" => Some("CRC32"),
+        "crc64" => Some("CRC64"),
+        "xxh64" => Some("XXH64"),
+        "blake2sp" => Some("BLAKE2sp"),
+        "sha3256" | "sha3" => Some("SHA3-256"),
+        _ => None,
+    }
+}
+
+/// "SHA-256 -> file.sha256": writes `<hash> *<name>`, the format the
+/// common checksum tools use.
+fn crc_save(engine: &Engine, method: &str, path: &Path) -> bool {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    if !path.is_file() {
+        eprintln!("7zipShell: no such file: {}", path.display());
+        return false;
+    }
+    let Some(hash) = hash_of(engine, method, &path) else {
+        eprintln!("7zipShell: cannot hash {}", path.display());
+        return false;
+    };
+    let file = PathBuf::from(format!("{}{}", path.display(), hash_ext(method)));
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let line = format!("{hash} *{name}\n");
+    match std::fs::write(&file, line) {
+        Ok(()) => {
+            println!("{} {}", file.display(), hash);
+            true
+        }
+        Err(error) => {
+            eprintln!("7zipShell: cannot write {}: {error}", file.display());
+            false
+        }
+    }
+}
+
+/// "Checksum : Test": every hash file next to `path` is recomputed and
+/// compared.  A file with no hash file beside it reports that.
+fn crc_check(engine: &Engine, path: &Path) -> bool {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    if !path.is_file() {
+        eprintln!("7zipShell: no such file: {}", path.display());
+        return false;
+    }
+    let mut checked = false;
+    let mut ok = true;
+    if let Some(parent) = path.parent() {
+        let base = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        if let (Some(base), Ok(reader)) = (base, std::fs::read_dir(parent)) {
+            for entry in reader.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let Some(rest) = name.strip_prefix(&base) else {
+                    continue;
+                };
+                let Some(extension) = rest.strip_prefix('.') else {
+                    continue;
+                };
+                let Some(method) = method_for_ext(extension) else {
+                    continue;
+                };
+                checked = true;
+                let expected = std::fs::read_to_string(entry.path())
+                    .ok()
+                    .and_then(|text| {
+                        text.split_whitespace()
+                            .next()
+                            .map(|word| word.to_ascii_lowercase())
+                    })
+                    .unwrap_or_default();
+                let found = hash_of(engine, method, &path)
+                    .unwrap_or_default()
+                    .to_lowercase();
+                if found == expected && !expected.is_empty() {
+                    println!("{} {}: OK", path.display(), method);
+                } else {
+                    println!("{} {}: FAILED", path.display(), method);
+                    ok = false;
+                }
+            }
+        }
+    }
+    if !checked {
+        eprintln!("7zipShell: no checksum file for {}", path.display());
+        return false;
+    }
+    ok
 }

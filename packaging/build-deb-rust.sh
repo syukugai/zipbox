@@ -70,12 +70,23 @@ sed 's|@BINARY@|/usr/bin/7zipShell|g' \
     "$ROOT/packaging/7zipShell.desktop" \
     > "$STAGE/usr/share/applications/7zipShell.desktop"
 
-# File manager menus are deliberately not installed: the Nautilus python
-# extension and the Dolphin service menu both put a second "7zipShell"
-# entry in the context menu and ran commands whose output went nowhere.
-# Double clicking an archive still opens 7zipShell through the desktop
-# entry above.  The sources stay under packaging/integration/ for when
-# they are wanted again.
+# File manager menus: one copy, in the system folders only.  The install
+# script packaged next to them clears both locations first, so a user
+# copy of the old double install is cleaned up the first time the menu
+# is rebuilt (and by `install.sh --uninstall`).
+mkdir -p "$STAGE/usr/share/nautilus-python/extensions"
+mkdir -p "$STAGE/usr/share/kio/servicemenus"
+install -m 644 "$ROOT/packaging/shell/nautilus-7zipshell.py" \
+    "$STAGE/usr/share/nautilus-python/extensions/7zipshell.py"
+sed 's|@BINARY@|/usr/bin/7zipShell|g' \
+    "$ROOT/packaging/shell/dolphin/7zipShell-archives.desktop" \
+    > "$STAGE/usr/share/kio/servicemenus/7zipShell-archives.desktop"
+sed 's|@BINARY@|/usr/bin/7zipShell|g' \
+    "$ROOT/packaging/shell/dolphin/7zipShell-files.desktop" \
+    > "$STAGE/usr/share/kio/servicemenus/7zipShell-files.desktop"
+chmod 644 "$STAGE/usr/share/kio/servicemenus/"*.desktop
+install -m 755 "$ROOT/packaging/shell/install.sh" \
+    "$STAGE/usr/share/doc/7zipshell/install-file-manager-menus.sh"
 
 gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/7zipshell/README.md.gz"
 install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/7zipshell/copyright"
@@ -106,6 +117,7 @@ Priority: optional
 Architecture: $ARCH
 Depends: $SHLIBS
 Recommends: desktop-file-utils
+Suggests: nautilus-python, zenity, dolphin
 Installed-Size: $SIZE
 Maintainer: syukugai <syukugai@hotmail.com>
 Homepage: https://gitee.com/syukugai/7zipShell

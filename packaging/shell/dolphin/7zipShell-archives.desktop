@@ -1,0 +1,55 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=application/x-7z-compressed;application/zip;application/x-zip-compressed;application/x-rar;application/x-rar-compressed;application/x-tar;application/x-gzip;application/x-bzip2;application/x-xz;application/x-lzma;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/x-cd-image;application/x-wim;application/vnd.ms-cab-compressed;application/x-7z-compressed-iso;
+Actions=open;extractHere;extractToName;extractDialog;test;addDialog;addQuick7z;addQuickZip;
+X-KDE-Submenu=7zipShell
+Icon=package-x-generic
+
+[Desktop Action open]
+Name=Open archive
+Name[zh_CN]=打开压缩包
+Icon=document-open
+Exec=@BINARY@ --open %F
+
+[Desktop Action extractHere]
+Name=Extract Here
+Name[zh_CN]=解压到当前文件夹
+Icon=archive-extract
+Exec=@BINARY@ --extract-here %F
+
+[Desktop Action extractToName]
+Name=Extract to folder
+Name[zh_CN]=解压到同名文件夹
+Icon=folder-open
+Exec=@BINARY@ --extract-to-name %F
+
+[Desktop Action extractDialog]
+Name=Extract files...
+Name[zh_CN]=解压文件...
+Icon=archive-extract
+Exec=@BINARY@ --extract-dialog %F
+
+[Desktop Action test]
+Name=Test archive
+Name[zh_CN]=测试压缩包
+Icon=dialog-information
+Exec=@BINARY@ --test %F
+
+[Desktop Action addDialog]
+Name=Add to archive...
+Name[zh_CN]=添加到压缩包...
+Icon=package-x-generic
+Exec=@BINARY@ --add-dialog %F
+
+[Desktop Action addQuick7z]
+Name=Add to archive.7z
+Name[zh_CN]=添加到压缩包.7z
+Icon=package-x-generic
+Exec=@BINARY@ --add-quick 7z %F
+
+[Desktop Action addQuickZip]
+Name=Add to archive.zip
+Name[zh_CN]=添加到压缩包.zip
+Icon=package-x-generic
+Exec=@BINARY@ --add-quick zip %F

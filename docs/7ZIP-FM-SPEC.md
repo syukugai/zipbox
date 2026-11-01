@@ -546,9 +546,12 @@ Alternate streams
 | 参数 | 行为 |
 |---|---|
 | `--extract-here <归档...>` | 解压到当前目录 |
+| `--extract-to-name <归档...>` | 解压到 `<归档名>/` 同名目录 |
 | `--extract-dialog <归档>` | 先开解压对话框 |
 | `--test <归档...>` | 测试 |
 | `--crc <算法> <文件...>` | 算校验值（`CRC32/CRC64/XXH64/MD5/SHA1/SHA256/SHA384/SHA512/SHA3-256/BLAKE2sp/*`） |
+| `--crc-save <算法> <文件...>` | 写 `<文件>.sha256` 等校验文件（`<哈希> *<名>` 格式） |
+| `--crc-check <文件...>` | 对照旁边的校验文件验证（OK/FAILED，退出码 0/1） |
 | `--add-dialog <文件...>` | 压缩对话框 |
 | `--add-quick <7z\|zip> <文件...>` | 快速压缩到 `<名字>.7z/.zip` |
 | `--open <归档>` | GUI 打开归档 |

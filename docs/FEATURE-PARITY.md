@@ -200,7 +200,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Options | 有 | 无 | ❌ |
 | 命令行动作 | `7z` 支持 | 7 个动作 | ✅ |
 | MIME 关联 | 有 | 有 | ✅ |
-| 文件管理器右键 | 有 | 已移除（P5 单份重做） | ❌ |
+| 文件管理器右键 | 有 | 单份安装：Nautilus 扩展 + Dolphin service menu（归档/通用两个）；`packaging/shell/install.sh` 先清两处再装一处 | ✅ Dolphin 的 CRC 为平铺 |
 | 拖放 | 有 | 无 | ❌ |
 | 单实例 | — | 有 | ✅ |
 | 设置持久化 | 注册表 | `~/.config/7zipshell/config.toml`（窗口关闭时写盘） | ✅ |
@@ -310,3 +310,24 @@ P1 一并修掉的历史问题：
 6. **取消按钮真正终止引擎**（进程杀死 + Cancelled 报告）；修复了一个
    引擎封装的根因：取消检查夹在阻塞读之间，CPU 密集型命令根本轮不到
    检查，现改为读线程 + 50ms 轮询。
+
+---
+
+## 14. P5 偏差记录（文件管理器右键菜单）
+
+1. **单份安装是硬约束**：`packaging/shell/install.sh` 先删除系统与用户
+   两处的所有旧名/新名副本，再装到其中一处（root=系统，否则=用户）；
+   deb 只装系统目录。旧版双份注册导致菜单重复的问题从根上消除，
+   `--uninstall` 清两处。
+2. **菜单结构**：Nautilus 扩展按 §8.2 出全套动词（打开/解压三式/测试/
+   压缩三式/CRC SHA 子菜单 10 算法+`*`+写 .sha256+校验）；结果用
+   zenity 弹窗报告（CLI 动作无窗口，静默点击像没生效）。
+3. **Dolphin service menu 只支持一级子菜单**（`X-KDE-Submenu`），CRC 的
+   10 个算法在其中平铺，不能再嵌一层；另外按 MIME 分成「归档」与
+   「通用」两个文件，让解压动词只出现在归档上。
+4. **`Extract to "name\"` 对多选拼第一个的名字**（与 Windows 一致的做法
+   是逐个解到各自的同名目录，`--extract-to-name` 即按每个归档一个目录）。
+5. **`Checksum : Test` 读同名旁的哈希文件**（.sha256/.sha1/.md5/...），
+   与 `sha256sum -c` 的文件格式互通；Windows 版同语义。
+6. 旧的 `packaging/integration/` 与 `install-file-manager-integration.sh`
+   已删除（git 历史可查）。

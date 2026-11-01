@@ -1,0 +1,72 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=all/allfiles;inode/directory;
+Actions=addDialog;addQuick7z;addQuickZip;crc32;crc64;md5;sha1;sha256;sha512;crcAll;crcSave;crcCheck;
+X-KDE-Submenu=7zipShell
+Icon=package-x-generic
+
+[Desktop Action addDialog]
+Name=Add to archive...
+Name[zh_CN]=添加到压缩包...
+Icon=package-x-generic
+Exec=@BINARY@ --add-dialog %F
+
+[Desktop Action addQuick7z]
+Name=Add to archive.7z
+Name[zh_CN]=添加到压缩包.7z
+Icon=package-x-generic
+Exec=@BINARY@ --add-quick 7z %F
+
+[Desktop Action addQuickZip]
+Name=Add to archive.zip
+Name[zh_CN]=添加到压缩包.zip
+Icon=package-x-generic
+Exec=@BINARY@ --add-quick zip %F
+
+[Desktop Action crc32]
+Name=CRC-32
+Icon=checkbox
+Exec=@BINARY@ --crc CRC32 %F
+
+[Desktop Action crc64]
+Name=CRC-64
+Icon=checkbox
+Exec=@BINARY@ --crc CRC64 %F
+
+[Desktop Action md5]
+Name=MD5
+Icon=checkbox
+Exec=@BINARY@ --crc MD5 %F
+
+[Desktop Action sha1]
+Name=SHA-1
+Icon=checkbox
+Exec=@BINARY@ --crc SHA1 %F
+
+[Desktop Action sha256]
+Name=SHA-256
+Icon=checkbox
+Exec=@BINARY@ --crc SHA256 %F
+
+[Desktop Action sha512]
+Name=SHA-512
+Icon=checkbox
+Exec=@BINARY@ --crc SHA512 %F
+
+[Desktop Action crcAll]
+Name=*
+Icon=checkbox
+Exec=@BINARY@ --crc * %F
+
+[Desktop Action crcSave]
+Name=SHA-256 -> file.sha256
+Name[zh_CN]=SHA-256 -> 文件.sha256
+Icon=document-save
+Exec=@BINARY@ --crc-save SHA256 %F
+
+[Desktop Action crcCheck]
+Name=Checksum : Test
+Name[zh_CN]=校验值：测试
+Icon=checkbox
+Exec=@BINARY@ --crc-check %F
