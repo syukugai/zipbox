@@ -78,6 +78,8 @@ pub enum Msg {
     /// The Extract dialog was accepted.
     ExtractChosen(Box<crate::extract_dialog::ExtractChoice>),
     CompressSelected,
+    /// The Compress dialog was accepted.
+    CompressChosen(Box<crate::compress_dialog::CompressChoice>),
     DeleteSelected,
     CreateFolder(String),
     TestArchive,
@@ -472,7 +474,7 @@ impl Component for AppModel {
                     self.set_status(t("Select something to compress"));
                     return;
                 }
-                let Some(engine) = self.engine.clone() else {
+                let Some(_engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
                 };
@@ -496,6 +498,16 @@ impl Component for AppModel {
                     .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                     .collect();
                 request.working_dir = Some(folder);
+
+                crate::compress_dialog::show_compress_dialog(root, request, sender.clone());
+            }
+
+            Msg::CompressChosen(choice) => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let request = choice.request.clone();
                 self.pending = Pending::Compress(request.clone());
                 jobs::compress(notifier(&sender), engine, request);
                 self.set_status(t("Compressing..."));

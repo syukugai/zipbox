@@ -77,6 +77,12 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Restore full paths", "还原完整路径"),
     ("Password:", "密码:"),
     ("Extract", "解压"),
+    ("Archive name:", "归档名:"),
+    ("Format:", "格式:"),
+    ("Level:", "级别:"),
+    ("Solid archive", "固实归档"),
+    ("Split to volumes:", "分卷到卷:"),
+    ("Compress", "压缩"),
 ];
 
 /// Picks the language once, from `ZS_LANG` or the locale.
