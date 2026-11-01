@@ -257,6 +257,7 @@ struct PanelWidgets {
 }
 
 struct ToolbarButton {
+    action: &'static str,
     button: gtk::Button,
     image: gtk::Image,
     label: gtk::Label,
@@ -2141,6 +2142,14 @@ impl Component for AppModel {
             .set_visible(self.show_archive_toolbar || self.show_standard_toolbar);
         for button in &widgets.toolbar_buttons {
             button.label.set_visible(self.show_button_text);
+            // The toggles show the state the model holds.
+            if let Some(toggle) = button.button.downcast_ref::<gtk::ToggleButton>() {
+                toggle.set_active(match button.action {
+                    "two-panels" => self.two_panels,
+                    "show-hidden" => self.show_hidden,
+                    _ => false,
+                });
+            }
             button
                 .image
                 .set_pixel_size(if self.large_buttons { 32 } else { 24 });
@@ -2790,7 +2799,11 @@ fn toolbar_icon(action: &str) -> &'static str {
     }
 }
 
-fn toolbar_button(action: &str, label: &str) -> ToolbarButton {
+fn toolbar_button(
+    action: &'static str,
+    label: &str,
+    sender: &ComponentSender<AppModel>,
+) -> ToolbarButton {
     let image = gtk::Image::from_icon_name(toolbar_icon(action));
     image.set_pixel_size(24);
 
@@ -2803,20 +2816,34 @@ fn toolbar_button(action: &str, label: &str) -> ToolbarButton {
     content.append(&image);
     content.append(&text);
 
-    // The panel switch is a toggle: the button shows whether the second
-    // panel is up.
-    let button: gtk::Button = if matches!(action, "two-panels" | "show-hidden") {
-        gtk::ToggleButton::new().upcast()
-    } else {
-        gtk::Button::new()
+    // The panel and hidden-files switches are toggles that show their
+    // state.  Their actions take a value - the state to set - so a
+    // button cannot activate one by name with no value and have it mean
+    // "flip": the button sends the command, and the view below keeps its
+    // face in step with the model.
+    let button: gtk::Button = match action {
+        "two-panels" | "show-hidden" => {
+            let toggle = gtk::ToggleButton::new();
+            {
+                let sender = sender.clone();
+                let command = menu::command_of(action);
+                toggle.connect_clicked(move |_| sender.input(Msg::Command(command)));
+            }
+            toggle.upcast()
+        }
+        _ => {
+            let button = gtk::Button::new();
+            button.set_action_name(Some(&format!("win.{action}")));
+            button
+        }
     };
     button.set_child(Some(&content));
-    button.set_action_name(Some(&format!("win.{action}")));
     button.set_tooltip_text(Some(label));
     button.add_css_class("flat");
     button.add_css_class("toolbar-button");
 
     ToolbarButton {
+        action,
         button,
         image,
         label: text,
@@ -2979,12 +3006,12 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     let standard_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
     let mut toolbar_buttons = Vec::new();
     for (action, label) in menu::ARCHIVE_BUTTONS {
-        let button = toolbar_button(action, &t(label));
+        let button = toolbar_button(action, &t(label), sender);
         archive_group.append(&button.button);
         toolbar_buttons.push(button);
     }
     for (action, label) in menu::STANDARD_BUTTONS {
-        let button = toolbar_button(action, &t(label));
+        let button = toolbar_button(action, &t(label), sender);
         standard_group.append(&button.button);
         toolbar_buttons.push(button);
     }

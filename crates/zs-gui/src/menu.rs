@@ -261,6 +261,15 @@ impl Command {
 }
 
 /// Everything the window offers as an action, in the Windows 7zFM order.
+/// The command behind an action name.
+pub fn command_of(action: &str) -> Command {
+    ACTIONS
+        .iter()
+        .find(|(name, _)| *name == action)
+        .map(|(_, command)| *command)
+        .expect("every toolbar action has a command")
+}
+
 pub const ACTIONS: &[(&str, Command)] = &[
     ("open", Command::Open),
     ("open-inside", Command::OpenInside),
