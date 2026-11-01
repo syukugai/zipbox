@@ -98,6 +98,9 @@ struct Panel {
     listing_folder: Option<PathBuf>,
     /// A change came while the listing was running: list again after it.
     stale: bool,
+    /// Whether this panel shows its hidden files - the button of the
+    /// toolbar speaks for the panel in use.
+    show_hidden: bool,
     /// Sort key: 0 name, 1 type, 2 date, 3 size, 4 unsorted.
     sort_key: u8,
     sort_ascending: bool,
@@ -306,7 +309,6 @@ pub struct AppModel {
     show_button_text: bool,
     /// View ▸ Flat View: list the subfolders in one long list.
     flat: bool,
-    show_hidden: bool,
     /// View ▸ Auto Refresh: reload when the folder changes on disk.
     auto_refresh: bool,
     /// A selection command waiting for `update_view` to run it.
@@ -394,10 +396,11 @@ impl AppModel {
                 panel.listing_folder = None;
             }
         }
+        let show_hidden = self.panel(side).show_hidden;
         let token = if self.flat {
-            jobs::list_folder_flat(notifier(sender), side, folder.clone(), self.show_hidden)
+            jobs::list_folder_flat(notifier(sender), side, folder.clone(), show_hidden)
         } else {
-            jobs::list_folder(notifier(sender), side, folder.clone(), self.show_hidden)
+            jobs::list_folder(notifier(sender), side, folder.clone(), show_hidden)
         };
         {
             let panel = self.panel_mut(side);
@@ -522,7 +525,7 @@ impl AppModel {
             timestamp_utc: crate::file_item::timestamp_utc(),
             auto_refresh: self.auto_refresh,
             flat: self.flat,
-            show_hidden: self.show_hidden,
+            show_hidden: self.active().show_hidden,
             show_parent: self.show_parent,
             editor: self.editor.clone(),
             work_dir: self.work_dir.clone(),
@@ -735,7 +738,7 @@ impl AppModel {
                 path,
                 entries,
             } => {
-                let show_hidden = self.show_hidden;
+                let show_hidden = self.panel(side).show_hidden;
                 let panel = self.panel_mut(side);
                 // A listing that arrived after the panel moved on.
                 let expected = panel.archive.as_ref() == Some(&path)
@@ -896,7 +899,6 @@ impl Component for AppModel {
             large_buttons: false,
             show_button_text: true,
             flat: false,
-            show_hidden: false,
             auto_refresh: false,
             pending_select: std::cell::RefCell::new(None),
             cancel: None,
@@ -936,7 +938,8 @@ impl Component for AppModel {
         model.large_buttons = config.toolbar_large;
         model.show_button_text = config.toolbar_text;
         model.flat = config.flat;
-        model.show_hidden = config.show_hidden;
+        model.left.show_hidden = config.show_hidden;
+        model.right.show_hidden = config.show_hidden;
         model.auto_refresh = config.auto_refresh;
         model.editor = config.editor.clone();
         model.work_dir = config.work_dir.clone();
@@ -1133,10 +1136,11 @@ impl Component for AppModel {
             }
 
             Msg::SetShowHidden(show) => {
-                self.show_hidden = show;
-                // Both panels show what the setting allows.
-                self.reload(Side::Left, &sender);
-                self.reload(Side::Right, &sender);
+                // The button speaks for the panel in use: the other one
+                // keeps what it shows.
+                let side = self.active;
+                self.panel_mut(side).show_hidden = show;
+                self.reload(side, &sender);
             }
 
             Msg::SetAutoRefresh(auto) => {
@@ -1261,7 +1265,7 @@ impl Component for AppModel {
                 Command::Sort(key) => sender.input(Msg::SortMenu(key)),
                 Command::ViewMode(mode) => sender.input(Msg::SetViewMode(mode)),
                 Command::Flat => sender.input(Msg::SetFlat(!self.flat)),
-                Command::ShowHidden => sender.input(Msg::SetShowHidden(!self.show_hidden)),
+                Command::ShowHidden => sender.input(Msg::SetShowHidden(!self.active().show_hidden)),
                 Command::AutoRefresh => sender.input(Msg::SetAutoRefresh(!self.auto_refresh)),
                 Command::Timestamp(level) => sender.input(Msg::SetTimestampLevel(level)),
                 Command::TimestampUtc => {
@@ -2146,7 +2150,7 @@ impl Component for AppModel {
             if let Some(toggle) = button.button.downcast_ref::<gtk::ToggleButton>() {
                 toggle.set_active(match button.action {
                     "two-panels" => self.two_panels,
-                    "show-hidden" => self.show_hidden,
+                    "show-hidden" => self.active().show_hidden,
                     _ => false,
                 });
             }
@@ -2253,7 +2257,7 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
             Command::ToolbarLarge => Some(model.large_buttons.to_variant()),
             Command::ToolbarButtonsText => Some(model.show_button_text.to_variant()),
             Command::Flat => Some(model.flat.to_variant()),
-            Command::ShowHidden => Some(model.show_hidden.to_variant()),
+            Command::ShowHidden => Some(model.active().show_hidden.to_variant()),
             Command::AutoRefresh => Some(model.auto_refresh.to_variant()),
             Command::Sort(_) => Some(model.active().sort_key.to_variant()),
             Command::ViewMode(_) => Some(model.active().view_mode.to_variant()),
