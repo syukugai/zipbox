@@ -39,9 +39,24 @@ pub enum Action {
     Open(PathBuf),
 }
 
-/// Reads the first argument as an action name.  Returns `None` when the
-/// command line is not an action, which means "start the GUI".
-pub fn parse(args: &[String]) -> Option<Action> {
+/// Reads the arguments as an action.  Returns `None` when the command
+/// line is not an action, which means "start the GUI".  A leading
+/// `--password <pw>` is consumed and handed back: the file manager
+/// prompts for it when an archive turns out to be encrypted.
+pub fn parse(args: &[String]) -> Option<(Action, String)> {
+    let mut password = String::new();
+    let mut rest_all: &[String] = args;
+    if let Some(first) = args.first() {
+        if first == "--password" {
+            password = args.get(1)?.clone();
+            rest_all = &args[2..];
+        }
+    }
+    let action = parse_action(rest_all)?;
+    Some((action, password))
+}
+
+fn parse_action(args: &[String]) -> Option<Action> {
     let (first, rest) = args.split_first()?;
     match first.as_str() {
         "--extract-here" | "-e" => Some(Action::ExtractHere(paths(rest))),
@@ -82,7 +97,7 @@ fn paths(rest: &[String]) -> Vec<PathBuf> {
 }
 
 /// Runs an action to completion.  The return value becomes the exit code.
-pub fn run(action: Action) -> i32 {
+pub fn run(action: Action, password: &str) -> i32 {
     let engine = match Engine::detect() {
         Ok(engine) => engine,
         Err(error) => {
@@ -95,7 +110,7 @@ pub fn run(action: Action) -> i32 {
     match action {
         Action::ExtractHere(archives) => {
             for archive in &archives {
-                if !extract_here(&engine, archive) {
+                if !extract_here(&engine, archive, password) {
                     failed = true;
                 }
             }
@@ -104,7 +119,7 @@ pub fn run(action: Action) -> i32 {
             // No GUI dialog from here: extract each archive where it is,
             // which is what the file manager's "Extract to..." means.
             for archive in &archives {
-                if !extract_here(&engine, archive) {
+                if !extract_here(&engine, archive, password) {
                     failed = true;
                 }
             }
@@ -123,14 +138,14 @@ pub fn run(action: Action) -> i32 {
                         )
                     })
                     .unwrap_or_else(|| PathBuf::from("extracted"));
-                if !extract_into(&engine, archive, &target) {
+                if !extract_into(&engine, archive, &target, password) {
                     failed = true;
                 }
             }
         }
         Action::Test(archives) => {
             for archive in &archives {
-                if !test(&engine, archive) {
+                if !test(&engine, archive, password) {
                     failed = true;
                 }
             }
@@ -177,7 +192,7 @@ pub fn run(action: Action) -> i32 {
 }
 
 /// Extracts an archive into the folder that holds it.
-fn extract_here(engine: &Engine, archive: &Path) -> bool {
+fn extract_here(engine: &Engine, archive: &Path, password: &str) -> bool {
     if !archive.is_file() {
         eprintln!("7zipShell: no such file: {}", archive.display());
         return false;
@@ -186,12 +201,12 @@ fn extract_here(engine: &Engine, archive: &Path) -> bool {
         eprintln!("7zipShell: cannot find a folder for {}", archive.display());
         return false;
     };
-    extract_into(engine, archive, parent)
+    extract_into(engine, archive, parent, password)
 }
 
 /// Extracts one archive into `target`, keeping the folder structure and
 /// overwriting silently - the same as 7-Zip's own shell extension.
-fn extract_into(engine: &Engine, archive: &Path, target: &Path) -> bool {
+fn extract_into(engine: &Engine, archive: &Path, target: &Path, password: &str) -> bool {
     if !archive.is_file() {
         eprintln!("7zipShell: no such file: {}", archive.display());
         return false;
@@ -204,6 +219,7 @@ fn extract_into(engine: &Engine, archive: &Path, target: &Path) -> bool {
     let mut request = ExtractRequest::new(archive, target);
     request.restore_paths = true;
     request.overwrite = OverwriteMode::Overwrite;
+    request.password = password.to_string();
 
     println!("{} -> {}", archive.display(), target.display());
     match engine.extract(&request, &mut |_update| (), &Default::default()) {
@@ -224,13 +240,14 @@ fn extract_into(engine: &Engine, archive: &Path, target: &Path) -> bool {
 }
 
 /// Tests an archive and reports the result.
-fn test(engine: &Engine, archive: &Path) -> bool {
+fn test(engine: &Engine, archive: &Path, password: &str) -> bool {
     if !archive.is_file() {
         eprintln!("7zipShell: no such file: {}", archive.display());
         return false;
     }
     let request = SimpleRequest {
         archive: archive.to_path_buf(),
+        password: password.to_string(),
         ..SimpleRequest::default()
     };
     print!("testing {} ... ", archive.display());

@@ -7,8 +7,9 @@ the 7zipShell binary in command line mode and reports the result in a
 dialog, because a command line action has no window of its own and a
 silent click looks like it did nothing.
 
-The work runs on a background thread so a long extraction never blocks
-the file manager.
+An encrypted archive gets a password prompt and the action is retried
+with it, the way the Windows extension works.  The work runs on a
+background thread so a long extraction never blocks the file manager.
 """
 
 import os
@@ -22,6 +23,7 @@ gi.require_version("Nautilus", "4.0")
 from gi.repository import GObject, Nautilus  # noqa: E402
 
 BINARY = "/usr/bin/7zipShell"
+ZENITY = "/usr/bin/zenity"
 LOG = os.path.expanduser("~/.cache/7zipShell/menu.log")
 
 LANG = os.environ.get("LANGUAGE", os.environ.get("LANG", "")).lower()
@@ -60,8 +62,15 @@ def find_binary():
     return None
 
 
+def find_zenity():
+    """By its full name first: a file manager need not have a full PATH."""
+    if os.path.isfile(ZENITY) and os.access(ZENITY, os.X_OK):
+        return ZENITY
+    return shutil.which("zenity")
+
+
 def log(message):
-    """Keep a log of what the menu did, for when a dialog is missed."""
+    """Keeps a log of what the menu did, for when a dialog is missed."""
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a") as handle:
@@ -79,7 +88,7 @@ def report(title, body, error=False):
     body = body.strip() or T("Done", "完成")
     log(f"{title}: {body}")
 
-    zenity = shutil.which("zenity")
+    zenity = find_zenity()
     if zenity:
         try:
             subprocess.run(
@@ -98,30 +107,80 @@ def report(title, body, error=False):
         except OSError:
             pass
     # No zenity: the log is the only report there is.
-    print(f"{title}: {body}")
 
 
-def launch(binary, args, title):
+def ask_password(title):
+    """Prompts for the password of an encrypted archive.
+
+    Returns None when the user cancels or there is no dialog tool.
+    """
+    zenity = find_zenity()
+    if not zenity:
+        return None
+    try:
+        done = subprocess.run(
+            [
+                zenity,
+                "--entry",
+                "--hide-text",
+                f"--title={title}",
+                f"--text={T('Password:', '密码：')}",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8", "replace").strip()
+
+
+def run_once(binary, args):
+    """Runs one command and returns its combined output and exit code."""
+    log(f"run: {binary} {' '.join(args)}")
+    try:
+        done = subprocess.run(
+            [binary] + args,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=3600,
+        )
+    except OSError as error:
+        return f"{error}", 1
+    except subprocess.TimeoutExpired:
+        return T("timed out", "超时"), 1
+    return done.stdout.decode("utf-8", "replace"), done.returncode
+
+
+def launch(binary, args, title, report_result=True):
     """Runs the action on a background thread and reports the result."""
 
     def work():
-        log(f"run: {binary} {' '.join(args)}")
         try:
-            done = subprocess.run(
-                [binary] + args,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                timeout=3600,
-            )
-        except OSError as error:
-            report(T("7zipShell failed", "7zipShell 出错"), str(error), error=True)
-            return
-        output = done.stdout.decode("utf-8", "replace")
-        if done.returncode == 0:
-            report(title, output)
-        else:
-            report(T("7zipShell failed", "7zipShell 出错"), output[-600:], error=True)
+            output, code = run_once(binary, args)
+
+            # An encrypted archive asks for a password, and keeps asking
+            # until one works or the user cancels - the way the Windows
+            # extension behaves.
+            while code != 0 and "needs a password" in output:
+                password = ask_password(title)
+                if password is None:
+                    report(title, output, error=True)
+                    return
+                output, code = run_once(binary, ["--password", password] + args)
+
+            if not report_result:
+                return
+            if code == 0:
+                report(title, output)
+            else:
+                report(T("7zipShell failed", "7zipShell 出错"), output[-600:], error=True)
+        except Exception as error:  # never lose a click without a word
+            log(f"exception: {error!r}")
+            report(T("7zipShell failed", "7zipShell 出错"), repr(error), error=True)
 
     threading.Thread(target=work, daemon=True).start()
 
@@ -133,10 +192,17 @@ def is_archive(path):
     return name.rsplit(".", 1)[1].lower() in ARCHIVE_EXTENSIONS
 
 
+def unquote(uri):
+    from urllib.parse import unquote as _unquote
+
+    return _unquote(uri[len("file://"):])
+
+
 class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
     # The GType name is derived from the module name otherwise, and
     # "7zipshell.py" starts with a digit, which GType refuses.
     __gtype_name__ = "ZsNautilusMenuExtension"
+
     def get_file_items(self, *args):
         # Nautilus 4 calls get_file_items(files); older versions call
         # get_file_items(window, files).
@@ -157,51 +223,105 @@ class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
         # ---- archives -------------------------------------------------
         if archives:
             if single:
+                # The window is the feedback: no result dialog here.
                 submenu.append_item(
-                    self._item("open", T("Open archive", "打开压缩包"),
-                               lambda: self._run(binary, ["--open", paths[0]])))
+                    self._item(
+                        "open",
+                        T("Open archive", "打开压缩包"),
+                        lambda: launch(binary, ["--open", paths[0]], "7zipShell",
+                                       report_result=False),
+                    )
+                )
             stem = os.path.splitext(os.path.basename(archives[0]))[0]
             submenu.append_item(
-                self._item("extract-here", T("Extract Here", "解压到当前文件夹"),
-                           lambda: self._run(binary, ["--extract-here"] + archives)))
+                self._item(
+                    "extract-here",
+                    T("Extract Here", "解压到当前文件夹"),
+                    lambda: launch(binary, ["--extract-here"] + archives, "7zipShell"),
+                )
+            )
             submenu.append_item(
-                self._item("extract-to-name", T('Extract to "%s/"', '解压到“%s/”') % stem,
-                           lambda: self._run(binary, ["--extract-to-name"] + archives)))
+                self._item(
+                    "extract-to-name",
+                    T('Extract to "%s/"', '解压到“%s/”') % stem,
+                    lambda: launch(binary, ["--extract-to-name"] + archives, "7zipShell"),
+                )
+            )
             submenu.append_item(
-                self._item("extract-dialog", T("Extract files...", "解压文件..."),
-                           lambda: self._run(binary, ["--extract-dialog"] + archives)))
+                self._item(
+                    "extract-dialog",
+                    T("Extract files...", "解压文件..."),
+                    lambda: launch(binary, ["--extract-dialog"] + archives, "7zipShell"),
+                )
+            )
             submenu.append_item(
-                self._item("test", T("Test archive", "测试压缩包"),
-                           lambda: self._run(binary, ["--test"] + archives)))
+                self._item(
+                    "test",
+                    T("Test archive", "测试压缩包"),
+                    lambda: launch(binary, ["--test"] + archives, "7zipShell"),
+                )
+            )
 
         # ---- compress -------------------------------------------------
         name = os.path.splitext(os.path.basename(paths[0]))[0]
         submenu.append_item(
-            self._item("add", T("Add to archive...", "添加到压缩包..."),
-                       lambda: self._run(binary, ["--add-dialog"] + paths)))
+            self._item(
+                "add",
+                T("Add to archive...", "添加到压缩包..."),
+                lambda: launch(binary, ["--add-dialog"] + paths, "7zipShell"),
+            )
+        )
         submenu.append_item(
-            self._item("add-7z", T('Add to "%s.7z"', '添加到“%s.7z”') % name,
-                       lambda: self._run(binary, ["--add-quick", "7z"] + paths)))
+            self._item(
+                "add-7z",
+                T('Add to "%s.7z"', '添加到“%s.7z”') % name,
+                lambda: launch(binary, ["--add-quick", "7z"] + paths, "7zipShell"),
+            )
+        )
         submenu.append_item(
-            self._item("add-zip", T('Add to "%s.zip"', '添加到“%s.zip”') % name,
-                       lambda: self._run(binary, ["--add-quick", "zip"] + paths)))
+            self._item(
+                "add-zip",
+                T('Add to "%s.zip"', '添加到“%s.zip”') % name,
+                lambda: launch(binary, ["--add-quick", "zip"] + paths, "7zipShell"),
+            )
+        )
 
         # ---- CRC SHA --------------------------------------------------
         if single and os.path.isfile(paths[0]):
             crc = Nautilus.Menu()
             for method, label, _ext in HASH_METHODS:
                 crc.append_item(
-                    self._item(f"crc-{method}", label,
-                               lambda m=method: self._run(binary, ["--crc", m, paths[0]])))
+                    self._item(
+                        f"crc-{method}",
+                        label,
+                        lambda m=method: launch(
+                            binary, ["--crc", m, paths[0]], "7zipShell"
+                        ),
+                    )
+                )
             crc.append_item(
-                self._item("crc-all", "*",
-                           lambda: self._run(binary, ["--crc", "*", paths[0]])))
+                self._item(
+                    "crc-all",
+                    "*",
+                    lambda: launch(binary, ["--crc", "*", paths[0]], "7zipShell"),
+                )
+            )
             crc.append_item(
-                self._item("crc-save", T("SHA-256 -> file.sha256", "SHA-256 -> 文件.sha256"),
-                           lambda: self._run(binary, ["--crc-save", "SHA256", paths[0]])))
+                self._item(
+                    "crc-save",
+                    T("SHA-256 -> file.sha256", "SHA-256 -> 文件.sha256"),
+                    lambda: launch(
+                        binary, ["--crc-save", "SHA256", paths[0]], "7zipShell"
+                    ),
+                )
+            )
             crc.append_item(
-                self._item("crc-check", T("Checksum : Test", "校验值：测试"),
-                           lambda: self._run(binary, ["--crc-check", paths[0]])))
+                self._item(
+                    "crc-check",
+                    T("Checksum : Test", "校验值：测试"),
+                    lambda: launch(binary, ["--crc-check", paths[0]], "7zipShell"),
+                )
+            )
             item = Nautilus.MenuItem(
                 name="7zipshell.crc",
                 label=T("CRC SHA", "CRC SHA"),
@@ -229,19 +349,12 @@ class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
 
         def on_activate(_item):
             import traceback
+
             try:
                 callback()
             except Exception:
                 traceback.print_exc()
+                log(f"activate {name} raised")
 
         item.connect("activate", on_activate)
         return item
-
-    def _run(self, binary, args):
-        launch(binary, args, "7zipShell")
-
-
-def unquote(uri):
-    from urllib.parse import unquote as _unquote
-
-    return _unquote(uri[len("file://"):])

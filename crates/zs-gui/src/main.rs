@@ -26,8 +26,8 @@ fn main() {
     // a command line action never touches the graphics stack (and never
     // reports its warnings as part of the result).
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(action) = cli::parse(&args) {
-        std::process::exit(cli::run(action));
+    if let Some((action, password)) = cli::parse(&args) {
+        std::process::exit(cli::run(action, &password));
     }
 
     // RelmApp::run panics when GTK cannot reach a display; say what is
