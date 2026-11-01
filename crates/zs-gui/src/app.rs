@@ -290,7 +290,7 @@ impl AppModel {
                             PasswordRequest::Extract { request, target }
                         }
                         Pending::Compress(request) => PasswordRequest::Compress { request },
-                        Pending::ExtractBatch { mut remaining } => {
+                        Pending::ExtractBatch { remaining } => {
                             // Ask for the password of the first archive
                             // in the queue.  The queue is kept as it is:
                             // once the password is known it is reused for
