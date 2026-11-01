@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 use zs_engine::job::Engine;
-use zs_engine::{EngineError, ExtractRequest, OverwriteMode, SimpleRequest};
+use zs_engine::{ExtractRequest, OverwriteMode, SimpleRequest};
 
 /// The actions the file manager menus use.  Anything else starts the GUI.
 pub enum Action {
@@ -53,17 +53,25 @@ pub enum Action {
 /// line is not an action, which means "start the GUI".  A leading
 /// `--password <pw>` is consumed and handed back: the file manager
 /// prompts for it when an archive turns out to be encrypted.
-pub fn parse(args: &[String]) -> Option<(Action, String)> {
+pub fn parse(args: &[String]) -> Option<(Action, String, bool)> {
     let mut password = String::new();
+    let mut menu_ui = false;
     let mut rest_all: &[String] = args;
-    if let Some(first) = args.first() {
-        if first == "--password" {
-            password = args.get(1)?.clone();
-            rest_all = &args[2..];
+    loop {
+        match rest_all.first().map(|s| s.as_str()) {
+            Some("--password") => {
+                password = rest_all.get(1)?.clone();
+                rest_all = &rest_all[2..];
+            }
+            Some("--menu") => {
+                menu_ui = true;
+                rest_all = &rest_all[1..];
+            }
+            _ => break,
         }
     }
     let action = parse_action(rest_all)?;
-    Some((action, password))
+    Some((action, password, menu_ui))
 }
 
 fn parse_action(args: &[String]) -> Option<Action> {
@@ -116,7 +124,21 @@ fn paths(rest: &[String]) -> Vec<PathBuf> {
 }
 
 /// Runs an action to completion.  The return value becomes the exit code.
-pub fn run(action: Action, password: &str) -> i32 {
+/// What an attempt produced: a message, or that a password is needed.
+enum Attempt {
+    Done(String),
+    NeedsPassword,
+    Failed(String),
+}
+
+/// Runs an action to completion.  The return value becomes the exit code.
+///
+/// `menu_ui` is set when a file manager menu started the action: the
+/// password prompt and the result are then shown in windows of the
+/// program itself, and a wrong password is asked for again.  Without it
+/// the action behaves like a plain command line tool: no windows, a
+/// message on the terminal.
+pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
     // The dialogs need no engine; the prompt prints to stdout.
     match action {
         Action::AskPassword(message) => {
@@ -143,26 +165,99 @@ pub fn run(action: Action, password: &str) -> i32 {
         }
     };
 
-    let mut failed = false;
-    match action {
-        Action::ExtractHere(archives) => {
-            for archive in &archives {
-                if !extract_here(&engine, archive, password) {
-                    failed = true;
+    // The actions that can meet an encrypted archive ask for its
+    // password and try again, until one works or the user cancels.
+    let can_ask = matches!(
+        action,
+        Action::ExtractHere(_)
+            | Action::ExtractToName(_)
+            | Action::ExtractDialog(_)
+            | Action::Test(_)
+    );
+    let mut password = password.to_string();
+    let mut asked = false;
+    loop {
+        match perform(&engine, &action, &password) {
+            Attempt::Done(text) => {
+                finish(&text, false, menu_ui);
+                return 0;
+            }
+            Attempt::Failed(text) => {
+                finish(&text, true, menu_ui);
+                return 1;
+            }
+            Attempt::NeedsPassword => {
+                if !can_ask || !menu_ui {
+                    eprintln!(
+                        "7zipShell: the archive needs a password; run again with --password <pw>"
+                    );
+                    return 1;
+                }
+                let message = if asked {
+                    t("Wrong password - try again")
+                } else {
+                    t("Enter the password")
+                };
+                match ask_password(&message) {
+                    Some(answer) => {
+                        password = answer;
+                        asked = true;
+                    }
+                    None => {
+                        finish(
+                            &t("Cancelled: this archive needs a password."),
+                            true,
+                            menu_ui,
+                        );
+                        return 1;
+                    }
                 }
             }
         }
-        Action::ExtractDialog(archives) => {
-            // No GUI dialog from here: extract each archive where it is,
-            // which is what the file manager's "Extract to..." means.
-            for archive in &archives {
-                if !extract_here(&engine, archive, password) {
-                    failed = true;
+    }
+}
+
+fn t(text: &str) -> String {
+    crate::i18n::t(text)
+}
+
+/// Shows the result in a window or on the terminal.
+fn finish(text: &str, error: bool, menu_ui: bool) {
+    let text = text.trim();
+    if menu_ui {
+        show_message(text, error);
+    } else if error {
+        eprintln!("7zipShell: {text}");
+    } else {
+        println!("{text}");
+    }
+}
+
+/// Runs one action once; the password loop in [`run`] retries.
+fn perform(engine: &Engine, action: &Action, password: &str) -> Attempt {
+    let mut out = String::new();
+    macro_rules! push {
+        ($text:expr) => {{
+            out.push_str(&$text);
+            out.push('\n');
+        }};
+    }
+
+    match action {
+        Action::ExtractHere(archives) | Action::ExtractDialog(archives) => {
+            for archive in archives {
+                let target = archive
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| PathBuf::from("."));
+                match extract_into(engine, archive, &target, password) {
+                    Attempt::Done(text) => push!(text),
+                    other => return other,
                 }
             }
         }
         Action::ExtractToName(archives) => {
-            for archive in &archives {
+            for archive in archives {
                 let target = archive
                     .parent()
                     .map(|parent| {
@@ -175,84 +270,76 @@ pub fn run(action: Action, password: &str) -> i32 {
                         )
                     })
                     .unwrap_or_else(|| PathBuf::from("extracted"));
-                if !extract_into(&engine, archive, &target, password) {
-                    failed = true;
+                match extract_into(engine, archive, &target, password) {
+                    Attempt::Done(text) => push!(text),
+                    other => return other,
                 }
             }
         }
         Action::Test(archives) => {
-            for archive in &archives {
-                if !test(&engine, archive, password) {
-                    failed = true;
+            for archive in archives {
+                match test(engine, archive, password) {
+                    Attempt::Done(text) => push!(text),
+                    other => return other,
                 }
             }
         }
-        Action::Add { archive, paths } => {
-            if !add(&engine, &archive, &paths) {
-                failed = true;
-            }
-        }
-        Action::Open(path) => {
-            // Hand the path to the GUI by running it again without the
-            // action: the GUI is a separate process.
-            let gui = std::env::current_exe().unwrap_or_else(|_| "7zipShell".into());
-            let _ = std::process::Command::new(gui).arg(&path).spawn();
-        }
+        Action::Add { archive, paths } => match add(engine, archive, paths) {
+            Attempt::Done(text) => push!(text),
+            other => return other,
+        },
         Action::Crc { method, paths } => {
-            for path in &paths {
-                if !crc(&engine, &method, path) {
-                    failed = true;
+            for path in paths {
+                match crc(engine, method, path) {
+                    Attempt::Done(text) => push!(text),
+                    other => return other,
                 }
             }
         }
         Action::CrcSave { method, paths } => {
-            for path in &paths {
-                if !crc_save(&engine, &method, path) {
-                    failed = true;
+            for path in paths {
+                match crc_save(engine, method, path) {
+                    Attempt::Done(text) => push!(text),
+                    other => return other,
                 }
             }
         }
         Action::CrcCheck(paths) => {
-            for path in &paths {
-                if !crc_check(&engine, path) {
-                    failed = true;
+            for path in paths {
+                match crc_check(engine, path) {
+                    Attempt::Done(text) => push!(text),
+                    other => return other,
                 }
             }
         }
-        // Handled before the engine is needed.
+        Action::Open(path) => {
+            // Hand the path to the GUI by running it again without the
+            // action: the GUI is a separate process, and the window it
+            // opens is the feedback.
+            let gui = std::env::current_exe().unwrap_or_else(|_| "7zipShell".into());
+            let _ = std::process::Command::new(gui).arg(path).spawn();
+        }
         Action::AskPassword(_) | Action::Report { .. } => {}
     }
 
-    if failed {
-        1
+    if out.is_empty() {
+        Attempt::Done(t("Done"))
     } else {
-        0
+        Attempt::Done(out.trim_end().to_string())
     }
-}
-
-/// Extracts an archive into the folder that holds it.
-fn extract_here(engine: &Engine, archive: &Path, password: &str) -> bool {
-    if !archive.is_file() {
-        eprintln!("7zipShell: no such file: {}", archive.display());
-        return false;
-    }
-    let Some(parent) = archive.parent() else {
-        eprintln!("7zipShell: cannot find a folder for {}", archive.display());
-        return false;
-    };
-    extract_into(engine, archive, parent, password)
 }
 
 /// Extracts one archive into `target`, keeping the folder structure and
 /// overwriting silently - the same as 7-Zip's own shell extension.
-fn extract_into(engine: &Engine, archive: &Path, target: &Path, password: &str) -> bool {
+fn extract_into(engine: &Engine, archive: &Path, target: &Path, password: &str) -> Attempt {
     if !archive.is_file() {
-        eprintln!("7zipShell: no such file: {}", archive.display());
-        return false;
+        return Attempt::Failed(format!("7zipShell: no such file: {}", archive.display()));
     }
     if let Err(error) = std::fs::create_dir_all(target) {
-        eprintln!("7zipShell: cannot create {}: {error}", target.display());
-        return false;
+        return Attempt::Failed(format!(
+            "7zipShell: cannot create {}: {error}",
+            target.display()
+        ));
     }
 
     let mut request = ExtractRequest::new(archive, target);
@@ -260,60 +347,92 @@ fn extract_into(engine: &Engine, archive: &Path, target: &Path, password: &str) 
     request.overwrite = OverwriteMode::Overwrite;
     request.password = password.to_string();
 
-    println!("{} -> {}", archive.display(), target.display());
+    let line = format!("{} -> {}", archive.display(), target.display());
     match engine.extract(&request, &mut |_update| (), &Default::default()) {
         Ok(report) => {
             if report.output.exit_code == 0 {
-                println!("  done");
-                true
+                Attempt::Done(format!("{line}\n  done"))
             } else {
-                eprintln!("{}", report.output.stderr);
-                false
+                match classify(&report.output.stderr) {
+                    Attempt::NeedsPassword => Attempt::NeedsPassword,
+                    _ => Attempt::Failed(format!("{line}\n{}", report.output.stderr.trim())),
+                }
             }
         }
-        Err(error) => {
-            report(&error, archive);
-            false
-        }
+        Err(error) => match classify(&error.to_string()) {
+            Attempt::NeedsPassword => Attempt::NeedsPassword,
+            _ => Attempt::Failed(format!("{line}\n{error}")),
+        },
     }
 }
 
 /// Tests an archive and reports the result.
-fn test(engine: &Engine, archive: &Path, password: &str) -> bool {
+fn test(engine: &Engine, archive: &Path, password: &str) -> Attempt {
     if !archive.is_file() {
-        eprintln!("7zipShell: no such file: {}", archive.display());
-        return false;
+        return Attempt::Failed(format!("7zipShell: no such file: {}", archive.display()));
     }
     let request = SimpleRequest {
         archive: archive.to_path_buf(),
         password: password.to_string(),
         ..SimpleRequest::default()
     };
-    print!("testing {} ... ", archive.display());
+    let line = format!("testing {} ... ", archive.display());
     match engine.test(&request) {
         Ok(output) => {
             if output.exit_code == 0 {
-                println!("OK");
-                true
+                Attempt::Done(format!("{line}OK"))
             } else {
-                println!("FAILED");
-                eprintln!("{}", output.stderr);
-                false
+                match classify(&output.stderr) {
+                    Attempt::NeedsPassword => Attempt::NeedsPassword,
+                    _ => Attempt::Failed(format!("{line}\n{}", output.stderr.trim())),
+                }
             }
         }
-        Err(error) => {
-            println!();
-            report(&error, archive);
-            false
-        }
+        Err(error) => match classify(&error.to_string()) {
+            Attempt::NeedsPassword => Attempt::NeedsPassword,
+            _ => Attempt::Failed(format!("{line}\n{error}")),
+        },
     }
 }
 
-/// Prints the checksum of a file, like 7-Zip's `h` command.
-fn crc(engine: &Engine, method: &str, path: &Path) -> bool {
+/// Whether a failure is the archive asking for its password.
+fn classify(text: &str) -> Attempt {
+    let lower = text.to_ascii_lowercase();
+    if lower.contains("password") || lower.contains("encrypted") {
+        Attempt::NeedsPassword
+    } else {
+        Attempt::Failed(text.to_string())
+    }
+}
+
+/// Adds the paths to an archive of their own.
+fn add(engine: &Engine, archive: &Path, paths: &[PathBuf]) -> Attempt {
+    if paths.is_empty() {
+        return Attempt::Failed("7zipShell: nothing to add".to_string());
+    }
+    let mut request = zs_engine::CompressRequest::new(archive);
+    request.items = paths
+        .iter()
+        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect();
+    request.working_dir = paths
+        .first()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let line = format!(
+        "compressing {} item(s) into {}",
+        paths.len(),
+        archive.display()
+    );
+    match engine.compress(&request, &mut |_update| (), &Default::default()) {
+        Ok(_) => Attempt::Done(format!("{line}\n  done")),
+        Err(error) => Attempt::Failed(format!("{line}\n{error}")),
+    }
+}
+
+/// Computes and reports the hash of a file.
+fn crc(engine: &Engine, method: &str, path: &Path) -> Attempt {
     if !path.is_file() {
-        eprintln!("7zipShell: no such file: {}", path.display());
-        return false;
+        return Attempt::Failed(format!("7zipShell: no such file: {}", path.display()));
     }
     let args: Vec<std::ffi::OsString> = vec![
         "h".into(),
@@ -326,10 +445,10 @@ fn crc(engine: &Engine, method: &str, path: &Path) -> bool {
         stdout.extend_from_slice(chunk)
     }) {
         Ok(output) => {
-            // 7-Zip prints a table; keep the hash lines and drop the rest.
-            // 7-Zip prints a banner and a table.  Keep the lines that
+            // 7-Zip prints a banner and a table; keep the lines that
             // carry the hash: a long run of hex digits.
             let stdout = String::from_utf8_lossy(&stdout);
+            let mut hashes = String::new();
             for line in stdout.lines() {
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
@@ -340,57 +459,17 @@ fn crc(engine: &Engine, method: &str, path: &Path) -> bool {
                     && first.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
                     && first.chars().any(|c| c.is_ascii_alphanumeric());
                 if is_hash {
-                    println!("{trimmed}");
+                    hashes.push_str(trimmed);
+                    hashes.push('\n');
                 }
             }
-            output.exit_code == 0
+            if output.exit_code == 0 && !hashes.is_empty() {
+                Attempt::Done(hashes.trim_end().to_string())
+            } else {
+                Attempt::Failed(format!("7zipShell: cannot hash {}", path.display()))
+            }
         }
-        Err(error) => {
-            report(&error, path);
-            false
-        }
-    }
-}
-
-/// Compresses the given paths into one archive.
-fn add(engine: &Engine, archive: &Path, paths: &[PathBuf]) -> bool {
-    if paths.is_empty() {
-        eprintln!("7zipShell: nothing to compress");
-        return false;
-    }
-    let mut request = zs_engine::CompressRequest::new(archive);
-    request.items = paths
-        .iter()
-        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .collect();
-    request.working_dir = paths
-        .first()
-        .and_then(|p| p.parent().map(Path::to_path_buf));
-    println!(
-        "compressing {} item(s) into {}",
-        paths.len(),
-        archive.display()
-    );
-    match engine.compress(&request, &mut |_update| (), &Default::default()) {
-        Ok(_) => {
-            println!("  done");
-            true
-        }
-        Err(error) => {
-            report(&error, archive);
-            false
-        }
-    }
-}
-
-fn report(error: &EngineError, path: &Path) {
-    if matches!(error, EngineError::PasswordRequired) {
-        eprintln!(
-            "7zipShell: {} needs a password; open it in 7zipShell to enter one",
-            path.display()
-        );
-    } else {
-        eprintln!("7zipShell: {}: {error}", path.display());
+        Err(error) => Attempt::Failed(format!("7zipShell: {}: {error}", path.display())),
     }
 }
 
@@ -456,15 +535,13 @@ fn method_for_ext(extension: &str) -> Option<&'static str> {
 
 /// "SHA-256 -> file.sha256": writes `<hash> *<name>`, the format the
 /// common checksum tools use.
-fn crc_save(engine: &Engine, method: &str, path: &Path) -> bool {
+fn crc_save(engine: &Engine, method: &str, path: &Path) -> Attempt {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !path.is_file() {
-        eprintln!("7zipShell: no such file: {}", path.display());
-        return false;
+        return Attempt::Failed(format!("7zipShell: no such file: {}", path.display()));
     }
     let Some(hash) = hash_of(engine, method, &path) else {
-        eprintln!("7zipShell: cannot hash {}", path.display());
-        return false;
+        return Attempt::Failed(format!("7zipShell: cannot hash {}", path.display()));
     };
     let file = PathBuf::from(format!("{}{}", path.display(), hash_ext(method)));
     let name = path
@@ -473,27 +550,24 @@ fn crc_save(engine: &Engine, method: &str, path: &Path) -> bool {
         .unwrap_or_default();
     let line = format!("{hash} *{name}\n");
     match std::fs::write(&file, line) {
-        Ok(()) => {
-            println!("{} {}", file.display(), hash);
-            true
-        }
-        Err(error) => {
-            eprintln!("7zipShell: cannot write {}: {error}", file.display());
-            false
-        }
+        Ok(()) => Attempt::Done(format!("{} {}", file.display(), hash)),
+        Err(error) => Attempt::Failed(format!(
+            "7zipShell: cannot write {}: {error}",
+            file.display()
+        )),
     }
 }
 
 /// "Checksum : Test": every hash file next to `path` is recomputed and
 /// compared.  A file with no hash file beside it reports that.
-fn crc_check(engine: &Engine, path: &Path) -> bool {
+fn crc_check(engine: &Engine, path: &Path) -> Attempt {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !path.is_file() {
-        eprintln!("7zipShell: no such file: {}", path.display());
-        return false;
+        return Attempt::Failed(format!("7zipShell: no such file: {}", path.display()));
     }
     let mut checked = false;
     let mut ok = true;
+    let mut out = String::new();
     if let Some(parent) = path.parent() {
         let base = path.file_name().map(|n| n.to_string_lossy().into_owned());
         if let (Some(base), Ok(reader)) = (base, std::fs::read_dir(parent)) {
@@ -521,19 +595,25 @@ fn crc_check(engine: &Engine, path: &Path) -> bool {
                     .unwrap_or_default()
                     .to_lowercase();
                 if found == expected && !expected.is_empty() {
-                    println!("{} {}: OK", path.display(), method);
+                    out.push_str(&format!("{} {}: OK\n", path.display(), method));
                 } else {
-                    println!("{} {}: FAILED", path.display(), method);
+                    out.push_str(&format!("{} {}: FAILED\n", path.display(), method));
                     ok = false;
                 }
             }
         }
     }
     if !checked {
-        eprintln!("7zipShell: no checksum file for {}", path.display());
-        return false;
+        return Attempt::Failed(format!(
+            "7zipShell: no checksum file for {}",
+            path.display()
+        ));
     }
-    ok
+    if ok {
+        Attempt::Done(out.trim_end().to_string())
+    } else {
+        Attempt::Failed(out.trim_end().to_string())
+    }
 }
 
 /// A password prompt in a window of its own.
