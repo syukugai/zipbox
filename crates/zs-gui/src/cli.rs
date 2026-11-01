@@ -5,6 +5,7 @@
 //! window: they talk to the 7-Zip engine directly and report on the
 //! terminal, which is what the file manager shows in its own output.
 
+use gtk4::prelude::*;
 use std::path::{Path, PathBuf};
 use zs_engine::job::Engine;
 use zs_engine::{ExtractRequest, OverwriteMode, SimpleRequest};
@@ -135,8 +136,6 @@ fn paths(rest: &[String]) -> Vec<PathBuf> {
 /// hand: the symbols are looked up at run time, so a build for Wayland
 /// keeps the defaults.
 fn center(window: &gtk4::Window) {
-    use gtk4::prelude::*;
-
     // Let the window map and lay out before it is measured and moved.
     while gtk4::glib::MainContext::default().iteration(false) {}
 
@@ -252,109 +251,414 @@ fn center(window: &gtk4::Window) {
     }
 }
 
-/// The window of one extraction: the bar, the file it is on, how long
-/// it has been running and what is left of it, and a Cancel button.
-/// It opens when the action starts and stays until the work is done,
-/// whatever pops up in between - the password box is a window of its
-/// own.  The engine runs on this thread; the window is kept alive by
-/// pumping the events from the progress callback.
-struct ProgressUi {
-    window: gtk4::Window,
-    bar: gtk4::ProgressBar,
-    file: gtk4::Label,
-    clock: gtk4::Label,
-    started: std::time::Instant,
-    cancelled: std::rc::Rc<std::cell::Cell<bool>>,
+/// The numbers of the extraction window.  They live behind a shared
+/// handle because the clock that ticks them must reach them even while
+/// the password box holds up the work.
+struct Stats {
+    started: std::cell::Cell<std::time::Instant>,
+    percent: std::cell::Cell<i32>,
+    total: std::cell::Cell<u64>,
+    files: std::cell::Cell<u32>,
+    errors: std::cell::Cell<u32>,
+    /// The work is over: the clock stops where it stands.
+    frozen: std::cell::Cell<bool>,
 }
 
-impl ProgressUi {
-    fn new(title: &str) -> ProgressUi {
-        use gtk4::prelude::*;
+/// The fields of the window: what has been done on the left, what it is
+/// doing on the right - the layout of the Windows progress window.
+#[derive(Clone)]
+struct Fields {
+    elapsed: gtk4::Label,
+    remain: gtk4::Label,
+    files: gtk4::Label,
+    errors_title: gtk4::Label,
+    errors: gtk4::Label,
+    total: gtk4::Label,
+    speed: gtk4::Label,
+    processed: gtk4::Label,
+    bar: gtk4::ProgressBar,
+}
 
+/// The window of one extraction, laid out like the progress window of
+/// the Windows 7-Zip: the title carries the percentage and the archive,
+/// the fields say what has been done and what is left, the record lists
+/// the failures the way the Windows program numbers them, and the
+/// buttons are its buttons - to the background, pause, cancel, and
+/// close when the work is over.
+struct ExtractWindow {
+    window: gtk4::Window,
+    fields: Fields,
+    record: gtk4::TextView,
+    record_scroll: gtk4::ScrolledWindow,
+    pause: gtk4::Button,
+    background: gtk4::Button,
+    cancel: gtk4::Button,
+    token: zs_engine::job::CancelToken,
+    /// Once the work is over the Cancel button becomes Close (C), and
+    /// what it does changes with it.
+    finished: std::rc::Rc<std::cell::Cell<bool>>,
+    stats: std::rc::Rc<Stats>,
+    path: std::cell::RefCell<String>,
+    last_file: std::cell::RefCell<String>,
+}
+
+impl ExtractWindow {
+    fn new() -> ExtractWindow {
         let window = gtk4::Window::builder()
-            .title(title)
-            .default_width(480)
+            .title(t("Extracting"))
+            .default_width(580)
             .resizable(false)
             .build();
 
         let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        outer.set_margin_top(12);
-        outer.set_margin_bottom(12);
+        outer.set_margin_top(10);
+        outer.set_margin_bottom(10);
         outer.set_margin_start(12);
         outer.set_margin_end(12);
 
+        // The numbers, in the two columns of the Windows window.  The
+        // values hug the column after them, like the numbers there.
+        let grid = gtk4::Grid::new();
+        grid.set_column_spacing(36);
+        grid.set_row_spacing(2);
+        let field = |row: i32, column: i32, key: &str| -> (gtk4::Label, gtk4::Label) {
+            let name = gtk4::Label::new(Some(key));
+            name.set_xalign(0.0);
+            let value = gtk4::Label::new(None);
+            value.set_xalign(1.0);
+            value.set_hexpand(true);
+            grid.attach(&name, column, row, 1, 1);
+            grid.attach(&value, column + 1, row, 1, 1);
+            (name, value)
+        };
+        let (_, elapsed) = field(0, 0, &t("Elapsed time:"));
+        let (_, remain) = field(1, 0, &t("Remaining time:"));
+        let (_, files) = field(2, 0, &t("Files:"));
+        let (errors_title, errors) = field(3, 0, &t("Errors:"));
+        let (_, total) = field(0, 2, &t("Total size:"));
+        let (_, speed) = field(1, 2, &t("Speed:"));
+        let (_, processed) = field(2, 2, &t("Processed:"));
+        // The last two rows belong to compression.  Extraction leaves
+        // them empty, the way the Windows window shows them.
+        for (row, key) in [(3, t("Compressed size:")), (4, t("Ratio:"))] {
+            let name = gtk4::Label::new(Some(&key));
+            name.set_xalign(0.0);
+            grid.attach(&name, 2, row, 1, 1);
+        }
+        outer.append(&grid);
+
         let bar = gtk4::ProgressBar::new();
-        bar.set_show_text(true);
         outer.append(&bar);
 
-        let file = gtk4::Label::new(None);
-        file.set_xalign(0.0);
-        file.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
-        outer.append(&file);
+        // The record of failures: one numbered entry per error.  It
+        // grows its frame with the first entry, the way the record of
+        // the Windows window shows itself when there is something to
+        // read, and stays bare while there is not.
+        let record = gtk4::TextView::new();
+        record.set_editable(false);
+        record.set_cursor_visible(false);
+        record.set_wrap_mode(gtk4::WrapMode::WordChar);
+        let record_scroll = gtk4::ScrolledWindow::new();
+        record_scroll.set_child(Some(&record));
+        record_scroll.set_min_content_height(120);
+        record_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+        outer.append(&record_scroll);
 
-        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let clock = gtk4::Label::new(None);
-        clock.set_xalign(0.0);
-        clock.set_hexpand(true);
-        let cancel = gtk4::Button::with_label(&crate::i18n::t("Cancel"));
-        row.append(&clock);
-        row.append(&cancel);
-        outer.append(&row);
+        let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        buttons.set_halign(gtk4::Align::End);
+        let background = gtk4::Button::with_label(&t("Background (B)"));
+        let pause = gtk4::Button::with_label(&t("Pause (P)"));
+        let cancel = gtk4::Button::with_label(&t("Cancel"));
+        buttons.append(&background);
+        buttons.append(&pause);
+        buttons.append(&cancel);
+        outer.append(&buttons);
+
+        let fields = Fields {
+            elapsed,
+            remain,
+            files,
+            errors_title,
+            errors,
+            total,
+            speed,
+            processed,
+            bar,
+        };
 
         window.set_child(Some(&outer));
-
-        let cancelled = std::rc::Rc::new(std::cell::Cell::new(false));
-        {
-            let cancelled = cancelled.clone();
-            let window = window.clone();
-            cancel.connect_clicked(move |_| {
-                cancelled.set(true);
-                window.close();
-            });
-        }
         window.present();
         center(&window);
 
-        ProgressUi {
+        let token = zs_engine::job::CancelToken::new();
+        let finished = std::rc::Rc::new(std::cell::Cell::new(false));
+        {
+            // The work goes on behind the scenes; the window comes back
+            // at the end when the record has something to read.
+            let window = window.clone();
+            background.connect_clicked(move |_| {
+                window.set_visible(false);
+            });
+        }
+        {
+            let token = token.clone();
+            let pause = pause.clone();
+            pause.connect_clicked(move |button| {
+                if token.is_paused() {
+                    token.resume();
+                    button.set_label(&t("Pause (P)"));
+                } else {
+                    token.pause();
+                    button.set_label(&t("Resume (P)"));
+                }
+            });
+        }
+        {
+            // Cancel while the work runs; once it is over the button is
+            // Close (C) and closes the window instead.
+            let token = token.clone();
+            let window = window.clone();
+            let finished = finished.clone();
+            cancel.connect_clicked(move |_| {
+                if finished.get() {
+                    window.close();
+                } else {
+                    token.cancel();
+                }
+            });
+        }
+        {
+            // The close button of the title bar is another way to say
+            // Cancel while the work runs - the window then goes when the
+            // work has stopped, not before.
+            let token = token.clone();
+            let finished = finished.clone();
+            window.connect_close_request(move |_| {
+                if finished.get() {
+                    gtk4::glib::Propagation::Proceed
+                } else {
+                    token.cancel();
+                    gtk4::glib::Propagation::Stop
+                }
+            });
+        }
+
+        let stats = std::rc::Rc::new(Stats {
+            started: std::cell::Cell::new(std::time::Instant::now()),
+            percent: std::cell::Cell::new(0),
+            total: std::cell::Cell::new(0),
+            files: std::cell::Cell::new(0),
+            errors: std::cell::Cell::new(0),
+            frozen: std::cell::Cell::new(false),
+        });
+
+        // The clock ticks by itself: the elapsed time keeps running even
+        // while the password box has the work on hold, the way the clock
+        // of the Windows window counts through the prompt.
+        {
+            let fields = fields.clone();
+            let stats = stats.clone();
+            gtk4::glib::timeout_add_seconds_local(1, move || {
+                render(&fields, &stats);
+                gtk4::glib::ControlFlow::Continue
+            });
+        }
+
+        ExtractWindow {
             window,
-            bar,
-            file,
-            clock,
-            started: std::time::Instant::now(),
-            cancelled,
+            fields,
+            record,
+            record_scroll,
+            pause,
+            background,
+            cancel,
+            token,
+            finished,
+            stats,
+            path: std::cell::RefCell::new(String::new()),
+            last_file: std::cell::RefCell::new(String::new()),
         }
     }
 
-    /// Shows a progress report and keeps the window answering.
-    fn update(&self, percent: i32, file: &str) {
-        self.bar.set_fraction(percent.clamp(0, 100) as f64 / 100.0);
-        self.file.set_text(file);
-        let elapsed = self.started.elapsed().as_secs();
-        let estimate = if percent > 0 {
-            Some(elapsed.saturating_mul(100) / percent as u64)
+    /// Starts the work on one archive: the title, the totals, the clock.
+    fn start_archive(&self, path: &str, total: u64) {
+        self.stats.started.set(std::time::Instant::now());
+        self.stats.percent.set(0);
+        self.stats.files.set(0);
+        self.stats.total.set(total);
+        *self.last_file.borrow_mut() = String::new();
+        *self.path.borrow_mut() = path.to_string();
+        self.fields.total.set_text(&if total > 0 {
+            stat_size(total)
         } else {
-            None
-        };
-        self.clock.set_text(&match estimate {
-            Some(left) => crate::i18n::format(
-                "%1 elapsed, about %2 left",
-                &[&clock_text(elapsed), &clock_text(left)],
-            ),
-            None => crate::i18n::format("%1 elapsed", &[&clock_text(elapsed)]),
+            String::new()
         });
+        self.tick(0);
+    }
+
+    /// The size of what is inside the archive, once it is known.
+    fn set_total(&self, total: u64) {
+        self.stats.total.set(total);
+        self.fields.total.set_text(&stat_size(total));
+    }
+
+    /// A file is being written: it counts, and the numbers follow it.
+    fn progress(&self, percent: i32, file: &str) {
+        if self.last_file.borrow().as_str() != file {
+            *self.last_file.borrow_mut() = file.to_string();
+            self.stats.files.set(self.stats.files.get() + 1);
+        }
+        self.tick(percent);
+    }
+
+    /// The numbers of the window, and the title with them.
+    fn tick(&self, percent: i32) {
+        self.stats.percent.set(percent);
+        render(&self.fields, &self.stats);
+        let percent = percent.clamp(0, 100);
+        self.window.set_title(Some(&format!(
+            "{percent}% {} {}",
+            t("Extracting"),
+            self.path.borrow()
+        )));
         while gtk4::glib::MainContext::default().iteration(false) {}
     }
 
+    /// One numbered entry in the record of failures: what failed and
+    /// what the engine said about it.
+    fn log_error(&self, file: &str, message: &str) {
+        self.stats.errors.set(self.stats.errors.get() + 1);
+        let number = self.stats.errors.get();
+        self.fields.errors_title.set_visible(true);
+        self.fields.errors.set_visible(true);
+        self.fields.errors.set_text(&number.to_string());
+        self.record_scroll.set_has_frame(true);
+
+        let mut text = format!("{number}  {file}\n");
+        for line in message.lines().filter(|line| !line.trim().is_empty()) {
+            text.push_str(&format!("  {}\n", t(line.trim())));
+        }
+        let buffer = self.record.buffer();
+        let mut end = buffer.end_iter();
+        buffer.insert(&mut end, &text);
+        self.record.scroll_to_iter(&mut end, 0.0, false, 0.0, 0.0);
+        while gtk4::glib::MainContext::default().iteration(false) {}
+    }
+
+    fn was_cancelled(&self) -> bool {
+        self.token.is_cancelled()
+    }
+
+    fn token(&self) -> zs_engine::job::CancelToken {
+        self.token.clone()
+    }
+
+    /// The work is over.  The record says what happened: with errors
+    /// the window stays up with it - and the button becomes Close (C),
+    /// which closes it - and the program waits for that, otherwise
+    /// returning from `main` would take the window with it.  Without
+    /// errors the window goes at once and the file manager takes over.
+    fn finish(&self, keep: bool) {
+        self.finished.set(true);
+        if !self.was_cancelled() {
+            // The Windows window ends at 100% whether the work went
+            // well or not.
+            self.tick(100);
+        }
+        self.stats.frozen.set(true);
+        self.pause.set_visible(false);
+        self.background.set_visible(false);
+        self.cancel.set_label(&t("Close (C)"));
+        if !keep {
+            self.close();
+            return;
+        }
+        self.window.set_visible(true);
+        let loop_handle = gtk4::glib::MainLoop::new(None, false);
+        {
+            let loop_handle = loop_handle.clone();
+            self.window.connect_close_request(move |_| {
+                loop_handle.quit();
+                gtk4::glib::Propagation::Proceed
+            });
+        }
+        loop_handle.run();
+    }
+
     fn close(&self) {
-        use gtk4::prelude::GtkWindowExt as _;
+        self.window.set_visible(false);
         self.window.close();
         while gtk4::glib::MainContext::default().iteration(false) {}
     }
 }
 
-/// `mm:ss` for the progress window.
+/// The numbers of the window, from the shared stats.
+fn render(fields: &Fields, stats: &Stats) {
+    if stats.frozen.get() {
+        return;
+    }
+    let percent = stats.percent.get().clamp(0, 100) as u64;
+    let elapsed = stats.started.get().elapsed().as_secs();
+    let done = stats.total.get() * percent / 100;
+    fields.bar.set_fraction(percent as f64 / 100.0);
+    fields.elapsed.set_text(&clock_text(elapsed));
+    fields
+        .remain
+        .set_text(&match (elapsed * 100).checked_div(percent) {
+            Some(whole) => clock_text(whole.saturating_sub(elapsed)),
+            None => String::new(),
+        });
+    fields.processed.set_text(&stat_size(done));
+    fields.speed.set_text(&if done > 0 && elapsed > 0 {
+        format!("{}/s", stat_size(done / elapsed))
+    } else {
+        String::new()
+    });
+    fields.files.set_text(&stats.files.get().to_string());
+    fields.errors.set_text(&stats.errors.get().to_string());
+}
+
+/// `hh:mm:ss` for the clocks of the window.
 fn clock_text(seconds: u64) -> String {
-    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+    format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600,
+        (seconds / 60) % 60,
+        seconds % 60
+    )
+}
+
+/// The sizes of the window, the way the Windows program shows them:
+/// "869 MB", "512 bytes", "0".
+fn stat_size(bytes: u64) -> String {
+    if bytes == 0 {
+        return "0".to_string();
+    }
+    const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
+    let mut value = bytes;
+    let mut unit = 0;
+    while value >= 1024 && unit + 1 < UNITS.len() {
+        value /= 1024;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} bytes")
+    } else {
+        format!("{value} {}", UNITS[unit])
+    }
+}
+
+/// The path in the title of the window, shortened in the middle the way
+/// the Windows title bar shows it: "...Dow ... 4NT72l647C2C392.7z".
+fn middle_elided(text: &str, max: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max {
+        return text.to_string();
+    }
+    let keep = (max - 5) / 2;
+    let head: String = chars[..keep].iter().collect();
+    let tail: String = chars[chars.len() - keep..].iter().collect();
+    format!("{head} ... {tail}")
 }
 
 /// Brings the file manager to the front with `paths` selected, the way
@@ -439,141 +743,57 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
         }
     };
 
-    // The actions that can meet an encrypted archive settle the
-    // password first: the box for it is alone on the screen and goes
-    // away before any work starts.
+    // The extraction opens its window at once and runs behind it; a
+    // password is asked for inside the work and the box closes the
+    // moment the user confirms, right or wrong - the record in the
+    // window says what happened, the way the Windows program does.
     let extracts = matches!(
         action,
         Action::ExtractHere(_) | Action::ExtractToName(_) | Action::ExtractDialog(_)
     );
-    let can_ask = matches!(
-        action,
-        Action::ExtractHere(_)
-            | Action::ExtractToName(_)
-            | Action::ExtractDialog(_)
-            | Action::Test(_)
-    );
-    let archives: Vec<PathBuf> = match &action {
-        Action::ExtractHere(archives)
-        | Action::ExtractToName(archives)
-        | Action::ExtractDialog(archives)
-        | Action::Test(archives) => archives.clone(),
-        _ => Vec::new(),
-    };
-
-    let mut password = password.to_string();
-    if menu_ui && can_ask {
-        match settle_password(&engine, &archives, password.clone()) {
-            Some(answer) => password = answer,
-            None => {
-                return 1;
-            }
-        }
-    }
-
-    // Only now the work begins, in a window of its own.
     let operation = if menu_ui && extracts {
-        Some(ProgressUi::new(&t("Extracting...")))
+        Some(ExtractWindow::new())
     } else {
         None
     };
 
-    let mut asked = false;
-    loop {
-        match perform(&engine, &action, &password, operation.as_ref()) {
-            Attempt::Done(text) => {
-                if let Some(operation) = &operation {
-                    operation.close();
-                }
-                // A working extraction is shown by the file manager
-                // raising itself with the files selected; a dialog that
-                // only says "done" would have nothing to add.
-                if !(menu_ui && extracts) {
-                    finish(&text, false, menu_ui);
-                }
-                return 0;
+    let mut password = password.to_string();
+    let attempt = perform(&engine, &action, &mut password, operation.as_ref());
+
+    // A clean extraction goes back to the file manager, which raises
+    // itself with the files selected; one with errors leaves the window
+    // open so its record can be read.
+    match attempt {
+        Attempt::Done(text) => {
+            match &operation {
+                Some(window) => window.finish(false),
+                None => finish(&text, false, menu_ui),
             }
-            Attempt::Failed(text) => {
-                if let Some(operation) = &operation {
-                    operation.close();
-                }
-                finish(&text, true, menu_ui);
-                return 1;
+            0
+        }
+        Attempt::Failed(text) => {
+            match &operation {
+                // The record in the window says what went wrong: the
+                // window stays until the user has read it.
+                Some(window) => window.finish(true),
+                None => finish(&text, true, menu_ui),
             }
-            Attempt::NeedsPassword => {
-                if !can_ask || !menu_ui {
-                    eprintln!(
-                        "7zipShell: the archive needs a password; run again with --password <pw>"
-                    );
-                    return 1;
-                }
-                // The box never shares the screen with the work: it
-                // closes first, and the window reopens behind the next
-                // attempt.
-                if let Some(operation) = &operation {
-                    operation.close();
-                }
-                let message = if asked {
-                    t("Wrong password - try again")
-                } else {
-                    t("Enter the password")
-                };
-                match ask_password(&message, None) {
-                    Some(answer) => {
-                        password = answer;
-                        asked = true;
-                    }
-                    None => {
-                        finish(
-                            &t("Cancelled: this archive needs a password."),
-                            true,
-                            menu_ui,
-                        );
-                        return 1;
-                    }
-                }
-            }
+            1
+        }
+        Attempt::NeedsPassword => {
+            // Only the command line reaches here: menu mode asks for the
+            // password inside the work instead.
+            eprintln!("7zipShell: the archive needs a password; run again with --password <pw>");
+            1
         }
     }
 }
 
-/// What a probe of an archive found.
-enum Probe {
-    /// The password works, or none is needed.
-    Ok,
-    /// The archive needs a password, or not this one.
-    NeedsPassword,
-    /// Something else is wrong; the extraction itself will say what.
-    Other,
-}
-
-/// Asks for the password before anything opens: the box for it is the
-/// only window on the screen and goes away the moment the password is
-/// typed.  Each archive is checked with a listing, which reads headers
-/// only - the answer is known before the work starts.  Returns the
-/// password to use, or None when the user cancelled.
-fn settle_password(engine: &Engine, archives: &[PathBuf], mut password: String) -> Option<String> {
-    let mut asked = false;
-    'archives: for archive in archives {
-        loop {
-            match probe(engine, archive, &password) {
-                Probe::Ok => {
-                    continue 'archives;
-                }
-                Probe::Other => continue 'archives,
-                Probe::NeedsPassword => {
-                    let message = if asked {
-                        t("Wrong password - try again")
-                    } else {
-                        t("Enter the password")
-                    };
-                    password = ask_password(&message, None)?;
-                    asked = true;
-                }
-            }
-        }
-    }
-    Some(password)
+/// What a probe of an archive found: whether it wants a password, and
+/// the size of what is inside when the listing can read it.
+struct Probe {
+    needs_password: bool,
+    total: u64,
 }
 
 /// Whether an archive accepts the password: a listing reads the headers
@@ -585,15 +805,15 @@ fn probe(engine: &Engine, archive: &Path, password: &str) -> Probe {
         Ok(entries) => {
             // Entries can be encrypted while the header is not; they
             // need the password just the same.
-            if password.is_empty() && entries.iter().any(|entry| entry.encrypted) {
-                Probe::NeedsPassword
-            } else {
-                Probe::Ok
+            let needs_password = password.is_empty() && entries.iter().any(|entry| entry.encrypted);
+            Probe {
+                needs_password,
+                total: entries.iter().map(|entry| entry.size).sum(),
             }
         }
-        Err(error) => match classify(&error.to_string()) {
-            Attempt::NeedsPassword => Probe::NeedsPassword,
-            _ => Probe::Other,
+        Err(error) => Probe {
+            needs_password: matches!(classify(&error.to_string()), Attempt::NeedsPassword),
+            total: 0,
         },
     }
 }
@@ -614,12 +834,12 @@ fn finish(text: &str, error: bool, menu_ui: bool) {
     }
 }
 
-/// Runs one action once; the password loop in [`run`] retries.
+/// Runs one action once; the password may change along the way.
 fn perform(
     engine: &Engine,
     action: &Action,
-    password: &str,
-    operation: Option<&ProgressUi>,
+    password: &mut String,
+    operation: Option<&ExtractWindow>,
 ) -> Attempt {
     let mut out = String::new();
     macro_rules! push {
@@ -631,6 +851,7 @@ fn perform(
 
     match action {
         Action::ExtractHere(archives) | Action::ExtractDialog(archives) => {
+            let mut failed = false;
             for archive in archives {
                 let target = archive
                     .parent()
@@ -638,11 +859,19 @@ fn perform(
                     .unwrap_or_else(|| PathBuf::from("."));
                 match extract_into(engine, archive, &target, password, operation) {
                     Attempt::Done(text) => push!(text),
+                    Attempt::Failed(text) => {
+                        push!(text);
+                        failed = true;
+                    }
                     other => return other,
                 }
             }
+            if failed {
+                return Attempt::Failed(t("The extraction finished with errors"));
+            }
         }
         Action::ExtractToName(archives) => {
+            let mut failed = false;
             for archive in archives {
                 let target = archive
                     .parent()
@@ -658,8 +887,15 @@ fn perform(
                     .unwrap_or_else(|| PathBuf::from("extracted"));
                 match extract_into(engine, archive, &target, password, operation) {
                     Attempt::Done(text) => push!(text),
+                    Attempt::Failed(text) => {
+                        push!(text);
+                        failed = true;
+                    }
                     other => return other,
                 }
+            }
+            if failed {
+                return Attempt::Failed(t("The extraction finished with errors"));
             }
         }
         Action::Test(archives) => {
@@ -715,32 +951,119 @@ fn perform(
     }
 }
 
+/// A failure of the work: the record of the window takes it when there
+/// is a window, the caller's report otherwise.
+fn record_or_fail(operation: Option<&ExtractWindow>, archive: &Path, text: String) -> Attempt {
+    match operation {
+        Some(ui) => {
+            ui.log_error(&archive.display().to_string(), &text);
+            Attempt::Failed(t("The extraction finished with errors"))
+        }
+        None => Attempt::Failed(text),
+    }
+}
+
+/// The record of one failed run, the way the Windows window lists it:
+/// one numbered entry per error, with the file it happened to and what
+/// the engine said about it.
+/// Splits the engine's account of a failed run into record entries:
+/// what failed, and what the engine said about it.  The summary block
+/// at the end (`ERRORS:` with category names such as `Headers Error`)
+/// is dropped: it names the engine's internal error classes and says
+/// nothing a user can act on - the lines above already do.
+fn split_failures(stderr: &str) -> Vec<(String, Vec<String>)> {
+    let mut entries: Vec<(String, Vec<String>)> = Vec::new();
+    let mut preamble: Vec<&str> = Vec::new();
+    let mut summary = false;
+    for line in stderr.lines().map(str::trim) {
+        if line.is_empty() {
+            continue;
+        }
+        if line == "ERRORS:" || line == "WARNINGS:" {
+            summary = true;
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("ERROR: ") {
+            // "ERROR: <message> : <file>" names the file it stopped on;
+            // "ERROR: <path>" is the archive itself, and what follows
+            // the line says what happened to it.
+            summary = false;
+            match rest.rsplit_once(" : ") {
+                Some((message, file)) => {
+                    entries.push((file.to_string(), vec![message.to_string()]))
+                }
+                None => entries.push((rest.to_string(), Vec::new())),
+            }
+        } else if summary {
+            // One of the category lines of the summary block.
+        } else if let Some((_, message)) = entries.last_mut() {
+            message.push(line.to_string());
+        } else {
+            // Banner talk before the first error is not about the work.
+            preamble.push(line);
+        }
+    }
+    if entries.is_empty() {
+        // Nothing the engine framed as an error: its whole account is
+        // the entry.
+        let text = preamble.join("\n");
+        if !text.is_empty() {
+            entries.push((String::new(), vec![text]));
+        }
+    }
+    entries
+}
+
+/// One numbered entry per failure of `stderr` in the record of `ui`.
+fn record_failures(ui: &ExtractWindow, archive: &Path, stderr: &str) {
+    for (file, message) in split_failures(stderr) {
+        let file = if file.is_empty() {
+            archive.display().to_string()
+        } else {
+            file
+        };
+        ui.log_error(&file, &message.join("\n"));
+    }
+}
+
 /// Extracts one archive into `target`, keeping the folder structure and
 /// overwriting silently - the same as 7-Zip's own shell extension.
+///
+/// In menu mode the whole run happens behind the processing window:
+/// the window opens before the work starts, and its record lists what
+/// fails the way the progress window of the Windows program does.  A
+/// password is asked for in a box over the window when the archive
+/// needs one; the box closes the moment the user confirms - right or
+/// wrong - so it never covers what happens next.
 fn extract_into(
     engine: &Engine,
     archive: &Path,
     target: &Path,
-    password: &str,
-    operation: Option<&ProgressUi>,
+    password: &mut String,
+    operation: Option<&ExtractWindow>,
 ) -> Attempt {
     if !archive.is_file() {
-        return Attempt::Failed(format!("7zipShell: no such file: {}", archive.display()));
+        return record_or_fail(
+            operation,
+            archive,
+            format!("7zipShell: no such file: {}", archive.display()),
+        );
     }
     if let Err(error) = std::fs::create_dir_all(target) {
-        return Attempt::Failed(format!(
-            "7zipShell: cannot create {}: {error}",
-            target.display()
-        ));
+        return record_or_fail(
+            operation,
+            archive,
+            format!("7zipShell: cannot create {}: {error}", target.display()),
+        );
     }
 
-    let mut request = ExtractRequest::new(archive, target);
-    request.restore_paths = true;
-    request.overwrite = OverwriteMode::Overwrite;
-    request.password = password.to_string();
-
-    let line = format!("{} -> {}", archive.display(), target.display());
     let Some(ui) = operation else {
+        // The command line: no windows, the caller reports the result.
+        let mut request = ExtractRequest::new(archive, target);
+        request.restore_paths = true;
+        request.overwrite = OverwriteMode::Overwrite;
+        request.password = password.clone();
+        let line = format!("{} -> {}", archive.display(), target.display());
         return match engine.extract(&request, &mut |_update| (), &Default::default()) {
             Ok(report) if report.output.exit_code == 0 => Attempt::Done(format!("{line}\n  done")),
             Ok(report) => match classify(&report.output.stderr) {
@@ -754,47 +1077,94 @@ fn extract_into(
         };
     };
 
-    // The window of the operation shows the progress, and what is
-    // written is remembered so the file manager can be raised with the
-    // files selected when it is done.
-    let cancel = zs_engine::job::CancelToken::new();
-    let mut written: Vec<PathBuf> = Vec::new();
-    let result = {
-        let mut on_progress = |progress: &zs_engine::progress::Progress| {
-            let name = progress.file.split('/').next().unwrap_or("");
-            if !name.is_empty() {
-                let path = target.join(name);
-                if !written.contains(&path) {
-                    written.push(path);
+    // The window opens with what is known about the archive; the size
+    // inside it follows when the listing can read it.
+    let display = archive.display().to_string();
+    let listing = probe(engine, archive, password);
+    let size = std::fs::metadata(archive)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    ui.start_archive(
+        &middle_elided(&display, 40),
+        if listing.total > 0 {
+            listing.total
+        } else {
+            size
+        },
+    );
+
+    // The archive needs a password: the box over the window takes it
+    // and closes the moment the user confirms - right or wrong - and
+    // the work goes on with what was typed.
+    if listing.needs_password {
+        match ask_password("", Some(&ui.window)) {
+            Some(answer) => {
+                *password = answer;
+                let listing = probe(engine, archive, password);
+                if listing.total > 0 {
+                    ui.set_total(listing.total);
                 }
             }
-            ui.update(progress.percent, &progress.file);
-            if ui.cancelled.get() {
+            None => return Attempt::Done(t("Cancelled")),
+        }
+    }
+
+    // What is written is remembered so the file manager can be raised
+    // with the files selected when the work is done.
+    let cancel = ui.token();
+    let mut written: Vec<PathBuf> = Vec::new();
+    let mut last_file = String::new();
+    let result = {
+        let mut request = ExtractRequest::new(archive, target);
+        request.restore_paths = true;
+        request.overwrite = OverwriteMode::Overwrite;
+        request.password = password.clone();
+
+        let mut on_progress = |progress: &zs_engine::progress::Progress| {
+            if progress.file != last_file {
+                last_file = progress.file.clone();
+                let name = progress.file.split('/').next().unwrap_or("");
+                if !name.is_empty() {
+                    let path = target.join(name);
+                    if !written.contains(&path) {
+                        written.push(path);
+                    }
+                }
+            }
+            ui.progress(progress.percent, &progress.file);
+            if ui.was_cancelled() {
                 cancel.cancel();
             }
         };
         engine.extract(&request, &mut on_progress, &cancel)
     };
 
-    if ui.cancelled.get() {
+    if ui.was_cancelled() {
         return Attempt::Done(t("Cancelled"));
     }
+
     match result {
-        Ok(report) => {
-            if report.output.exit_code == 0 {
-                select_in_file_manager(&written);
-                Attempt::Done(format!("{line}\n  done"))
-            } else {
-                match classify(&report.output.stderr) {
-                    Attempt::NeedsPassword => Attempt::NeedsPassword,
-                    _ => Attempt::Failed(format!("{line}\n{}", report.output.stderr.trim())),
-                }
-            }
+        Ok(report) if report.output.exit_code == 0 => {
+            select_in_file_manager(&written);
+            Attempt::Done(String::new())
         }
-        Err(error) => match classify(&error.to_string()) {
-            Attempt::NeedsPassword => Attempt::NeedsPassword,
-            _ => Attempt::Failed(format!("{line}\n{error}")),
-        },
+        Ok(report) => {
+            record_failures(ui, archive, &report.output.stderr);
+            Attempt::Failed(t("The extraction finished with errors"))
+        }
+        Err(error) => {
+            // The record gets what the engine said about the files of
+            // this run - the decorated error around it only repeats that
+            // in other words and reads like a leftover.
+            let raw = match &error {
+                zs_engine::EngineError::CommandFailed { stderr, .. } => stderr.clone(),
+                zs_engine::EngineError::OpenFailed(msg) => msg.clone(),
+                zs_engine::EngineError::PasswordRequired(text) => text.clone(),
+                other => other.to_string(),
+            };
+            record_failures(ui, archive, &raw);
+            Attempt::Failed(t("The extraction finished with errors"))
+        }
     }
 }
 
@@ -1048,28 +1418,26 @@ fn crc_check(engine: &Engine, path: &Path) -> Attempt {
     }
 }
 
-/// A password prompt in a window of its own.
+/// A password prompt in a window of its own, laid out like the box of
+/// the Windows program: the entry, the "show password" check box, OK
+/// and Cancel.
 ///
-/// The file manager menus call this instead of a system dialog tool:
-/// the window is a proper application window, so the window manager
-/// brings it to the front instead of leaving it behind whatever else is
-/// on screen.  `message` is shown above the entry - a wrong password on
-/// the previous try says so here.  The answer goes to stdout; an empty
-/// answer or a closed window means the user cancelled.
+/// The box has one job - to take the password.  The moment there is an
+/// answer, or the user backs out, its window is closed before this
+/// returns: the work behind it must never be covered by a box that has
+/// already served its purpose.
 fn ask_password(message: &str, parent: Option<&gtk4::Window>) -> Option<String> {
-    use gtk4::prelude::*;
-
     gtk4::init().ok()?;
 
     let window = gtk4::Window::builder()
-        .title("7zipShell")
-        .default_width(420)
+        .title(t("Enter password"))
+        .default_width(380)
+        .default_height(176)
         .resizable(false)
         .build();
-
-    window.set_default_size(420, -1);
-    // The password box belongs to the operation window and goes away the
-    // moment the password is typed.
+    // The box of the Windows program has a fixed size: neither the text
+    // nor the check box may stretch it.
+    window.set_size_request(380, 176);
     if let Some(parent) = parent {
         window.set_transient_for(Some(parent));
         window.set_modal(true);
@@ -1078,40 +1446,56 @@ fn ask_password(message: &str, parent: Option<&gtk4::Window>) -> Option<String> 
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     outer.set_margin_top(14);
     outer.set_margin_bottom(14);
-    outer.set_margin_start(14);
-    outer.set_margin_end(14);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
 
     let text = if message.trim().is_empty() {
-        crate::i18n::t("Enter the password")
+        t("Enter password:")
     } else {
         message.to_string()
     };
     let label = gtk4::Label::new(Some(&text));
     label.set_xalign(0.0);
+    // The label wraps instead of widening the box.
     label.set_wrap(true);
+    label.set_max_width_chars(34);
     outer.append(&label);
 
-    let entry = gtk4::PasswordEntry::new();
-    entry.set_show_peek_icon(true);
+    let entry = gtk4::Entry::new();
+    entry.set_visibility(false);
+    // A fixed column count: without it the entry sizes itself after the
+    // text in it, and the box is a different width with every answer.
+    entry.set_width_chars(24);
     entry.set_activates_default(true);
     outer.append(&entry);
 
-    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    buttons.set_halign(gtk4::Align::End);
-    let cancel = gtk4::Button::with_label(&crate::i18n::t("Cancel"));
-    let ok = gtk4::Button::with_label(&crate::i18n::t("OK"));
+    // "Show password (S)": the check box of the Windows box.
+    let show = gtk4::CheckButton::with_label(&t("Show password (S)"));
+    {
+        let entry = entry.clone();
+        show.connect_toggled(move |button| entry.set_visibility(button.is_active()));
+    }
+    outer.append(&show);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    buttons.set_halign(gtk4::Align::Center);
+    let ok = gtk4::Button::with_label(&t("OK"));
     ok.add_css_class("suggested-action");
-    buttons.append(&cancel);
+    let cancel = gtk4::Button::with_label(&t("Cancel"));
     buttons.append(&ok);
+    buttons.append(&cancel);
     outer.append(&buttons);
     window.set_child(Some(&outer));
     window.set_default_widget(Some(&ok));
 
     let answer: std::rc::Rc<std::cell::RefCell<Option<String>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
+    let done = std::rc::Rc::new(std::cell::Cell::new(false));
     let loop_handle = gtk4::glib::MainLoop::new(None, false);
     {
+        // OK, or the Enter key: whatever was typed is the answer.
         let answer = answer.clone();
+        let done = done.clone();
         let loop_handle = loop_handle.clone();
         let entry = entry.clone();
         ok.connect_clicked(move |_| {
@@ -1120,24 +1504,30 @@ fn ask_password(message: &str, parent: Option<&gtk4::Window>) -> Option<String> 
             let text = entry.text().to_string();
             if !text.trim().is_empty() {
                 *answer.borrow_mut() = Some(text);
+                done.set(true);
                 loop_handle.quit();
             }
         });
     }
     {
         let answer = answer.clone();
+        let done = done.clone();
         let loop_handle = loop_handle.clone();
         cancel.connect_clicked(move |_| {
             *answer.borrow_mut() = None;
+            done.set(true);
             loop_handle.quit();
         });
     }
     {
         let answer = answer.clone();
+        let done = done.clone();
         let loop_handle = loop_handle.clone();
         window.connect_close_request(move |_| {
-            *answer.borrow_mut() = None;
-            loop_handle.quit();
+            if !done.get() {
+                *answer.borrow_mut() = None;
+                loop_handle.quit();
+            }
             gtk4::glib::Propagation::Proceed
         });
     }
@@ -1146,14 +1536,19 @@ fn ask_password(message: &str, parent: Option<&gtk4::Window>) -> Option<String> 
     entry.grab_focus();
     center(&window);
     loop_handle.run();
-    let taken = std::mem::take(&mut *answer.borrow_mut());
+
+    // The box closes the moment it has served its purpose - it must not
+    // stand over the window of the work while the work goes on.
+    window.set_visible(false);
+    window.close();
+    while gtk4::glib::MainContext::default().iteration(false) {}
+
+    let taken = answer.borrow_mut().take();
     taken
 }
 
 /// The result of a menu action, in a window of its own.
 fn show_message(text: &str, error: bool) {
-    use gtk4::prelude::*;
-
     if gtk4::init().is_err() {
         eprintln!("7zipShell: {text}");
         return;
@@ -1207,4 +1602,62 @@ fn show_message(text: &str, error: bool) {
     window.present();
     center(&window);
     loop_handle.run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_failures;
+
+    #[test]
+    fn wrong_password_names_the_archive_and_says_password() {
+        // The account of a wrong password on an encrypted header: the
+        // entry names the archive and keeps what the user can act on.
+        let raw = "ERROR: big.7z\nCannot open encrypted archive. Wrong password?\n\nERRORS:\nHeaders Error\n";
+        let entries = split_failures(raw);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "big.7z");
+        assert_eq!(
+            entries[0].1,
+            vec!["Cannot open encrypted archive. Wrong password?"]
+        );
+    }
+
+    #[test]
+    fn the_summary_block_is_not_part_of_the_record() {
+        // "Headers Error" and friends are the engine's error classes,
+        // not words for the user.
+        let raw =
+            "ERROR: a.7z\nSomething went wrong.\n\nERRORS:\nHeaders Error\nSub items Errors: 2\n";
+        let entries = split_failures(raw);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].1, vec!["Something went wrong."]);
+    }
+
+    #[test]
+    fn every_failed_file_gets_an_entry_of_its_own() {
+        let raw = "ERROR: Data Error in encrypted file. Wrong password? : a.txt\nERROR: Data Error in encrypted file. Wrong password? : b.txt\n";
+        let entries = split_failures(raw);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].0, "a.txt");
+        assert_eq!(entries[1].0, "b.txt");
+    }
+
+    #[test]
+    fn banner_talk_before_the_first_error_is_dropped() {
+        let raw = "Scanning the drive for archives:\n1 file, 270 bytes\n\nERROR: m.7z\nCannot open encrypted archive. Wrong password?\n";
+        let entries = split_failures(raw);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "m.7z");
+    }
+
+    #[test]
+    fn without_any_error_line_the_account_is_one_entry() {
+        let entries = split_failures("Everything went wrong,\nand not one line said ERROR.");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "");
+        assert_eq!(
+            entries[0].1,
+            vec!["Everything went wrong,\nand not one line said ERROR."]
+        );
+    }
 }

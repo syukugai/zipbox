@@ -239,6 +239,37 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Store symbolic links", "存储符号链接"),
     ("%1 elapsed", "已用 %1"),
     ("%1 elapsed, about %2 left", "已用 %1，预计剩余 %2"),
+    // P5: the extraction window of the menus and its password box.
+    ("7zipShell failed", "7zipShell 出错"),
+    ("Done", "完成"),
+    ("Extracting", "正在解压"),
+    ("Elapsed time:", "已用时间："),
+    ("Remaining time:", "剩余时间："),
+    ("Errors:", "发生错误："),
+    ("Total size:", "总大小："),
+    ("Speed:", "速度："),
+    ("Processed:", "已处理："),
+    ("Ratio:", "压缩率："),
+    ("Background (B)", "后台(B)"),
+    ("Pause (P)", "暂停(P)"),
+    ("Resume (P)", "继续(P)"),
+    ("Close (C)", "关闭(C)"),
+    ("Enter password:", "输入密码:"),
+    ("Show password (S)", "显示密码(S)"),
+    ("The extraction finished with errors", "解压完成，但存在错误（见记录）"),
+    // What the 7-Zip engine says when the password is wrong; the record
+    // of the window reads like the one of the Windows program.
+    (
+        "Cannot open encrypted archive. Wrong password?",
+        "无法打开加密压缩包。密码错误？",
+    ),
+    ("Headers Error", "头部错误"),
+    (
+        "Data Error in encrypted file. Wrong password?",
+        "加密文件数据错误。密码错误？",
+    ),
+    ("Wrong password?", "密码错误？"),
+    ("password required", "需要密码"),
 ];
 
 /// Picks the language once, from `ZS_LANG` or the locale.
