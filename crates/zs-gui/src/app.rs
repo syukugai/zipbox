@@ -834,7 +834,38 @@ fn show_password_dialog(
         });
     }
 
-    // Enter in the entry submits, like every password prompt.
+    // One handler for both keys: Enter submits (like clicking OK),
+    // Escape cancels.  The handler sits on the window, so it works no
+    // matter which widget has focus - the entry, a button, or nothing.
+    {
+        let dialog_for_cb = dialog.clone();
+        let sender = sender.clone();
+        let entry_for_cb = entry.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _code, _state| match key {
+            gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter => {
+                sender.input(Msg::PasswordAnswered(PasswordResponse {
+                    password: entry_for_cb.text().to_string(),
+                    accepted: true,
+                }));
+                dialog_for_cb.close();
+                gtk4::glib::Propagation::Stop
+            }
+            gtk4::gdk::Key::Escape => {
+                sender.input(Msg::PasswordAnswered(PasswordResponse {
+                    password: String::new(),
+                    accepted: false,
+                }));
+                dialog_for_cb.close();
+                gtk4::glib::Propagation::Stop
+            }
+            _ => gtk4::glib::Propagation::Proceed,
+        });
+        dialog.add_controller(keys);
+    }
+
+    // Enter in the entry also submits, for typing without any key
+    // controller on the entry itself.
     {
         let dialog_for_cb = dialog.clone();
         let sender = sender.clone();
@@ -850,25 +881,6 @@ fn show_password_dialog(
 
     // Enter on a focused button presses OK.
     dialog.set_default_widget(Some(&ok));
-
-    // Escape cancels.
-    {
-        let dialog_for_cb = dialog.clone();
-        let sender = sender.clone();
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _code, _state| {
-            if key == gtk4::gdk::Key::Escape {
-                sender.input(Msg::PasswordAnswered(PasswordResponse {
-                    password: String::new(),
-                    accepted: false,
-                }));
-                dialog_for_cb.close();
-                return gtk4::glib::Propagation::Stop;
-            }
-            gtk4::glib::Propagation::Proceed
-        });
-        dialog.add_controller(keys);
-    }
 
     entry.grab_focus();
     dialog.present();
