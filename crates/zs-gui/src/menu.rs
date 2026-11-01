@@ -93,7 +93,17 @@ impl Command {
                 | Command::Refresh
                 | Command::OpenRoot
                 | Command::CreateFolder
+                | Command::CreateFile
+                | Command::Rename
+                | Command::CopyTo
+                | Command::MoveTo
                 | Command::Delete
+                | Command::Split
+                | Command::Combine
+                | Command::Properties
+                | Command::View
+                | Command::Edit
+                | Command::Link
                 | Command::TwoPanels
                 | Command::ToolbarArchive
                 | Command::ToolbarStandard
@@ -580,6 +590,8 @@ pub const ACCELS: &[(&str, &[&str])] = &[
     ("win.help", &["F1"]),
     ("win.k-two-panels", &["F9"]),
     ("win.refresh", &["<Control>r"]),
+    ("win.new-file", &["<Control>n"]),
+    ("win.properties", &["<Alt>Return"]),
     ("win.quit", &["<Control>w"]),
     ("win.history", &["<Alt>F12"]),
     ("win.focus-left", &["<Alt>F1"]),

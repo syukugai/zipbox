@@ -14,10 +14,12 @@ use zs_engine::args::{CompressRequest, ExtractRequest, ListRequest, OverwriteMod
 use zs_engine::job::Engine;
 use zs_engine::ArchiveEntry;
 
+use crate::dialogs;
 use crate::file_item::{format_size, FileItem};
 use crate::i18n::{format as tr_format, t};
 use crate::jobs::{self, JobResult, LocalEntry, Side};
 use crate::menu::{self, Command};
+use crate::ops;
 use crate::password::{PasswordRequest, PasswordResponse};
 
 /// What an operation is waiting for when a password is asked.
@@ -111,9 +113,28 @@ pub enum Msg {
     CompressSelected,
     /// The Compress dialog was accepted.
     CompressChosen(Box<crate::compress_dialog::CompressChoice>),
-    DeleteSelected,
+    DeleteSelected(bool),
     CreateFolder(String),
     TestArchive,
+    RenameTo(String),
+    CopyTo(PathBuf),
+    MoveTo(PathBuf),
+    CreateFile(String),
+    MakeLink {
+        name: String,
+        target: String,
+        hard: bool,
+    },
+    SplitFile(u64),
+    CombineTo(PathBuf),
+    ShowProperties,
+    ViewItem,
+    EditItem,
+    /// The worker finished reading a file for the viewer.
+    Viewed {
+        title: String,
+        content: String,
+    },
 
     OpenSelected,
     AskPassword(Box<PasswordRequest>),
@@ -285,6 +306,145 @@ impl AppModel {
         }
     }
 
+    /// Copy To / Move To (F5 / F6).  In a folder the files move or copy
+    /// on disk; in an archive the entries are extracted to the target,
+    /// and a move removes them afterwards.
+    fn copy_or_move(&mut self, target: PathBuf, moving: bool, sender: &ComponentSender<Self>) {
+        let panel = self.active();
+        let names = panel.selected.clone();
+        if names.is_empty() {
+            if let Some(name) = panel.focused.clone() {
+                self.panel_mut(self.active).selected = vec![name];
+            }
+        }
+        let panel = self.active();
+        let names = panel.selected.clone();
+        if names.is_empty() {
+            self.set_status(t("Select something to copy"));
+            return;
+        }
+        match panel.archive.clone() {
+            Some(archive) => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let password = panel.password.clone();
+                jobs::spawn(notifier(sender), move |_progress| {
+                    let request = zs_engine::ExtractRequest {
+                        archive: archive.clone(),
+                        items: names.clone(),
+                        output_dir: target.clone(),
+                        overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
+                        restore_paths: true,
+                        password: password.clone(),
+                        ..Default::default()
+                    };
+                    if let Err(error) =
+                        engine.extract(&request, &mut |_| {}, &zs_engine::job::CancelToken::new())
+                    {
+                        return JobResult::Failed {
+                            error,
+                            context: t("Copy"),
+                        };
+                    }
+                    if moving {
+                        let request = zs_engine::SimpleRequest {
+                            archive,
+                            items: names.clone(),
+                            password,
+                            ..Default::default()
+                        };
+                        if let Err(error) = engine.delete(&request) {
+                            return JobResult::Failed {
+                                error,
+                                context: t("Move"),
+                            };
+                        }
+                    }
+                    JobResult::Done {
+                        message: tr_format(
+                            "Extracted %1 item(s) to %2",
+                            &[&names.len().to_string(), &target.display().to_string()],
+                        ),
+                    }
+                });
+                self.set_status(if moving {
+                    t("Moving...")
+                } else {
+                    t("Copying...")
+                });
+            }
+            None => {
+                let folder = panel.folder.clone();
+                let paths: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
+                let verb = if moving { t("Move") } else { t("Copy") };
+                jobs::local(notifier(sender), &verb, move || {
+                    if moving {
+                        ops::move_items(&paths, &target)
+                    } else {
+                        ops::copy_items(&paths, &target)
+                    }
+                });
+                self.set_status(if moving {
+                    t("Moving...")
+                } else {
+                    t("Copying...")
+                });
+            }
+        }
+    }
+
+    /// The rows of the Properties dialog for the focused item.
+    fn property_rows(&self) -> Vec<crate::dialogs::PropertyRow> {
+        use crate::dialogs::PropertyRow;
+
+        let panel = self.active();
+        let mut rows: Vec<PropertyRow> = Vec::new();
+        let Some(name) = panel.focused.clone() else {
+            rows.push((t("Path"), panel.path_text()));
+            rows.push((
+                t("Size"),
+                format_size(panel.rows.iter().map(|row| row.size).sum()),
+            ));
+            return rows;
+        };
+        rows.push((t("Name"), name.clone()));
+        match panel.archive.clone() {
+            Some(archive) => {
+                rows.push((t("Path"), format!("{}/{}", archive.display(), name)));
+                if let Some(row) = panel.rows.iter().find(|row| row.name == name) {
+                    rows.push((t("Type"), row.kind.clone()));
+                    rows.push((t("Size"), format_size(row.size)));
+                    rows.push((t("Modified"), row.modified.clone()));
+                }
+            }
+            None => {
+                let path = panel.folder.join(&name);
+                rows.push((t("Path"), path.display().to_string()));
+                let meta = std::fs::metadata(&path).ok();
+                let is_dir = meta.as_ref().map(|meta| meta.is_dir()).unwrap_or(false);
+                rows.push((t("Type"), if is_dir { t("Folder") } else { t("File") }));
+                if let Some(meta) = &meta {
+                    if !is_dir {
+                        rows.push((t("Size"), format_size(meta.len())));
+                    }
+                    rows.push((t("Modified"), jobs::format_time(meta.modified().ok())));
+                    rows.push((t("Created"), jobs::format_time(meta.created().ok())));
+                    rows.push((
+                        t("Read-only"),
+                        if meta.permissions().readonly() {
+                            t("Yes")
+                        } else {
+                            t("No")
+                        },
+                    ));
+                }
+            }
+        }
+        rows
+    }
+
     /// Turns an engine result into state changes.
     fn handle(&mut self, result: JobResult, sender: &ComponentSender<Self>) {
         match result {
@@ -356,6 +516,10 @@ impl AppModel {
             JobResult::Done { message } => {
                 self.set_status(message);
                 sender.input(Msg::Refresh(self.active));
+            }
+
+            JobResult::Viewed { title, content } => {
+                sender.input(Msg::Viewed { title, content });
             }
 
             JobResult::Progress { percent, file } => {
@@ -628,7 +792,64 @@ impl Component for AppModel {
                 Command::CreateFolder => {
                     show_create_folder_dialog(root, &t("New Folder"), sender.clone());
                 }
-                Command::Delete => sender.input(Msg::DeleteSelected),
+                Command::CreateFile => {
+                    dialogs::show_create_file_dialog(root, sender.clone());
+                }
+                Command::Rename => {
+                    let panel = self.active();
+                    if let Some(name) = panel.focused.clone() {
+                        dialogs::show_rename_dialog(root, &name, sender.clone());
+                    }
+                }
+                Command::CopyTo => {
+                    let target = self.panel(other(self.active)).folder.clone();
+                    dialogs::show_copy_dialog(
+                        root,
+                        false,
+                        &target.display().to_string(),
+                        sender.clone(),
+                    );
+                }
+                Command::MoveTo => {
+                    let target = self.panel(other(self.active)).folder.clone();
+                    dialogs::show_copy_dialog(
+                        root,
+                        true,
+                        &target.display().to_string(),
+                        sender.clone(),
+                    );
+                }
+                Command::Split => {
+                    let panel = self.active();
+                    if let Some(name) = panel.focused.clone() {
+                        dialogs::show_split_dialog(root, &name, sender.clone());
+                    }
+                }
+                Command::Combine => {
+                    let panel = self.active();
+                    let default = panel
+                        .focused
+                        .clone()
+                        .map(|name| {
+                            panel
+                                .folder
+                                .join(name)
+                                .with_extension("")
+                                .display()
+                                .to_string()
+                        })
+                        .unwrap_or_default();
+                    dialogs::show_combine_dialog(root, &default, sender.clone());
+                }
+                Command::Link => {
+                    let panel = self.active();
+                    let default = panel.focused.clone().unwrap_or_default();
+                    dialogs::show_link_dialog(root, &default, sender.clone());
+                }
+                Command::Properties => sender.input(Msg::ShowProperties),
+                Command::View => sender.input(Msg::ViewItem),
+                Command::Edit => sender.input(Msg::EditItem),
+                Command::Delete => sender.input(Msg::DeleteSelected(false)),
                 Command::Add => sender.input(Msg::CompressSelected),
                 Command::Extract => sender.input(Msg::ExtractSelected),
                 Command::Test => sender.input(Msg::TestArchive),
@@ -852,24 +1073,245 @@ impl Component for AppModel {
                 self.set_status(t("Compressing..."));
             }
 
-            Msg::DeleteSelected => {
-                let Some(engine) = self.engine.clone() else {
-                    self.set_status(t("7-Zip engine not found"));
-                    return;
-                };
+            Msg::DeleteSelected(permanent) => {
                 let panel = self.active();
-                let Some(archive) = panel.archive.clone() else {
-                    self.set_status(t("Only entries inside an archive can be deleted"));
+                match panel.archive.clone() {
+                    // Inside an archive the engine removes the entries.
+                    Some(archive) => {
+                        let Some(engine) = self.engine.clone() else {
+                            self.set_status(t("7-Zip engine not found"));
+                            return;
+                        };
+                        let request = zs_engine::SimpleRequest {
+                            archive,
+                            items: panel.selected.clone(),
+                            password: panel.password.clone(),
+                            ..Default::default()
+                        };
+                        jobs::simple(notifier(&sender), engine, request, "delete");
+                        self.set_status(t("Deleting..."));
+                    }
+                    // A plain folder: to the trash can, or straight away.
+                    None => {
+                        let panel = self.active();
+                        let paths: Vec<PathBuf> = panel
+                            .selected
+                            .iter()
+                            .map(|name| panel.folder.join(name))
+                            .collect();
+                        if paths.is_empty() {
+                            self.set_status(t("Select something to delete"));
+                            return;
+                        }
+                        let verb = t("Delete");
+                        jobs::local(notifier(&sender), &verb, move || {
+                            ops::remove_items(&paths, permanent)
+                        });
+                        self.set_status(t("Deleting..."));
+                    }
+                }
+            }
+
+            Msg::RenameTo(new_name) => {
+                let panel = self.active();
+                let Some(old) = panel.focused.clone() else {
                     return;
                 };
-                let request = zs_engine::SimpleRequest {
-                    archive,
-                    items: panel.selected.clone(),
-                    password: panel.password.clone(),
-                    ..Default::default()
+                match panel.archive.clone() {
+                    // Inside an archive the engine renames the entry.
+                    Some(archive) => {
+                        let Some(engine) = self.engine.clone() else {
+                            self.set_status(t("7-Zip engine not found"));
+                            return;
+                        };
+                        // The rows are full paths inside the archive; the
+                        // new name replaces the last component.
+                        let new_item = match old.rfind('/') {
+                            Some(index) => {
+                                format!(
+                                    "{}/{}",
+                                    &old[..index],
+                                    new_name.trim().trim_start_matches('/')
+                                )
+                            }
+                            None => new_name.trim().to_string(),
+                        };
+                        let request = zs_engine::SimpleRequest {
+                            archive,
+                            items: vec![old],
+                            renames: vec![new_item],
+                            password: panel.password.clone(),
+                            ..Default::default()
+                        };
+                        jobs::simple(notifier(&sender), engine, request, "rename");
+                    }
+                    None => {
+                        let folder = panel.folder.clone();
+                        let verb = t("Rename");
+                        jobs::local(notifier(&sender), &verb, move || {
+                            ops::rename(&folder, &old, &new_name)
+                        });
+                    }
+                }
+                self.set_status(t("Renaming..."));
+            }
+
+            Msg::CopyTo(target) => self.copy_or_move(target, false, &sender),
+            Msg::MoveTo(target) => self.copy_or_move(target, true, &sender),
+
+            Msg::CreateFile(name) => {
+                let panel = self.active();
+                let folder = panel.folder.clone();
+                let verb = t("Create File");
+                jobs::local(notifier(&sender), &verb, move || {
+                    ops::create_file(&folder, &name)
+                });
+                self.set_status(t("Creating a file..."));
+            }
+
+            Msg::MakeLink { name, target, hard } => {
+                let panel = self.active();
+                let link = panel.folder.join(name.trim());
+                let verb = t("Link...");
+                jobs::local(notifier(&sender), &verb, move || {
+                    ops::create_link(&link, &target, hard)
+                });
+                self.set_status(t("Creating a link..."));
+            }
+
+            Msg::SplitFile(volume_size) => {
+                let panel = self.active();
+                let Some(name) = panel.focused.clone() else {
+                    return;
                 };
-                jobs::simple(notifier(&sender), engine, request, "delete");
-                self.set_status(t("Deleting..."));
+                let path = panel.folder.join(name);
+                let verb = t("Split file...");
+                jobs::local(notifier(&sender), &verb, move || {
+                    ops::split_file(&path, volume_size)
+                });
+                self.set_status(t("Splitting..."));
+            }
+
+            Msg::CombineTo(output) => {
+                let panel = self.active();
+                let Some(name) = panel.focused.clone() else {
+                    return;
+                };
+                let first = panel.folder.join(name);
+                let verb = t("Combine files...");
+                jobs::local(notifier(&sender), &verb, move || {
+                    ops::combine(&first, &output)
+                });
+                self.set_status(t("Combining..."));
+            }
+
+            Msg::ShowProperties => {
+                dialogs::show_properties(root, &self.property_rows());
+            }
+
+            Msg::ViewItem => {
+                let panel = self.active();
+                let Some(name) = panel.focused.clone() else {
+                    return;
+                };
+                match panel.archive.clone() {
+                    // A file inside an archive is unpacked to a temporary
+                    // folder first, then shown from there.
+                    Some(archive) => {
+                        let Some(engine) = self.engine.clone() else {
+                            self.set_status(t("7-Zip engine not found"));
+                            return;
+                        };
+                        let password = panel.password.clone();
+                        jobs::spawn(notifier(&sender), move |_progress| {
+                            let temp = match std::env::temp_dir()
+                                .join(format!("7zipshell-view-{}", std::process::id()))
+                            {
+                                path if std::fs::create_dir_all(&path).is_ok() => path,
+                                _ => {
+                                    return JobResult::Failed {
+                                        error: zs_engine::EngineError::Other(t(
+                                            "Cannot create a temporary folder",
+                                        )),
+                                        context: t("View"),
+                                    }
+                                }
+                            };
+                            let request = zs_engine::ExtractRequest {
+                                archive,
+                                items: vec![name.clone()],
+                                output_dir: temp.clone(),
+                                overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
+                                restore_paths: true,
+                                password,
+                                ..Default::default()
+                            };
+                            if let Err(error) = engine.extract(
+                                &request,
+                                &mut |_| {},
+                                &zs_engine::job::CancelToken::new(),
+                            ) {
+                                return JobResult::Failed {
+                                    error,
+                                    context: t("View"),
+                                };
+                            }
+                            let path = temp.join(&name);
+                            match std::fs::read(&path) {
+                                Ok(bytes) => JobResult::Viewed {
+                                    title: name,
+                                    content: preview_text(&bytes),
+                                },
+                                Err(error) => JobResult::Failed {
+                                    error: zs_engine::EngineError::Other(error.to_string()),
+                                    context: t("View"),
+                                },
+                            }
+                        });
+                        self.set_status(t("Opening..."));
+                    }
+                    None => {
+                        let path = panel.folder.join(name.clone());
+                        jobs::spawn(notifier(&sender), move |_progress| {
+                            match std::fs::read(&path) {
+                                Ok(bytes) => JobResult::Viewed {
+                                    title: name,
+                                    content: preview_text(&bytes),
+                                },
+                                Err(error) => JobResult::Failed {
+                                    error: zs_engine::EngineError::Other(error.to_string()),
+                                    context: t("View"),
+                                },
+                            }
+                        });
+                        self.set_status(t("Opening..."));
+                    }
+                }
+            }
+
+            Msg::EditItem => {
+                let panel = self.active();
+                let Some(name) = panel.focused.clone() else {
+                    return;
+                };
+                if panel.is_archive() {
+                    self.set_status(t(
+                        "Editing files inside an archive is not supported yet.\nExtract the file first.",
+                    ));
+                    return;
+                }
+                let uri = gtk4::gio::File::for_path(panel.folder.join(name)).uri();
+                match gtk4::gio::AppInfo::launch_default_for_uri(
+                    &uri,
+                    None::<&gtk4::gio::AppLaunchContext>,
+                ) {
+                    Ok(()) => self.set_status(t("Opened in the default application")),
+                    Err(error) => self.set_status(error.to_string()),
+                }
+            }
+
+            Msg::Viewed { title, content } => {
+                dialogs::show_viewer(root, &title, &content);
             }
 
             Msg::CreateFolder(name) => {
@@ -1168,19 +1610,31 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
 impl AppModel {
     fn command_enabled(&self, command: Command) -> bool {
         let panel = self.active();
+        // Exactly one selected entry, and a file: Split / Combine / Link.
+        let single_file = {
+            let selected: Vec<&LocalEntry> = panel
+                .rows
+                .iter()
+                .filter(|row| panel.selected.iter().any(|name| name == &row.name))
+                .collect();
+            selected.len() == 1 && !selected[0].is_dir
+        };
         match command {
             Command::Add => !panel.is_archive() && !panel.selected.is_empty(),
             Command::Extract => {
                 panel.is_archive() || panel.selected.iter().any(|name| is_archive_name(name))
             }
             Command::Test => panel.is_archive(),
-            Command::Delete => panel.is_archive() && !panel.selected.is_empty(),
-            Command::Open
-            | Command::OpenInside
-            | Command::View
-            | Command::Edit
-            | Command::Properties
-            | Command::Link => panel.focused.is_some(),
+            Command::Delete => !panel.selected.is_empty(),
+            Command::Rename | Command::View | Command::Edit | Command::Properties => {
+                panel.focused.is_some()
+            }
+            Command::CopyTo | Command::MoveTo => {
+                !panel.selected.is_empty() || panel.focused.is_some()
+            }
+            Command::Split | Command::Combine => !panel.is_archive() && single_file,
+            Command::CreateFile => !panel.is_archive(),
+            Command::Link => !panel.is_archive() && single_file,
             Command::Up => self.can_go_up(),
             _ => true,
         }
@@ -2003,7 +2457,13 @@ fn handle_list_key(
         sender.input(Msg::GoUp(side));
         return Propagation::Stop;
     }
-    if control || (alt && !matches!(key, Key::Up | Key::Left | Key::Right)) {
+    if control
+        || (alt
+            && !matches!(
+                key,
+                Key::Up | Key::Left | Key::Right | Key::Return | Key::KP_Enter
+            ))
+    {
         return Propagation::Proceed;
     }
 
@@ -2013,8 +2473,16 @@ fn handle_list_key(
         // too made the two compete.
         Key::BackSpace => Msg::GoUp(side),
         Key::Tab => Msg::FocusList(other(side)),
-        Key::Delete => Msg::DeleteSelected,
+        Key::Delete if shift => Msg::DeleteSelected(true),
+        Key::Delete => Msg::DeleteSelected(false),
+        Key::F2 => Msg::Command(Command::Rename),
+        Key::F3 => Msg::Command(Command::View),
+        Key::F4 if shift => Msg::Command(Command::CreateFile),
+        Key::F4 => Msg::Command(Command::Edit),
+        Key::F5 => Msg::Command(Command::CopyTo),
+        Key::F6 => Msg::Command(Command::MoveTo),
         Key::F7 => Msg::Command(Command::CreateFolder),
+        Key::Return | Key::KP_Enter if alt => Msg::Command(Command::Properties),
         Key::Up if alt => Msg::Command(Command::SyncSameFolder),
         Key::Left | Key::Right if alt => Msg::Command(Command::SyncSubFolder),
         _ => return Propagation::Proceed,
@@ -2228,4 +2696,22 @@ fn save_bookmarks(slots: &[Option<String>]) {
         .map(|slot| format!("{}\n", slot.clone().unwrap_or_default()))
         .collect();
     let _ = std::fs::write(path, text);
+}
+
+/// The start of a file as text for the viewer.  The Windows viewer also
+/// has a hex mode; this one shows text only, and says so when the file
+/// was cut short.
+fn preview_text(bytes: &[u8]) -> String {
+    const LIMIT: usize = 256 * 1024;
+    let slice = &bytes[..bytes.len().min(LIMIT)];
+    let mut text = String::from_utf8_lossy(slice).into_owned();
+    if bytes.len() > LIMIT {
+        text.push_str(&tr_format(
+            "\n\n[%1]",
+            &[&t(
+                "the file is larger than the preview; only the first part is shown",
+            )],
+        ));
+    }
+    text
 }

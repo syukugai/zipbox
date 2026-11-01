@@ -41,6 +41,8 @@ pub enum JobResult {
     Compressed { archive: PathBuf },
     /// A test / delete / rename finished.
     Done { message: String },
+    /// The file viewer finished reading a file.
+    Viewed { title: String, content: String },
     /// Progress of the running command.
     Progress { percent: i32, file: String },
     /// Something failed; the caller decides whether to ask for a password.
@@ -202,6 +204,24 @@ where
     });
 }
 
+/// Runs a local file operation on a worker thread and delivers the
+/// outcome as a [`JobResult`].  `verb` names the operation in the error
+/// message when it fails.
+pub fn local<F, R>(notify: F, verb: &str, work: R)
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+    R: FnOnce() -> Result<String, EngineError> + Send + 'static,
+{
+    let verb = verb.to_string();
+    spawn(notify, move |_progress| match work() {
+        Ok(message) => JobResult::Done { message },
+        Err(error) => JobResult::Failed {
+            error,
+            context: verb,
+        },
+    });
+}
+
 /// Like [`run`], but the closure only needs the progress callback.
 /// Runs `work` on a worker thread and delivers its result through
 /// `notify`.  Progress updates go the same way while it runs.
@@ -234,7 +254,7 @@ fn kind_name(name: &str, is_dir: bool) -> String {
     }
 }
 
-fn format_time(time: Option<std::time::SystemTime>) -> String {
+pub fn format_time(time: Option<std::time::SystemTime>) -> String {
     use std::time::UNIX_EPOCH;
 
     let Some(time) = time else {

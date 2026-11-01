@@ -11,6 +11,10 @@
 **P1（窗口骨架：菜单栏 / 工具栏 / 每面板状态栏 / 路径栏历史 / 单双面板 /
 快捷键 / 收藏夹 / 关于）已完成**，差异见 §10。
 
+**P2（文件操作：Rename / Copy To / Move To / Delete / Properties / View /
+Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成**，
+差异见 §11。
+
 ---
 
 ## 0. 总览
@@ -20,11 +24,11 @@
 | 窗口骨架 | ✅ | 菜单栏 6 项、两套工具栏、每面板路径栏+历史下拉+4 段状态栏、F9 单双面板、标题带路径 |
 | 菜单体系 | ◐ | 六菜单条目/顺序/分隔符与 resource.rc 一致；未实现命令置灰；File 菜单尚不随选中动态使能全部条目 |
 | 快捷键 | ◐ | F1/F2(F7)/F9/Tab/Enter/Backspace/Del/Ctrl+A/Ctrl+PgUp/Ctrl+PgDn/Ctrl+R/Ctrl+W/Alt+F1/F2/Alt+Up/Alt+←→/Alt+0..9/Alt+Shift+0..9 生效；Num±/Num*、Insert 等待 P3 |
-| 文件操作 | ◐ | 打开/解压/压缩/删除（仅归档内）/新建文件夹（本地+归档内）/测试 |
+| 文件操作 | ✅ | 打开/解压/压缩/删除（本地进回收站，Shift+Del 永久；归档内 `d`）/重命名（本地+归档 `rn`）/复制/移动/新建文件夹/新建文件/链接/拆分/合并/测试 |
 | 列表体验 | ◐ | 多选（Ctrl/Shift/全选）、4 段状态栏、光标跟随点击；固定 Details、无排序、无视图模式 |
 | 归档导航 | ◐ | 可进入归档、进入子目录、Open Inside；无嵌套归档、无多卷识别 |
-| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、测试；无校验值 UI、无 Benchmark、无历史对话框、无 Options |
-| 对话框 | ◐ | 解压/压缩基础字段、Create Folder（默认名+改名）；缺路径模式、-spe、SFX、更新模式、Options 六页 |
+| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试；无校验值 UI、无 Benchmark、无历史对话框、无 Options |
+| 对话框 | ◐ | 解压/压缩基础字段、Create Folder/File、Rename、Copy To/Move To、Link、Split/Combine、Properties、Viewer；缺路径模式、-spe、SFX、更新模式、Options 六页 |
 | 系统集成 | ◐ | .desktop + mime 关联可用；右键菜单已移除（待 P5 单份重做） |
 
 ---
@@ -55,20 +59,21 @@
 | Open | Enter | 列表光标行激活（目录进入、归档打开） | ◐ 打开的是光标行，不是全部选中项 |
 | Open Inside / `*` / `#` | Ctrl+PgDn | Open Inside 已做；`*`/`#` 置灰 | ◐ |
 | Open Outside | Shift+Enter | 置灰 | ❌ |
-| View | F3 | 置灰 | ❌ |
-| Edit | F4 | 置灰 | ❌ |
-| Rename | F2 | 置灰 | ❌ |
-| Copy To | F5 | 置灰 | ❌ |
-| Move To | F6 | 置灰 | ❌ |
-| Delete | Del | 归档内删除可用（使能规则与源码一致）；本地删除待 P2 | ◐ |
-| Split / Combine | — | 置灰 | ❌ |
-| Properties | Alt+Enter | 置灰 | ❌ |
+| View | F3 | 内置文本查看器（>256KB 截断并提示；归档内先解到临时目录） | ◐ 无十六进制 |
+| Edit | F4 | 用系统默认程序打开；归档内提示先解压 | ◐ 保存后不写回归档 |
+| Rename | F2 | 本地 fs::rename；归档 `7z rn`（按最后一段替换） | ✅ |
+| Copy To | F5 | 本地递归复制；归档内解出选中项到目标 | ✅ |
+| Move To | F6 | 本地移动（跨卷回退复制+删除）；归档内解出后从归档删除 | ◐ 归档内是「解出+删」不是「解出+更新」 |
+| Delete | Del | 本地进回收站（gio trash）；归档内 `7z d` | ✅ |
+| Delete 永久 | Shift+Del | 本地直接删除 | ✅ |
+| Split / Combine | — | 本地 `.001` 拆分与合并（流式） | ✅ |
+| Properties | Alt+Enter | 名称/路径/类型/大小/修改/创建/只读（归档条目显示内路径/大小/时间） | ◐ 无 CRC/方法列 |
 | Comment | Ctrl+Z | 置灰 | ⛔ |
 | CRC（10 算法 + `*`） | — | 菜单置灰；仅 CLI `--crc` | ◐ |
 | Diff | — | 置灰 | ❌ |
 | Create Folder | F7 | 本地目录 + 归档内均可；对话框带默认名 | ✅ |
-| Create File | Ctrl+N / Shift+F4 | 置灰 | ❌ |
-| Link | — | 置灰 | ❌ |
+| Create File | Ctrl+N / Shift+F4 | 本地新建空文件（对话框带默认名） | ✅ 归档内未做 |
+| Link | — | 符号/硬链接对话框 | ✅ 仅本地 |
 | Alternate streams | — | 置灰 | ⛔ |
 | Exit | Alt+F4 | 窗口关闭 + Ctrl+W | ✅ |
 | Select All | Ctrl+A | 有 | ✅ |
@@ -104,16 +109,16 @@
 | Alt+Left / Alt+Right | 另一面板进焦点子目录 | 有（官方怪癖照抄：两个键都调同一行为） | ✅ |
 | F1 | 帮助 | 有 | ✅ |
 | Alt+F12 | 文件夹历史 | 无（对话框待 P3） | ❌ |
-| F2 | 重命名 | 空出（旧的“刷新”绑定已移除） | ❌ 待 P2 |
-| F3 / F4 | 查看 / 编辑 | 无 | ❌ |
-| F5 / F6 | 复制 / 移动 | 空出（旧的“解压/压缩”绑定已移除） | ❌ 待 P2 |
+| F2 | 重命名 | 有（对话框预填当前名） | ✅ |
+| F3 / F4 | 查看 / 编辑 | 有 | ✅ |
+| F5 / F6 | 复制 / 移动 | 有（目标默认为另一面板的目录） | ✅ |
 | F7 | 新建文件夹 | 有 | ✅ |
 | F8 | （无） | 空出（旧的“测试”绑定已移除） | ✅ |
-| Delete / Shift+Delete | 删除 / 永久删除 | 归档内删除 | ◐ |
+| Delete / Shift+Delete | 删除 / 永久删除 | 本地进回收站 / 直接删；归档内 `7z d` | ✅ |
 | Insert / Ctrl+Insert / Shift+Insert | 切换选择 / 复制 / 粘贴 | 无 | ❌ |
 | Ctrl+A | 全选 | 有 | ✅ |
 | Ctrl+X / C / V | 归档内剪切复制粘贴 | 无 | ❌ |
-| Ctrl+N | 新建文件 | 无 | ❌ |
+| Ctrl+N | 新建文件 | 有 | ✅ |
 | Ctrl+R / Ctrl+W | 刷新 / 关闭 | 有 | ✅ |
 | Ctrl+1..4 / Ctrl+F3..F7 | 视图/排序 | 无 | ❌ |
 | Num+ / Num- / Num* | 选择 / 取消 / 反选 | 无 | ❌ |
@@ -165,9 +170,14 @@
 | Extract | 目标(历史)、名称、Path mode(4)、-spe、覆盖(5)、密码、NTFS | 目标、覆盖(3)、还原完整路径、密码 | ◐ |
 | Add to Archive | 路径/格式/级别/方法/字典/…/加密/Options | 名称/格式/级别/固实/密码/分卷 | ◐ |
 | Create Folder | 名称 + 默认名 | 有（默认“新建文件夹”，可改名） | ✅ |
-| Create File / Select / Split / Combine / Link / Copy To / Move To | 各自字段 | 无 | ❌ |
+| Create Folder / Create File | 名称 + 默认名 | 有 | ✅ |
+| Copy To / Move To | 目标 + 浏览 | 有（目标默认取另一面板目录） | ✅ |
+| Split / Combine | 卷大小+单位 / 输出名 | 有（本地 I/O，流式） | ✅ |
+| Link | 链接名 + 目标 + 类型 | 有（符号/硬链接） | ✅ |
+| Select / Deselect | Mask | 无 | ❌ |
 | Options | 6 页 | 无 | ❌ |
-| Properties | 系统属性 + 7-Zip 字段 | 无 | ❌ |
+| Properties | 系统属性 + 7-Zip 字段 | 名称/路径/类型/大小/修改/创建/只读 | ◐ |
+| Viewer | 文本/十六进制/图片 | 文本（>256KB 截断提示） | ◐ |
 | 覆盖确认（5 选项） | 有 | 自动重命名，无询问 | ❌ |
 | 进度窗口 | 速度/剩余/文件/暂停 | 底部进度条 | ◐ |
 
@@ -233,3 +243,19 @@ P1 一并修掉的历史问题：
    所以 F9 绑到无参数的 `win.k-two-panels`；状态以模型为准统一同步。
 5. **底部消息行**是 Linux 版补充（7zFM 用弹窗报告），不占用面板状态栏。
 6. 工具栏默认显示按钮文字（Windows 默认只有图标 + tooltip），可关闭。
+
+---
+
+## 11. P2 偏差记录
+
+1. **Rename 用对话框**而不是 7zFM 的就地编辑（GTK 列表就地编辑与多选/光标语义
+   冲突，对话框可移植）；归档内改名按「最后一段替换」计算新条目路径。
+2. **Move To（归档内）= 解出 + 从归档删除**；Windows 版是解出后从源移除，
+   等价，但中间态不同（一次失败会留下已解出的文件）。
+3. **View 只有文本模式**（>256KB 截断并提示）；十六进制/图片预览待后续。
+4. **Edit 用系统默认程序打开**，保存后不写回归档（Windows 版会询问更新）；
+   归档内编辑提示先解压。
+5. **Create File / Link / Split / Combine 仅本地**（归档内新建文件需要
+   `7z a` 空条目，Split/Combine 本身是本地 I/O 语义）。
+6. **删除默认进回收站**（gio trash），Shift+Del 永久删除；归档内删除走 `7z d`。
+7. 属性对话框暂无 CRC/方法/固实等归档字段（列表行转换时未保留，P3 随归档列一起做）。
