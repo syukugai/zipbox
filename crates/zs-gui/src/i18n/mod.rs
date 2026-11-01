@@ -25,6 +25,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Test", "测试"),
     ("Theme", "主题"),
     ("Open...", "打开..."),
+    ("Open", "打开"),
     ("Open archive", "打开压缩包"),
     ("Name", "名称"),
     ("Size", "大小"),

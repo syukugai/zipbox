@@ -81,6 +81,7 @@ pub enum Msg {
     TestArchive,
 
     OpenFileDialog,
+    OpenSelected,
     OpenWith(PathBuf),
     AskPassword(Box<PasswordRequest>),
     PasswordAnswered(PasswordResponse),
@@ -558,6 +559,22 @@ impl Component for AppModel {
                 self.set_status(t("Testing the archive..."));
             }
 
+            Msg::OpenSelected => {
+                if let Some(panel) = match self.active {
+                    Side::Left => Some(&self.left),
+                    Side::Right => Some(&self.right),
+                } {
+                    if let Some(entry) = panel
+                        .selected
+                        .first()
+                        .and_then(|name| panel.rows.iter().find(|r| r.name == *name))
+                    {
+                        let (name, is_dir) = (entry.name.clone(), entry.is_dir);
+                        sender.input(Msg::ActivateRow(self.active, name, is_dir));
+                    }
+                }
+            }
+
             Msg::OpenFileDialog => {
                 let sender = sender.clone();
                 let dialog = gtk::FileDialog::new();
@@ -847,6 +864,9 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     let open = gtk::Button::with_label(&t("Open..."));
     header.pack_end(&open);
 
+    let open_item = gtk::Button::with_label(&t("Open"));
+    header.pack_start(&open_item);
+
     let theme = gtk::Button::with_label(&t("Theme"));
     header.pack_end(&theme);
 
@@ -900,6 +920,7 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     on_click!(test, Msg::TestArchive);
     on_click!(theme, Msg::ToggleTheme);
     on_click!(open, Msg::OpenFileDialog);
+    on_click!(open_item, Msg::OpenSelected);
 
     // Keyboard shortcuts.
     {
@@ -1005,28 +1026,62 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         });
     }
     {
-        // Activate a row (double click, or Enter) opens it.
-        let sender = sender.clone();
-        let selection = selection.clone();
-        view.connect_activate(move |_, position| {
-            if let Some(item) = selection.item(position).and_downcast::<FileItem>() {
-                sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
-            }
-        });
-    }
-    {
-        let sender = sender.clone();
-        selection.connect_selection_changed(move |selection, _, _| {
-            let mut names = Vec::new();
-            for index in 0..selection.n_items() {
-                if let Some(item) = selection.item(index).and_downcast::<FileItem>() {
-                    if !item.is_parent() {
-                        names.push(item.name());
+        // Double click opens a row.
+        //
+        // The row is remembered as the selection changes: the second
+        // press of a double click clears the selection before the click is
+        // delivered.  The double click itself is recognised from the two
+        // release times and positions, which is more dependable than
+        // relying on the gesture's press counter.
+        let current = std::rc::Rc::new(std::cell::RefCell::new(None::<(String, bool)>));
+        {
+            let current = current.clone();
+            let sender = sender.clone();
+            selection.connect_selection_changed(move |selection, _, _| {
+                let mut names = Vec::new();
+                for index in 0..selection.n_items() {
+                    if let Some(item) = selection.item(index).and_downcast::<FileItem>() {
+                        if !item.is_parent() {
+                            names.push(item.name());
+                        }
                     }
                 }
+                *current.borrow_mut() = selection
+                    .selected_item()
+                    .and_downcast::<FileItem>()
+                    .map(|item| (item.name(), item.is_dir()));
+                sender.input(Msg::SelectionChanged(side, names));
+            });
+        }
+
+        let last_click = std::rc::Rc::new(std::cell::RefCell::new(
+            Option::<(std::time::Instant, f64, f64)>::None,
+        ));
+        let sender = sender.clone();
+        let click = gtk::GestureClick::new();
+        click.set_button(1);
+        click.connect_released(move |_, _presses, x, y| {
+            const DOUBLE_CLICK_MS: u128 = 500;
+            const DOUBLE_CLICK_DISTANCE: f64 = 6.0;
+
+            let now = std::time::Instant::now();
+            let mut previous = last_click.borrow_mut();
+            let is_double = previous
+                .as_ref()
+                .map(|(when, px, py)| {
+                    now.duration_since(*when).as_millis() < DOUBLE_CLICK_MS
+                        && (x - *px).hypot(y - *py) < DOUBLE_CLICK_DISTANCE
+                })
+                .unwrap_or(false);
+            *previous = Some((now, x, y));
+
+            if is_double {
+                if let Some((name, is_dir)) = current.borrow().clone() {
+                    sender.input(Msg::ActivateRow(side, name, is_dir));
+                }
             }
-            sender.input(Msg::SelectionChanged(side, names));
         });
+        view.add_controller(click);
     }
     {
         // Enter opens the selected row.

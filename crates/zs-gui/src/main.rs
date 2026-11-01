@@ -23,8 +23,16 @@ fn main() {
     }
 
     // A path on the command line opens it at start-up, like 7zFM does.
+    //
+    // The argument is handed to the component through `init` rather than
+    // through the application's argument list: GApplication would treat a
+    // file name as an "open" request and refuse to show the window.
     let initial = std::env::args().nth(1).map(PathBuf::from);
 
     let app = RelmApp::new("com.github.syukugai.SevenZipShell");
-    app.run::<app::AppModel>(initial);
+    // Two instances may run at once (one per window the user opens).
+    app.allow_multiple_instances(true);
+    // Nothing is handed to GApplication as a file to open: the path goes
+    // to the component through `init` instead.
+    app.with_args(Vec::new()).run::<app::AppModel>(initial);
 }
