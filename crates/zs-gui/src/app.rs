@@ -2892,6 +2892,7 @@ fn add_action(
                 | Command::ViewMode(_)
                 | Command::Sort(_)
                 | Command::Flat
+                | Command::ShowHidden
                 | Command::AutoRefresh
                 | Command::Timestamp(_)
                 | Command::TimestampUtc
