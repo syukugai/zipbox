@@ -1146,6 +1146,24 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
         let action = gio::SimpleAction::new("theme", None);
         action.connect_activate(move |_, _| s_theme.input(Msg::ToggleTheme));
         window.add_action(&action);
+
+        // Keyboard shortcuts, bound through the application so they work
+        // even where GTK has its own binding for the same key - F6 is
+        // GTK's "cycle focus" key.
+        // The window is not yet in an application at this point, so the
+        // accelerators are bound the first time the window is mapped.
+        let window_for_accels = root.clone();
+        root.connect_map(move |window| {
+            if let Some(app) = window.application() {
+                app.set_accels_for_action("win.extract", &["F5"]);
+                app.set_accels_for_action("win.compress", &["F6"]);
+                app.set_accels_for_action("win.new-folder", &["F7"]);
+                app.set_accels_for_action("win.delete", &["Delete"]);
+                app.set_accels_for_action("win.test", &["F8"]);
+                app.set_accels_for_action("win.refresh", &["F2"]);
+                let _ = &window_for_accels;
+            }
+        });
     }
 
     // ---- two panels ----------------------------------------------------
@@ -1200,48 +1218,61 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     on_click!(open, Msg::OpenFileDialog);
     on_click!(open_item, Msg::OpenSelected);
 
-    // Keyboard shortcuts.
-    {
-        let sender = sender.clone();
-        let key = gtk::EventControllerKey::new();
-        key.connect_key_pressed(move |_, keyval, state, _| {
-            use gtk4::gdk::{Key, ModifierType};
-            let ctrl = ModifierType::from_bits_truncate(state).contains(ModifierType::CONTROL_MASK);
-            match keyval {
-                Key::BackSpace => {
-                    sender.input(Msg::GoUp(Side::Left));
-                    gtk4::glib::Propagation::Stop
-                }
-                Key::O if ctrl => {
-                    sender.input(Msg::OpenFileDialog);
-                    gtk4::glib::Propagation::Stop
-                }
-                Key::F5 => {
-                    // Windows 7-Zip: F5 copies / extracts.
-                    sender.input(Msg::ExtractSelected);
-                    gtk4::glib::Propagation::Stop
-                }
-                Key::F6 => {
-                    sender.input(Msg::CompressSelected);
-                    gtk4::glib::Propagation::Stop
-                }
-                Key::F7 => {
-                    sender.input(Msg::CreateFolder("New Folder".to_string()));
-                    gtk4::glib::Propagation::Stop
-                }
-                Key::Delete => {
-                    sender.input(Msg::DeleteSelected);
-                    gtk4::glib::Propagation::Stop
-                }
-                Key::F2 => {
-                    sender.input(Msg::Refresh(Side::Left));
-                    gtk4::glib::Propagation::Stop
-                }
-                _ => gtk4::glib::Propagation::Proceed,
-            }
-        });
-        root.add_controller(key);
+    // Keyboard shortcuts are bound through the application, above.
+
+    // ---- two panels ----------------------------------------------------
+    let split = gtk::Paned::new(gtk4::Orientation::Horizontal);
+    split.set_vexpand(true);
+
+    let left = build_panel(sender, Side::Left);
+    let right = build_panel(sender, Side::Right);
+    split.set_start_child(Some(&left.container));
+    split.set_end_child(Some(&right.container));
+    split.set_position(580);
+    outer.append(&split);
+
+    // ---- status --------------------------------------------------------
+    let status_box = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
+    status_box.set_margin_start(8);
+    status_box.set_margin_end(8);
+    status_box.set_margin_top(4);
+    status_box.set_margin_bottom(4);
+
+    let status = gtk::Label::new(Some("Ready"));
+    status.set_xalign(0.0);
+    status.set_hexpand(true);
+    status.set_ellipsize(pango::EllipsizeMode::End);
+
+    let progress = gtk::ProgressBar::new();
+    progress.set_show_text(true);
+    progress.set_hexpand(true);
+    progress.set_visible(false);
+
+    status_box.append(&status);
+    status_box.append(&progress);
+    outer.append(&status_box);
+
+    root.set_child(Some(&outer));
+
+    // ---- wiring --------------------------------------------------------
+    macro_rules! on_click {
+        ($button:expr, $msg:expr) => {{
+            let sender = sender.clone();
+            $button.connect_clicked(move |_| sender.input($msg));
+        }};
     }
+    on_click!(up, Msg::GoUp(Side::Left));
+    on_click!(home, Msg::GoHome(Side::Left));
+    on_click!(refresh, Msg::Refresh(Side::Left));
+    on_click!(extract, Msg::ExtractSelected);
+    on_click!(compress, Msg::CompressSelected);
+    on_click!(del, Msg::DeleteSelected);
+    on_click!(test, Msg::TestArchive);
+    on_click!(theme, Msg::ToggleTheme);
+    on_click!(open, Msg::OpenFileDialog);
+    on_click!(open_item, Msg::OpenSelected);
+
+    // Keyboard shortcuts are bound through the application, above.
 
     AppWidgets {
         left,
