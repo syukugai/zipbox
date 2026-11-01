@@ -63,7 +63,7 @@ impl FileItem {
 
     /// The ".." row that leaves the current folder.
     pub fn parent_row() -> Self {
-        FileItem::new("..", "", 0, "Folder", "", true, true)
+        FileItem::new("..", "", 0, &crate::i18n::t("Folder"), "", true, true)
     }
 
     pub fn name(&self) -> String {

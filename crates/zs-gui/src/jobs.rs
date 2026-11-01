@@ -224,13 +224,13 @@ where
 
 fn kind_name(name: &str, is_dir: bool) -> String {
     if is_dir {
-        return "Folder".to_string();
+        return crate::i18n::t("Folder");
     }
     match name.rsplit_once('.') {
         Some((_, extension)) if !extension.is_empty() => {
-            format!("{} file", extension.to_uppercase())
+            crate::i18n::format("%1 file", &[&extension.to_uppercase()])
         }
-        _ => "File".to_string(),
+        _ => crate::i18n::t("File"),
     }
 }
 

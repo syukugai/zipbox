@@ -15,6 +15,7 @@ use zs_engine::job::Engine;
 use zs_engine::ArchiveEntry;
 
 use crate::file_item::{format_size, FileItem};
+use crate::i18n::{format as tr_format, t};
 use crate::jobs::{self, JobResult, LocalEntry, Side};
 use crate::password::{PasswordRequest, PasswordResponse};
 
@@ -144,7 +145,7 @@ impl AppModel {
     fn reload(&mut self, side: Side, sender: &ComponentSender<Self>) {
         if let Some(archive) = self.panel(side).archive.clone() {
             let Some(engine) = self.engine.clone() else {
-                self.set_status("7-Zip engine not found");
+                self.set_status(t("7-Zip engine not found"));
                 return;
             };
             let mut request = ListRequest::new(&archive);
@@ -155,7 +156,7 @@ impl AppModel {
                 request: request.clone(),
             };
             jobs::list_archive(notifier(sender), side, engine, request, archive);
-            self.set_status("Reading the archive...");
+            self.set_status(t("Reading the archive..."));
             return;
         }
 
@@ -190,7 +191,7 @@ impl AppModel {
                 panel.archive = Some(path.clone());
                 panel.rows = entries.into_iter().map(archive_entry_row).collect();
                 panel.selected.clear();
-                self.set_status(format!("Opened {}", path.display()));
+                self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
 
             JobResult::Extracted { target, count } => {
@@ -207,7 +208,7 @@ impl AppModel {
             }
 
             JobResult::Compressed { archive } => {
-                self.set_status(format!("Wrote {}", archive.display()));
+                self.set_status(tr_format("Wrote %1", &[&archive.display().to_string()]));
                 sender.input(Msg::Refresh(self.active));
             }
 
@@ -223,7 +224,7 @@ impl AppModel {
 
             JobResult::Failed { error, context } => {
                 if error.is_password_related() {
-                    self.set_status("Password required");
+                    self.set_status(t("Password required"));
                     let request = match std::mem::replace(&mut self.pending, Pending::Nothing) {
                         Pending::Open(side, path) => PasswordRequest::Open { side, path },
                         Pending::List {
@@ -243,7 +244,7 @@ impl AppModel {
                     };
                     sender.input(Msg::AskPassword(Box::new(request)));
                 } else {
-                    self.set_status(format!("{context}: {error}"));
+                    self.set_status(tr_format("%1: %2", &[&context, &error.to_string()]));
                 }
             }
         }
@@ -277,7 +278,7 @@ impl Component for AppModel {
             pending: Pending::Nothing,
             engine: Engine::detect().ok(),
             dark: false,
-            status: "Ready".to_string(),
+            status: t("Ready"),
             progress: None,
         };
         model.left.folder = jobs::home();
@@ -303,7 +304,7 @@ impl Component for AppModel {
 
             Msg::OpenArchive(side, path) => {
                 let Some(engine) = self.engine.clone() else {
-                    self.set_status("7-Zip engine not found");
+                    self.set_status(t("7-Zip engine not found"));
                     return;
                 };
                 // Remember where the archive lives: it is the folder the
@@ -319,7 +320,7 @@ impl Component for AppModel {
                     request: request.clone(),
                 };
                 jobs::list_archive(notifier(&sender), side, engine, request, path);
-                self.set_status("Reading the archive...");
+                self.set_status(t("Reading the archive..."));
             }
 
             Msg::GoUp(side) => {
@@ -366,7 +367,7 @@ impl Component for AppModel {
                 } else if path.exists() {
                     sender.input(Msg::OpenArchive(side, path));
                 } else {
-                    self.set_status("No such folder");
+                    self.set_status(t("No such folder"));
                 }
             }
 
@@ -388,7 +389,7 @@ impl Component for AppModel {
                         self.panel_mut(side).inner = inner;
                         self.reload(side, &sender);
                     } else {
-                        self.set_status(format!("Use Extract to unpack {name}"));
+                        self.set_status(tr_format("Use Extract to unpack %1", &[&name]));
                     }
                     return;
                 }
@@ -399,7 +400,7 @@ impl Component for AppModel {
                 } else if is_archive_name(&name) {
                     sender.input(Msg::OpenArchive(side, target));
                 } else {
-                    self.set_status("Double click a folder or an archive");
+                    self.set_status(t("Double click a folder or an archive"));
                 }
             }
 
@@ -411,12 +412,12 @@ impl Component for AppModel {
 
             Msg::ExtractSelected => {
                 let Some(engine) = self.engine.clone() else {
-                    self.set_status("7-Zip engine not found");
+                    self.set_status(t("7-Zip engine not found"));
                     return;
                 };
                 let panel = self.active();
                 let Some(archive) = panel.archive.clone() else {
-                    self.set_status("Open an archive first");
+                    self.set_status(t("Open an archive first"));
                     return;
                 };
                 let target = archive
@@ -434,21 +435,21 @@ impl Component for AppModel {
                     target: target.clone(),
                 };
                 jobs::extract(notifier(&sender), engine, request, target);
-                self.set_status("Extracting...");
+                self.set_status(t("Extracting..."));
             }
 
             Msg::CompressSelected => {
                 let panel = self.active();
                 if panel.is_archive() {
-                    self.set_status("Close the archive first");
+                    self.set_status(t("Close the archive first"));
                     return;
                 }
                 if panel.selected.is_empty() {
-                    self.set_status("Select something to compress");
+                    self.set_status(t("Select something to compress"));
                     return;
                 }
                 let Some(engine) = self.engine.clone() else {
-                    self.set_status("7-Zip engine not found");
+                    self.set_status(t("7-Zip engine not found"));
                     return;
                 };
 
@@ -473,17 +474,17 @@ impl Component for AppModel {
                 request.working_dir = Some(folder);
                 self.pending = Pending::Compress(request.clone());
                 jobs::compress(notifier(&sender), engine, request);
-                self.set_status("Compressing...");
+                self.set_status(t("Compressing..."));
             }
 
             Msg::DeleteSelected => {
                 let Some(engine) = self.engine.clone() else {
-                    self.set_status("7-Zip engine not found");
+                    self.set_status(t("7-Zip engine not found"));
                     return;
                 };
                 let panel = self.active();
                 let Some(archive) = panel.archive.clone() else {
-                    self.set_status("Only entries inside an archive can be deleted");
+                    self.set_status(t("Only entries inside an archive can be deleted"));
                     return;
                 };
                 let request = zs_engine::SimpleRequest {
@@ -493,17 +494,17 @@ impl Component for AppModel {
                     ..Default::default()
                 };
                 jobs::simple(notifier(&sender), engine, request, "delete");
-                self.set_status("Deleting...");
+                self.set_status(t("Deleting..."));
             }
 
             Msg::CreateFolder(name) => {
                 let Some(engine) = self.engine.clone() else {
-                    self.set_status("7-Zip engine not found");
+                    self.set_status(t("7-Zip engine not found"));
                     return;
                 };
                 let panel = self.active();
                 let Some(archive) = panel.archive.clone() else {
-                    self.set_status("Close the archive first");
+                    self.set_status(t("Close the archive first"));
                     return;
                 };
 
@@ -512,7 +513,7 @@ impl Component for AppModel {
                     std::env::temp_dir().join(format!("7zipshell-{}-folder", std::process::id()));
                 let _ = std::fs::remove_dir_all(&staging);
                 if std::fs::create_dir_all(staging.join(&name)).is_err() {
-                    self.set_status("Cannot create a temporary folder");
+                    self.set_status(t("Cannot create a temporary folder"));
                     return;
                 }
 
@@ -524,17 +525,17 @@ impl Component for AppModel {
                 request.password = panel.password.clone();
                 self.pending = Pending::Compress(request.clone());
                 jobs::compress(notifier(&sender), engine, request);
-                self.set_status("Creating a folder...");
+                self.set_status(t("Creating a folder..."));
             }
 
             Msg::TestArchive => {
                 let Some(engine) = self.engine.clone() else {
-                    self.set_status("7-Zip engine not found");
+                    self.set_status(t("7-Zip engine not found"));
                     return;
                 };
                 let panel = self.active();
                 let Some(archive) = panel.archive.clone() else {
-                    self.set_status("Open an archive first");
+                    self.set_status(t("Open an archive first"));
                     return;
                 };
                 let request = zs_engine::SimpleRequest {
@@ -543,7 +544,7 @@ impl Component for AppModel {
                     ..Default::default()
                 };
                 jobs::simple(notifier(&sender), engine, request, "test");
-                self.set_status("Testing the archive...");
+                self.set_status(t("Testing the archive..."));
             }
 
             Msg::AskPassword(request) => {
@@ -571,7 +572,7 @@ impl Component for AppModel {
             Msg::PasswordAnswered(response) => {
                 if !response.accepted {
                     self.pending = Pending::Nothing;
-                    self.set_status("Cancelled");
+                    self.set_status(t("Cancelled"));
                     return;
                 }
                 let password = response.password;
@@ -677,15 +678,15 @@ fn archive_entry_row(entry: ArchiveEntry) -> LocalEntry {
         is_dir: entry.is_dir,
         is_parent: false,
         kind: if entry.is_dir {
-            "Folder".to_string()
+            t("Folder")
         } else if entry.is_sym_link {
-            "Link".to_string()
+            t("Link")
         } else {
             entry
                 .path
                 .rsplit_once('.')
-                .map(|(_, e)| format!("{} file", e.to_uppercase()))
-                .unwrap_or_else(|| "File".to_string())
+                .map(|(_, e)| tr_format("%1 file", &[&e.to_uppercase()]))
+                .unwrap_or_else(|| t("File"))
         },
         modified: entry
             .modified
@@ -707,12 +708,13 @@ fn is_archive_name(name: &str) -> bool {
 fn describe(what: &PasswordRequest) -> String {
     match what {
         PasswordRequest::Open { path, .. } | PasswordRequest::List { path, .. } => {
-            format!("Enter the password for {}", path.display())
+            tr_format("Enter the password for %1", &[&path.display().to_string()])
         }
-        PasswordRequest::Extract { target, .. } => {
-            format!("Enter the password to extract to {}", target.display())
-        }
-        PasswordRequest::Compress { .. } => "Enter the password".to_string(),
+        PasswordRequest::Extract { target, .. } => tr_format(
+            "Enter the password to extract to %1",
+            &[&target.display().to_string()],
+        ),
+        PasswordRequest::Compress { .. } => t("Enter the password"),
     }
 }
 
@@ -725,7 +727,7 @@ fn show_password_dialog(
     let dialog = gtk::Window::builder()
         .transient_for(parent)
         .modal(true)
-        .title("Password required")
+        .title(&t("Password required"))
         .default_width(380)
         .build();
 
@@ -747,8 +749,8 @@ fn show_password_dialog(
 
     let buttons = gtk::Box::new(gtk4::Orientation::Horizontal, 6);
     buttons.set_halign(gtk4::Align::End);
-    let cancel = gtk::Button::with_label("Cancel");
-    let ok = gtk::Button::with_label("OK");
+    let cancel = gtk::Button::with_label(&t("Cancel"));
+    let ok = gtk::Button::with_label(&t("OK"));
     ok.add_css_class("suggested-action");
     buttons.append(&cancel);
     buttons.append(&ok);
@@ -797,18 +799,18 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     let header = gtk::HeaderBar::new();
     root.set_titlebar(Some(&header));
 
-    let up = gtk::Button::with_label("Up");
-    let home = gtk::Button::with_label("Home");
-    let refresh = gtk::Button::with_label("Refresh");
-    let extract = gtk::Button::with_label("Extract");
-    let compress = gtk::Button::with_label("Compress");
-    let del = gtk::Button::with_label("Delete");
-    let test = gtk::Button::with_label("Test");
+    let up = gtk::Button::with_label(&t("Up"));
+    let home = gtk::Button::with_label(&t("Home"));
+    let refresh = gtk::Button::with_label(&t("Refresh"));
+    let extract = gtk::Button::with_label(&t("Extract"));
+    let compress = gtk::Button::with_label(&t("Compress"));
+    let del = gtk::Button::with_label(&t("Delete"));
+    let test = gtk::Button::with_label(&t("Test"));
     for button in [&up, &home, &refresh, &extract, &compress, &del, &test] {
         header.pack_start(button);
     }
 
-    let theme = gtk::Button::with_label("Theme");
+    let theme = gtk::Button::with_label(&t("Theme"));
     header.pack_end(&theme);
 
     // ---- two panels ----------------------------------------------------
@@ -927,22 +929,22 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     view.set_hexpand(true);
     view.set_vexpand(true);
 
-    view.append_column(&text_column("Name", 0.0, |item: &FileItem| {
+    view.append_column(&text_column(&t("Name"), 0.0, |item: &FileItem| {
         let mut name = item.name();
         if item.is_dir() && name != ".." {
             name.push('/');
         }
         name
     }));
-    view.append_column(&text_column("Size", 1.0, |item: &FileItem| {
+    view.append_column(&text_column(&t("Size"), 1.0, |item: &FileItem| {
         if item.is_dir() {
             String::new()
         } else {
             format_size(item.size())
         }
     }));
-    view.append_column(&text_column("Type", 0.0, |item: &FileItem| item.kind()));
-    view.append_column(&text_column("Modified", 0.0, |item: &FileItem| {
+    view.append_column(&text_column(&t("Type"), 0.0, |item: &FileItem| item.kind()));
+    view.append_column(&text_column(&t("Modified"), 0.0, |item: &FileItem| {
         item.modified()
     }));
 

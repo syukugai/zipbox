@@ -5,6 +5,7 @@
 
 mod app;
 mod file_item;
+mod i18n;
 mod jobs;
 mod password;
 
