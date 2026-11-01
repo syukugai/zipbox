@@ -93,6 +93,23 @@ fn escape_closes(dialog: &gtk4::Window) {
     dialog.add_controller(keys);
 }
 
+/// Select / Deselect: a wildcard mask ("*.txt") that adds or removes
+/// the matching rows from the selection.
+pub fn show_mask_dialog(
+    parent: &gtk4::ApplicationWindow,
+    add: bool,
+    sender: ComponentSender<AppModel>,
+) {
+    let title = if add {
+        t("Select...")
+    } else {
+        t("Deselect...")
+    };
+    prompt(parent, &title, &t("Mask:"), "*.*", &t("OK"), move |mask| {
+        sender.input(Msg::SelectOp(crate::app::SelectOp::Mask(mask, add)))
+    });
+}
+
 /// Rename: one line with the current name (7zFM renames in place; the
 /// prompt is the portable equivalent).
 pub fn show_rename_dialog(

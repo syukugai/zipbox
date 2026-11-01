@@ -169,6 +169,9 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "the file is larger than the preview; only the first part is shown",
         "文件较大，仅显示开头部分",
     ),
+    // P3: sorting, selection, flat view, auto refresh, timestamps.
+    ("Mask:", "掩码:"),
+    ("UTC", "UTC"),
 ];
 
 /// Picks the language once, from `ZS_LANG` or the locale.

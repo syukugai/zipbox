@@ -4,7 +4,7 @@
 //! the window.  The helpers here move the work to a worker thread and
 //! deliver the outcome back to the component.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use zs_engine::args::{CompressRequest, ExtractRequest, ListRequest, SimpleRequest};
 use zs_engine::job::{CancelToken, Engine};
@@ -59,7 +59,23 @@ pub struct LocalEntry {
     pub is_dir: bool,
     pub is_parent: bool,
     pub kind: String,
-    pub modified: String,
+    /// Modification time in nanoseconds since the epoch; 0 when unknown.
+    pub modified_raw: i64,
+}
+
+impl LocalEntry {
+    /// The row as a list item.
+    pub fn to_item(&self) -> crate::file_item::FileItem {
+        crate::file_item::FileItem::new(
+            &self.name,
+            &self.path.display().to_string(),
+            self.size,
+            &self.kind,
+            self.modified_raw,
+            self.is_dir,
+            self.is_parent,
+        )
+    }
 }
 
 /// Lists a local folder.
@@ -86,7 +102,7 @@ where
                         is_dir: metadata.is_dir(),
                         is_parent: false,
                         kind: kind_name(&name, metadata.is_dir()),
-                        modified: format_time(metadata.modified().ok()),
+                        modified_raw: time_nanos(metadata.modified().ok()),
                     });
                 }
             }
@@ -98,11 +114,7 @@ where
             }
         }
 
-        entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
-            (true, false) => std::cmp::Ordering::Less,
-            (false, true) => std::cmp::Ordering::Greater,
-            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-        });
+        sort_entries(&mut entries);
 
         JobResult::Folder {
             side,
@@ -110,6 +122,83 @@ where
             entries,
         }
     });
+}
+
+/// Lists a local folder and everything under it, the Flat View.  The
+/// rows are named by their path relative to `path`, the way the flat
+/// view of 7zFM shows them.
+pub fn list_folder_flat<F>(notify: F, side: Side, path: PathBuf)
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    spawn(notify, move |_progress| {
+        let mut entries = Vec::new();
+        if let Err(error) = walk_flat(&path, &path, &mut entries) {
+            return JobResult::Failed {
+                error,
+                context: format!("cannot read {}", path.display()),
+            };
+        }
+        sort_entries(&mut entries);
+        JobResult::Folder {
+            side,
+            path,
+            entries,
+        }
+    });
+}
+
+/// Collects the rows of one folder level and descends into real
+/// directories; symlinks are shown as items but never descended into,
+/// so a link cycle cannot loop the walk.
+fn walk_flat(base: &Path, dir: &Path, entries: &mut Vec<LocalEntry>) -> Result<(), EngineError> {
+    let reader = std::fs::read_dir(dir).map_err(|error| EngineError::Other(error.to_string()))?;
+    for item in reader.flatten() {
+        let Ok(file_type) = item.file_type() else {
+            continue;
+        };
+        let Ok(metadata) = item.metadata() else {
+            continue;
+        };
+        let name = item.file_name().to_string_lossy().into_owned();
+        let relative = item
+            .path()
+            .strip_prefix(base)
+            .unwrap_or(&item.path())
+            .display()
+            .to_string();
+        entries.push(LocalEntry {
+            name: relative,
+            path: item.path(),
+            size: metadata.len(),
+            is_dir: file_type.is_dir(),
+            is_parent: false,
+            kind: kind_name(&name, file_type.is_dir()),
+            modified_raw: time_nanos(metadata.modified().ok()),
+        });
+        if file_type.is_dir() {
+            walk_flat(base, &item.path(), entries)?;
+        }
+    }
+    Ok(())
+}
+
+/// Folders first, then natural name order - the default of 7zFM, which
+/// also uses the name as the tie-breaker of every other sort.
+fn sort_entries(entries: &mut [LocalEntry]) {
+    entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        _ => crate::file_item::natural_cmp(&a.name.to_lowercase(), &b.name.to_lowercase()),
+    });
+}
+
+pub fn time_nanos(time: Option<std::time::SystemTime>) -> i64 {
+    use std::time::UNIX_EPOCH;
+
+    time.and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .and_then(|since| i64::try_from(since.as_nanos()).ok())
+        .unwrap_or(0)
 }
 
 /// Lists an archive, reporting `PasswordRequired` when it is encrypted.
@@ -254,59 +343,9 @@ fn kind_name(name: &str, is_dir: bool) -> String {
     }
 }
 
-pub fn format_time(time: Option<std::time::SystemTime>) -> String {
-    use std::time::UNIX_EPOCH;
-
-    let Some(time) = time else {
-        return String::new();
-    };
-    let seconds = time
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-
-    // A small, dependency-free formatter good enough for the list.
-    let days = seconds / 86_400;
-    let time_of_day = seconds % 86_400;
-    let (year, month, day) = civil_from_days(days as i64);
-    let hour = time_of_day / 3_600;
-    let minute = (time_of_day % 3_600) / 60;
-
-    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}")
-}
-
-/// Howard Hinnant's days-to-civil conversion.
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if month <= 2 { year + 1 } else { year }, month, day)
-}
-
 /// Convenience for the components: the current folder of a panel.
 pub fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"))
-}
-
-impl LocalEntry {
-    /// Wraps the entry as the GObject the list store holds.
-    pub fn to_item(&self) -> crate::file_item::FileItem {
-        crate::file_item::FileItem::new(
-            &self.name,
-            &self.path.to_string_lossy(),
-            self.size,
-            &self.kind,
-            &self.modified,
-            self.is_dir,
-            self.is_parent,
-        )
-    }
 }

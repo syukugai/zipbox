@@ -51,4 +51,11 @@ impl ArchiveEntry {
     pub fn is_valid(&self) -> bool {
         !self.path.is_empty()
     }
+
+    /// Modification time in nanoseconds since the epoch; 0 when unknown.
+    pub fn modified_nanos(&self) -> i64 {
+        self.modified
+            .and_then(|time| time.and_utc().timestamp_nanos_opt())
+            .unwrap_or(0)
+    }
 }

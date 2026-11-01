@@ -49,6 +49,8 @@ pub enum Command {
     Sort(u8),
     Flat,
     TwoPanels,
+    Timestamp(u8),
+    TimestampUtc,
     ToolbarArchive,
     ToolbarStandard,
     ToolbarLarge,
@@ -104,6 +106,18 @@ impl Command {
                 | Command::View
                 | Command::Edit
                 | Command::Link
+                | Command::Sort(_)
+                | Command::Flat
+                | Command::AutoRefresh
+                | Command::Timestamp(_)
+                | Command::TimestampUtc
+                | Command::SelectAll
+                | Command::SelectNone
+                | Command::Invert
+                | Command::SelectMask
+                | Command::DeselectMask
+                | Command::SelectByType
+                | Command::DeselectByType
                 | Command::TwoPanels
                 | Command::ToolbarArchive
                 | Command::ToolbarStandard
@@ -175,6 +189,12 @@ impl Command {
             Command::Sort(2) => "sort-date",
             Command::Sort(3) => "sort-size",
             Command::Sort(_) => "sort-none",
+            Command::Timestamp(0) => "time-0",
+            Command::Timestamp(1) => "time-1",
+            Command::Timestamp(2) => "time-2",
+            Command::Timestamp(3) => "time-3",
+            Command::Timestamp(_) => "time-4",
+            Command::TimestampUtc => "time-utc",
             Command::Flat => "flat",
             Command::TwoPanels => "two-panels",
             Command::ToolbarArchive => "toolbar-archive",
@@ -283,6 +303,12 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("sort-date", Command::Sort(2)),
     ("sort-size", Command::Sort(3)),
     ("sort-none", Command::Sort(4)),
+    ("time-0", Command::Timestamp(0)),
+    ("time-1", Command::Timestamp(1)),
+    ("time-2", Command::Timestamp(2)),
+    ("time-3", Command::Timestamp(3)),
+    ("time-4", Command::Timestamp(4)),
+    ("time-utc", Command::TimestampUtc),
     ("flat", Command::Flat),
     ("two-panels", Command::TwoPanels),
     ("toolbar-archive", Command::ToolbarArchive),
@@ -490,11 +516,27 @@ pub fn bar() -> gio::Menu {
             radio(&t("Unsorted"), "sort-none", 4),
         ],
     );
+    // The date submenu: 7zFM gives it the date itself as its title and
+    // fills it with the timestamp at every precision.  The entries are
+    // built once here, so they show the time of start-up.
+    let now_nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_nanos() as i64)
+        .unwrap_or(0);
+    let dates = gio::Menu::new();
+    for level in 0..5u8 {
+        let label = crate::file_item::format_at_level(now_nanos, level, false);
+        dates.append_item(&radio(&label, &format!("time-{level}"), level));
+    }
+    section(&dates, &[check(&t("UTC"), "time-utc", true)]);
+    let date_title = crate::file_item::format_at_level(now_nanos, 0, false);
+
     section(
         &view,
         &[
             check(&t("Flat View"), "flat", true),
             check(&t("2 Panels"), "two-panels", true),
+            gio::MenuItem::new_submenu(Some(&date_title), &dates),
         ],
     );
 
@@ -584,11 +626,31 @@ pub fn bar() -> gio::Menu {
 /// "Trying to invoke action without arguments, but action expects
 /// parameter".  Those commands bind their keys to the parameterless twin
 /// in [`KEY_ACTIONS`] instead.
-pub const KEY_ACTIONS: &[(&str, Command)] = &[("k-two-panels", Command::TwoPanels)];
+pub const KEY_ACTIONS: &[(&str, Command)] = &[
+    ("k-two-panels", Command::TwoPanels),
+    ("k-sort-name", Command::Sort(0)),
+    ("k-sort-type", Command::Sort(1)),
+    ("k-sort-date", Command::Sort(2)),
+    ("k-sort-size", Command::Sort(3)),
+    ("k-sort-none", Command::Sort(4)),
+    ("k-view-large", Command::ViewMode(0)),
+    ("k-view-small", Command::ViewMode(1)),
+    ("k-view-list", Command::ViewMode(2)),
+    ("k-view-details", Command::ViewMode(3)),
+];
 
 pub const ACCELS: &[(&str, &[&str])] = &[
     ("win.help", &["F1"]),
     ("win.k-two-panels", &["F9"]),
+    ("win.k-view-large", &["<Control>1"]),
+    ("win.k-view-small", &["<Control>2"]),
+    ("win.k-view-list", &["<Control>3"]),
+    ("win.k-view-details", &["<Control>4"]),
+    ("win.k-sort-name", &["<Control>F3"]),
+    ("win.k-sort-type", &["<Control>F4"]),
+    ("win.k-sort-date", &["<Control>F5"]),
+    ("win.k-sort-size", &["<Control>F6"]),
+    ("win.k-sort-none", &["<Control>F7"]),
     ("win.refresh", &["<Control>r"]),
     ("win.new-file", &["<Control>n"]),
     ("win.properties", &["<Alt>Return"]),

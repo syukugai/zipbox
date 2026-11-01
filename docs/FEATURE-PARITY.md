@@ -15,6 +15,9 @@
 Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成**，
 差异见 §11。
 
+**P3（列表体验：排序 / 选择命令 / 时间戳精度 / 扁平视图 / 自动刷新）已完成**，
+视图模式与 Options 未做，差异见 §12。
+
 ---
 
 ## 0. 总览
@@ -25,7 +28,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 菜单体系 | ◐ | 六菜单条目/顺序/分隔符与 resource.rc 一致；未实现命令置灰；File 菜单尚不随选中动态使能全部条目 |
 | 快捷键 | ◐ | F1/F2(F7)/F9/Tab/Enter/Backspace/Del/Ctrl+A/Ctrl+PgUp/Ctrl+PgDn/Ctrl+R/Ctrl+W/Alt+F1/F2/Alt+Up/Alt+←→/Alt+0..9/Alt+Shift+0..9 生效；Num±/Num*、Insert 等待 P3 |
 | 文件操作 | ✅ | 打开/解压/压缩/删除（本地进回收站，Shift+Del 永久；归档内 `d`）/重命名（本地+归档 `rn`）/复制/移动/新建文件夹/新建文件/链接/拆分/合并/测试 |
-| 列表体验 | ◐ | 多选（Ctrl/Shift/全选）、4 段状态栏、光标跟随点击；固定 Details、无排序、无视图模式 |
+| 列表体验 | ◐ | 排序（列头点击 + 菜单 + Ctrl+F3..F7，自然序 + 目录优先 + 名称次级键）、选择命令（全选/取消/反选/掩码/按类型 + 小键盘）、时间戳精度（日/分/秒/100ns/ns + UTC）、扁平视图、自动刷新；视图模式只有详细 |
 | 归档导航 | ◐ | 可进入归档、进入子目录、Open Inside；无嵌套归档、无多卷识别 |
 | 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试；无校验值 UI、无 Benchmark、无历史对话框、无 Options |
 | 对话框 | ◐ | 解压/压缩基础字段、Create Folder/File、Rename、Copy To/Move To、Link、Split/Combine、Properties、Viewer；缺路径模式、-spe、SFX、更新模式、Options 六页 |
@@ -76,17 +79,17 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Link | — | 符号/硬链接对话框 | ✅ 仅本地 |
 | Alternate streams | — | 置灰 | ⛔ |
 | Exit | Alt+F4 | 窗口关闭 + Ctrl+W | ✅ |
-| Select All | Ctrl+A | 有 | ✅ |
-| Deselect/Invert/Select.../By Type | — | 置灰 | ❌ |
-| 视图模式 Ctrl+1..4 | 有 | 置灰（单选组勾选在启用后可见，见 §10） | ❌ |
-| 排序 Ctrl+F3..F7 | 有 | 置灰 | ❌ |
-| Flat View | 有 | 置灰 | ❌ |
+| Select All | Ctrl+A | 有（菜单 + Ctrl+A + 小键盘 Shift+Num+） | ✅ |
+| Deselect/Invert/Select.../By Type | Num±/Num* | 有（取消全选、反选、掩码选择/取消、按类型选择/取消） | ✅ |
+| 视图模式 Ctrl+1..4 | 有 | 置灰（只有详细列表） | ❌ |
+| 排序 Ctrl+F3..F7 | 有 | 有（名称/类型/日期/大小/不排序；列头点击循环升/降） | ✅ |
+| Flat View | 有 | 有（本地递归相对路径；归档本来就扁平） | ✅ |
 | 2 Panels | F9 | 有（勾选状态与模型同步） | ✅ |
 | Toolbars 子菜单 | 有 | 有，四项均可切换 | ✅ |
-| 时间戳精度 / UTC | 有 | 置灰 | ❌ |
+| 时间戳精度 / UTC | 有 | 有（子菜单标题=当前日期，条目=各精度时间戳 + UTC） | ◐ 条目为启动时时间 |
 | Open Root / Up / Refresh | `\` / Backspace / Ctrl+R | 有（作用于当前面板） | ◐ `\` 未绑 |
 | Folders History | Alt+F12 | 置灰（地址栏历史下拉已有） | ◐ |
-| Auto Refresh | 有 | 置灰 | ❌ |
+| Auto Refresh | 有 | 有（gio 文件监视，ChangesDoneHint 级刷新） | ✅ |
 | Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 有（10 槽位，落盘 `~/.config/7zipshell/favorites`） | ✅ |
 | Options | 有（6 页） | 置灰 | ❌ |
 | Benchmark | 有 | 置灰 | ❌ |
@@ -136,13 +139,16 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 列（FS） | Name/Size/Modified/Created | 名称/大小/类型/修改时间 | ◐ |
 | 列（归档） | + Packed/CRC/... | 只映射 4 列 | ❌ |
 | 列宽可调 / 记忆 | 有 | 可调宽，不记忆 | ◐ |
-| 排序 | 升/降 + 自然序 + 名称次级键 | 固定：目录优先 + 名称字典序 | ❌ |
+| 排序 | 升/降 + 自然序 + 名称次级键 | 列头点击循环、菜单/快捷键；自然序 + 目录优先 + 名称次级键 | ✅ |
+| 排序作用域 | 每面板独立 | 每面板独立（菜单跟随当前面板） | ✅ |
 | 目录优先 | 有 | 有 | ✅ |
-| 上级项 `..` | 可配置显示 | 总是显示 | ◐ |
+| 上级项 `..` | 可配置显示 | 总是显示；升序置顶 | ◐ 降序时随序反转 |
 | 选择（Ctrl/Shift 多选） | 有 | 有（MultiSelection） | ✅ |
 | 状态栏计数 | 选中/总数 | 有（格式 `已选择 %1 / %2 个对象`） | ✅ |
 | 替代选择模式 | 有 | 无 | ❌ |
-| 扁平视图 / 自动刷新 | 有 | 无 | ❌ |
+| 扁平视图 | 有 | 有 | ✅ |
+| 自动刷新 | 有 | 有（gio 文件监视） | ✅ |
+| 时间戳精度 | 5 级 + UTC | 有（列表与状态栏同时生效） | ✅ |
 | 文件图标 | 系统图标 | 无图标（纯文本） | ❌ |
 
 ---
@@ -259,3 +265,18 @@ P1 一并修掉的历史问题：
    `7z a` 空条目，Split/Combine 本身是本地 I/O 语义）。
 6. **删除默认进回收站**（gio trash），Shift+Del 永久删除；归档内删除走 `7z d`。
 7. 属性对话框暂无 CRC/方法/固实等归档字段（列表行转换时未保留，P3 随归档列一起做）。
+
+---
+
+## 12. P3 偏差记录
+
+1. **视图模式（大图标/小图标/列表）未做**：只有详细列表；菜单项置灰，
+   Ctrl+1..4 绑到了孪生 action，接上 GridView 即可启用。
+2. **Options 对话框未做**：工具 ▸ 选项 置灰。
+3. **时间戳子菜单的条目是启动时的时间**：7zFM 在每次打开菜单时重建为当前
+   时间；本版在构建菜单时生成（标题同样为当天日期）。
+4. **降序时 `..` 随序反转到末尾**：7zFM 把 `..` 永远钉在顶部；GTK 的列排序
+   会反转比较结果，未做特判。
+5. **排序默认名称升序**（与 7zFM 相同），目录优先、名称为次级键、自然序
+   （数字按数值比较），均为 26.00 的行为。
+6. **自动刷新在 ChangesDoneHint 级**触发，写大文件时不会逐块刷新。
