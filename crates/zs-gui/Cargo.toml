@@ -13,3 +13,7 @@ gtk4 = { version = "0.9", features = ["v4_14"] }
 relm4 = "0.9"
 relm4-components = "0.9"
 async-channel = "2"
+
+[[bin]]
+name = "7zipShell"
+path = "src/main.rs"

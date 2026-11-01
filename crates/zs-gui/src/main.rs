@@ -12,6 +12,14 @@ mod password;
 use relm4::prelude::*;
 
 fn main() {
+    // RelmApp::run panics when GTK cannot reach a display; say what is
+    // wrong instead of dumping a backtrace.
+    if let Err(error) = gtk4::init() {
+        eprintln!("7zipShell: cannot open the display: {error}");
+        eprintln!("7zipShell: set DISPLAY (or WAYLAND_DISPLAY) and try again.");
+        std::process::exit(1);
+    }
+
     let app = RelmApp::new("com.github.syukugai.SevenZipShell");
     app.run::<app::AppModel>(());
 }

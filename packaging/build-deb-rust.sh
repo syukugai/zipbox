@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Builds a .deb for the Rust 7zipShell.
+#
+# The binary is built here and packaged as-is; the engine is bundled, so
+# the package works on a machine without a system-wide 7-Zip.
+#
+#   ./packaging/build-deb-rust.sh          # build and package
+#   ENGINE_TARBALL=/path/to/7z....tar.xz   # reuse a downloaded engine
+#   DEBVERSION=1.2.0-1                     # override the version
+#
+# Output: dist/7zipshell_<version>_<arch>.deb
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+VERSION="$(sed -n 's/^version = "\([0-9][^"]*\)"/\1/p' Cargo.toml | head -1)"
+DEBVERSION="${DEBVERSION:-${VERSION}-1}"
+ARCH="$(dpkg --print-architecture)"
+OUT="${OUT:-$ROOT/dist}"
+STAGE="${STAGE:-$ROOT/build-deb-rust/stage}"
+
+# The bundled engine: 7-Zip 26.x, newer than anything a distribution ships.
+ENGINE_VERSION="${ENGINE_VERSION:-26.05}"
+ENGINE_TAG="$(printf '%s' "$ENGINE_VERSION" | tr -d .)"
+ENGINE_ARCH="${ENGINE_ARCH:-linux-x64}"
+ENGINE_NAME="7z${ENGINE_TAG}-${ENGINE_ARCH}.tar.xz"
+ENGINE_URL="${ENGINE_URL:-https://github.com/ip7z/7zip/releases/download/${ENGINE_VERSION}/${ENGINE_NAME}}"
+ENGINE_TARBALL="${ENGINE_TARBALL:-$OUT/$ENGINE_NAME}"
+
+echo "==> 7zipShell $DEBVERSION ($ARCH)"
+command -v cargo >/dev/null || { echo "error: cargo not found" >&2; exit 1; }
+
+# -- engine --------------------------------------------------------------
+if [ ! -f "$ENGINE_TARBALL" ]; then
+    echo "==> fetching 7-Zip $ENGINE_VERSION engine"
+    mkdir -p "$OUT"
+    curl -fsSL --retry 3 -o "$ENGINE_TARBALL.part" "$ENGINE_URL"
+    mv "$ENGINE_TARBALL.part" "$ENGINE_TARBALL"
+fi
+
+# -- build ---------------------------------------------------------------
+echo "==> cargo build --release"
+cargo build -p zs-gui --release
+BIN="$ROOT/target/release/7zipShell"
+[ -x "$BIN" ] || { echo "error: $BIN not built" >&2; exit 1; }
+
+# -- stage ---------------------------------------------------------------
+echo "==> staging"
+rm -rf "$STAGE"
+mkdir -p "$STAGE/DEBIAN"
+mkdir -p "$STAGE/usr/bin"
+mkdir -p "$STAGE/usr/lib/7zipshell"
+mkdir -p "$STAGE/usr/share/applications"
+mkdir -p "$STAGE/usr/share/icons/hicolor/scalable/apps"
+mkdir -p "$STAGE/usr/share/doc/7zipshell"
+
+install -m 755 "$BIN" "$STAGE/usr/bin/7zipShell"
+
+# Bundled 7-Zip engine.
+tar -xOf "$ENGINE_TARBALL" 7zz > "$STAGE/usr/lib/7zipshell/7zz"
+chmod 755 "$STAGE/usr/lib/7zipshell/7zz"
+
+install -m 644 "$ROOT/resources/7zipshell.svg" \
+    "$STAGE/usr/share/icons/hicolor/scalable/apps/7zipShell.svg"
+
+sed 's|@BINARY@|/usr/bin/7zipShell|g' \
+    "$ROOT/packaging/7zipShell.desktop" \
+    > "$STAGE/usr/share/applications/7zipShell.desktop"
+
+gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/7zipshell/README.md.gz"
+install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/7zipshell/copyright"
+
+# -- dependencies --------------------------------------------------------
+# Everything the binary links against, resolved by dpkg.
+# dpkg-shlibdeps needs a debian/control to work from, so give it one.
+BUILD="$(dirname "$STAGE")"
+mkdir -p "$BUILD/debian"
+printf 'Source: 7zipshell\n\nPackage: 7zipshell\nArchitecture: any\n' \
+    > "$BUILD/debian/control"
+SHLIBS="$(cd "$BUILD" && \
+          { dpkg-shlibdeps -O -e"$STAGE/usr/bin/7zipShell" 2>/dev/null || true; } \
+          | sed -n 's/^shlibs:Depends=//p')"
+rm -rf "$BUILD/debian"
+if [ -z "$SHLIBS" ]; then
+    echo "warning: dpkg-shlibdeps found nothing; falling back to GTK4" >&2
+    SHLIBS="libgtk-4-1"
+fi
+
+SIZE="$(du -sk --exclude=DEBIAN "$STAGE" | cut -f1)"
+
+cat > "$STAGE/DEBIAN/control" <<EOF
+Package: 7zipshell
+Version: $DEBVERSION
+Section: utils
+Priority: optional
+Architecture: $ARCH
+Depends: $SHLIBS
+Recommends: python3-nautilus, gir1.2-nautilus-4.0, kio
+Installed-Size: $SIZE
+Maintainer: syukugai <syukugai@hotmail.com>
+Homepage: https://gitee.com/syukugai/7zipShell
+Description: 7-Zip File Manager clone for Linux (GTK edition)
+ 7zipShell is a file manager modelled after the Windows 7-Zip File
+ Manager.  It browses archives directly and uses the official 7-Zip
+ command line tool (7zz) as its compression engine, bundled in
+ /usr/lib/7zipshell so no system-wide 7-Zip install is needed.
+ .
+ Written in Rust with GTK 4.  Opens and extracts encrypted 7z archives
+ with an interactive password prompt.
+EOF
+
+# -- package -------------------------------------------------------------
+mkdir -p "$OUT"
+DEB="$OUT/7zipshell_${DEBVERSION}_${ARCH}.deb"
+dpkg-deb --root-owner-group --build "$STAGE" "$DEB"
+
+echo
+echo "==> $DEB"
+dpkg-deb --info "$DEB" | sed -n '2,14p'
