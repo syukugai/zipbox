@@ -75,6 +75,10 @@ pub enum Msg {
     SetActive(Side),
 
     ExtractSelected,
+    /// Extract whole archives - one per selected file - into folders
+    /// named after each archive.  Used when the user selects archive
+    /// files in a folder rather than entries inside one archive.
+    ExtractArchives(Vec<PathBuf>),
     /// The Extract dialog was accepted.
     ExtractChosen(Box<crate::extract_dialog::ExtractChoice>),
     CompressSelected,
@@ -437,6 +441,23 @@ impl Component for AppModel {
                     return;
                 };
                 let panel = self.active();
+                // In a folder, with archive files selected: extract each
+                // one into a folder of its own, sharing one password.
+                if panel.archive.is_none() {
+                    let archives: Vec<PathBuf> = panel
+                        .selected
+                        .iter()
+                        .filter(|name| is_archive_name(name))
+                        .map(|name| panel.folder.join(name))
+                        .filter(|path| path.is_file())
+                        .collect();
+                    if !archives.is_empty() {
+                        sender.input(Msg::ExtractArchives(archives));
+                        return;
+                    }
+                    self.set_status(t("Select something to extract"));
+                    return;
+                }
                 let Some(archive) = panel.archive.clone() else {
                     self.set_status(t("Open an archive first"));
                     return;
@@ -452,6 +473,34 @@ impl Component for AppModel {
                 request.overwrite = OverwriteMode::AutoRenameExisting;
 
                 crate::extract_dialog::show_extract_dialog(root, request, sender.clone());
+            }
+
+            Msg::ExtractArchives(archives) => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                for archive in &archives {
+                    let target = archive
+                        .file_stem()
+                        .map(|s| {
+                            archive
+                                .parent()
+                                .unwrap_or(std::path::Path::new("."))
+                                .join(s.to_string_lossy().to_string())
+                        })
+                        .unwrap_or_else(|| archive.with_extension(""));
+                    let mut request = ExtractRequest::new(archive, &target);
+                    request.restore_paths = true;
+                    request.overwrite = OverwriteMode::AutoRenameExisting;
+                    request.password = self.remembered_password.clone().unwrap_or_default();
+                    self.pending = Pending::Extract {
+                        request: request.clone(),
+                        target: target.clone(),
+                    };
+                    jobs::extract(notifier(&sender), engine.clone(), request, target);
+                }
+                self.set_status(t("Extracting..."));
             }
 
             Msg::ExtractChosen(choice) => {
