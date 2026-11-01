@@ -79,7 +79,7 @@ impl LocalEntry {
 }
 
 /// Lists a local folder.
-pub fn list_folder<F>(notify: F, side: Side, path: PathBuf) -> CancelToken
+pub fn list_folder<F>(notify: F, side: Side, path: PathBuf, show_hidden: bool) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
@@ -98,6 +98,9 @@ where
                         Err(_) => continue,
                     };
                     let name = item.file_name().to_string_lossy().into_owned();
+                    if !show_hidden && name.starts_with('.') {
+                        continue;
+                    }
                     entries.push(LocalEntry {
                         name: name.clone(),
                         path: item.path(),
@@ -139,13 +142,13 @@ fn cancelled() -> JobResult {
 /// Lists a local folder and everything under it, the Flat View.  The
 /// rows are named by their path relative to `path`, the way the flat
 /// view of 7zFM shows them.
-pub fn list_folder_flat<F>(notify: F, side: Side, path: PathBuf) -> CancelToken
+pub fn list_folder_flat<F>(notify: F, side: Side, path: PathBuf, show_hidden: bool) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
     spawn(notify, move |_progress, cancel| {
         let mut entries = Vec::new();
-        if let Err(error) = walk_flat(&path, &path, &mut entries, cancel) {
+        if let Err(error) = walk_flat(&path, &path, &mut entries, cancel, show_hidden) {
             if matches!(error, EngineError::Cancelled) {
                 return cancelled();
             }
@@ -179,6 +182,7 @@ fn walk_flat(
     dir: &Path,
     entries: &mut Vec<LocalEntry>,
     cancel: &CancelToken,
+    show_hidden: bool,
 ) -> Result<(), EngineError> {
     let reader = std::fs::read_dir(dir).map_err(|error| EngineError::Other(error.to_string()))?;
     for item in reader.flatten() {
@@ -195,6 +199,9 @@ fn walk_flat(
             continue;
         };
         let name = item.file_name().to_string_lossy().into_owned();
+        if !show_hidden && name.starts_with('.') {
+            continue;
+        }
         let relative = item
             .path()
             .strip_prefix(base)
@@ -211,7 +218,7 @@ fn walk_flat(
             modified_raw: time_nanos(metadata.modified().ok()),
         });
         if file_type.is_dir() {
-            walk_flat(base, &item.path(), entries, cancel)?;
+            walk_flat(base, &item.path(), entries, cancel, show_hidden)?;
         }
     }
     Ok(())
@@ -236,6 +243,12 @@ fn sort_entries(entries: &mut Vec<LocalEntry>) {
         _ => crate::file_item::natural_cmp(&a.1, &b.1),
     });
     entries.extend(keyed.into_iter().map(|(_, _, entry)| entry));
+}
+
+/// Whether a path inside an archive is hidden: Unix hides the names
+/// that start with a dot, folders included.
+pub fn hidden_path(path: &str) -> bool {
+    path.split('/').any(|part| part.starts_with('.'))
 }
 
 pub fn time_nanos(time: Option<std::time::SystemTime>) -> i64 {

@@ -48,6 +48,7 @@ pub enum Command {
     ViewMode(u8),
     Sort(u8),
     Flat,
+    ShowHidden,
     TwoPanels,
     Timestamp(u8),
     TimestampUtc,
@@ -110,6 +111,7 @@ impl Command {
                 | Command::Sort(_)
                 | Command::ViewMode(_)
                 | Command::Flat
+                | Command::ShowHidden
                 | Command::AutoRefresh
                 | Command::Timestamp(_)
                 | Command::TimestampUtc
@@ -199,6 +201,7 @@ impl Command {
             Command::Timestamp(_) => "time-4",
             Command::TimestampUtc => "time-utc",
             Command::Flat => "flat",
+            Command::ShowHidden => "show-hidden",
             Command::TwoPanels => "two-panels",
             Command::ToolbarArchive => "toolbar-archive",
             Command::ToolbarStandard => "toolbar-standard",
@@ -314,6 +317,7 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("time-4", Command::Timestamp(4)),
     ("time-utc", Command::TimestampUtc),
     ("flat", Command::Flat),
+    ("show-hidden", Command::ShowHidden),
     ("two-panels", Command::TwoPanels),
     ("toolbar-archive", Command::ToolbarArchive),
     ("toolbar-standard", Command::ToolbarStandard),
@@ -370,6 +374,7 @@ pub const STANDARD_BUTTONS: &[(&str, &str)] = &[
     ("move-to", "Move"),
     ("delete", "Delete"),
     ("properties", "Info"),
+    ("show-hidden", "Show Hidden Files"),
     ("two-panels", "2 Panels"),
 ];
 
@@ -541,6 +546,7 @@ pub fn bar() -> gio::Menu {
         &view,
         &[
             check(&t("Flat View"), "flat", true),
+            check(&t("Show Hidden Files"), "show-hidden", true),
             check(&t("2 Panels"), "two-panels", true),
             gio::MenuItem::new_submenu(Some(&date_title), &dates),
         ],
@@ -649,6 +655,7 @@ pub const KEY_ACTIONS: &[(&str, Command)] = &[
 pub const ACCELS: &[(&str, &[&str])] = &[
     ("win.help", &["F1"]),
     ("win.k-two-panels", &["F9"]),
+    ("win.show-hidden", &["<Control>h"]),
     ("win.k-view-large", &["<Control>1"]),
     ("win.k-view-small", &["<Control>2"]),
     ("win.k-view-list", &["<Control>3"]),

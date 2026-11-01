@@ -157,6 +157,7 @@ pub enum Msg {
     SelectOp(SelectOp),
     /// View ▸ Flat View.
     SetFlat(bool),
+    SetShowHidden(bool),
     /// View ▸ Auto Refresh.
     SetAutoRefresh(bool),
     /// View ▸ the date submenu: precision 0..4 and the UTC switch.
@@ -304,6 +305,7 @@ pub struct AppModel {
     show_button_text: bool,
     /// View ▸ Flat View: list the subfolders in one long list.
     flat: bool,
+    show_hidden: bool,
     /// View ▸ Auto Refresh: reload when the folder changes on disk.
     auto_refresh: bool,
     /// A selection command waiting for `update_view` to run it.
@@ -392,9 +394,9 @@ impl AppModel {
             }
         }
         let token = if self.flat {
-            jobs::list_folder_flat(notifier(sender), side, folder.clone())
+            jobs::list_folder_flat(notifier(sender), side, folder.clone(), self.show_hidden)
         } else {
-            jobs::list_folder(notifier(sender), side, folder.clone())
+            jobs::list_folder(notifier(sender), side, folder.clone(), self.show_hidden)
         };
         {
             let panel = self.panel_mut(side);
@@ -519,6 +521,7 @@ impl AppModel {
             timestamp_utc: crate::file_item::timestamp_utc(),
             auto_refresh: self.auto_refresh,
             flat: self.flat,
+            show_hidden: self.show_hidden,
             show_parent: self.show_parent,
             editor: self.editor.clone(),
             work_dir: self.work_dir.clone(),
@@ -731,6 +734,7 @@ impl AppModel {
                 path,
                 entries,
             } => {
+                let show_hidden = self.show_hidden;
                 let panel = self.panel_mut(side);
                 // A listing that arrived after the panel moved on.
                 let expected = panel.archive.as_ref() == Some(&path)
@@ -740,7 +744,11 @@ impl AppModel {
                     return;
                 }
                 panel.archive = Some(path.clone());
-                panel.rows = entries.into_iter().map(archive_entry_row).collect();
+                panel.rows = entries
+                    .into_iter()
+                    .filter(|entry| show_hidden || !jobs::hidden_path(&entry.path))
+                    .map(archive_entry_row)
+                    .collect();
                 panel.version += 1;
                 panel.selected.clear();
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
@@ -887,6 +895,7 @@ impl Component for AppModel {
             large_buttons: false,
             show_button_text: true,
             flat: false,
+            show_hidden: false,
             auto_refresh: false,
             pending_select: std::cell::RefCell::new(None),
             cancel: None,
@@ -926,6 +935,7 @@ impl Component for AppModel {
         model.large_buttons = config.toolbar_large;
         model.show_button_text = config.toolbar_text;
         model.flat = config.flat;
+        model.show_hidden = config.show_hidden;
         model.auto_refresh = config.auto_refresh;
         model.editor = config.editor.clone();
         model.work_dir = config.work_dir.clone();
@@ -1121,6 +1131,13 @@ impl Component for AppModel {
                 self.reload(side, &sender);
             }
 
+            Msg::SetShowHidden(show) => {
+                self.show_hidden = show;
+                // Both panels show what the setting allows.
+                self.reload(Side::Left, &sender);
+                self.reload(Side::Right, &sender);
+            }
+
             Msg::SetAutoRefresh(auto) => {
                 self.auto_refresh = auto;
                 self.reload(self.active, &sender);
@@ -1243,6 +1260,7 @@ impl Component for AppModel {
                 Command::Sort(key) => sender.input(Msg::SortMenu(key)),
                 Command::ViewMode(mode) => sender.input(Msg::SetViewMode(mode)),
                 Command::Flat => sender.input(Msg::SetFlat(!self.flat)),
+                Command::ShowHidden => sender.input(Msg::SetShowHidden(!self.show_hidden)),
                 Command::AutoRefresh => sender.input(Msg::SetAutoRefresh(!self.auto_refresh)),
                 Command::Timestamp(level) => sender.input(Msg::SetTimestampLevel(level)),
                 Command::TimestampUtc => {
@@ -2226,6 +2244,7 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
             Command::ToolbarLarge => Some(model.large_buttons.to_variant()),
             Command::ToolbarButtonsText => Some(model.show_button_text.to_variant()),
             Command::Flat => Some(model.flat.to_variant()),
+            Command::ShowHidden => Some(model.show_hidden.to_variant()),
             Command::AutoRefresh => Some(model.auto_refresh.to_variant()),
             Command::Sort(_) => Some(model.active().sort_key.to_variant()),
             Command::ViewMode(_) => Some(model.active().view_mode.to_variant()),
@@ -2766,6 +2785,7 @@ fn toolbar_icon(action: &str) -> &'static str {
         "move-to" => "go-next-symbolic",
         "delete" => "edit-delete-symbolic",
         "two-panels" => "sidebar-show-symbolic",
+        "show-hidden" => "view-reveal-symbolic",
         _ => "dialog-information-symbolic",
     }
 }
@@ -2785,7 +2805,7 @@ fn toolbar_button(action: &str, label: &str) -> ToolbarButton {
 
     // The panel switch is a toggle: the button shows whether the second
     // panel is up.
-    let button: gtk::Button = if action == "two-panels" {
+    let button: gtk::Button = if matches!(action, "two-panels" | "show-hidden") {
         gtk::ToggleButton::new().upcast()
     } else {
         gtk::Button::new()
@@ -2851,7 +2871,9 @@ fn add_action(
             Command::ViewMode(_) => 3u8.to_variant(),
             Command::Sort(_) => 0u8.to_variant(),
             Command::Timestamp(_) => 1u8.to_variant(),
-            Command::Flat | Command::AutoRefresh | Command::TimestampUtc => false.to_variant(),
+            Command::Flat | Command::ShowHidden | Command::AutoRefresh | Command::TimestampUtc => {
+                false.to_variant()
+            }
             _ => true.to_variant(),
         };
         let kind = initial.type_();

@@ -28,6 +28,7 @@ pub struct Config {
     pub timestamp_utc: bool,
     pub auto_refresh: bool,
     pub flat: bool,
+    pub show_hidden: bool,
     pub show_parent: bool,
     pub editor: String,
     pub work_dir: String,
@@ -55,6 +56,7 @@ impl Default for Config {
             timestamp_utc: false,
             auto_refresh: false,
             flat: false,
+            show_hidden: false,
             show_parent: true,
             editor: String::new(),
             work_dir: String::new(),
@@ -106,6 +108,7 @@ impl Config {
                 "timestamp_utc" => config.timestamp_utc = value == "true",
                 "auto_refresh" => config.auto_refresh = value == "true",
                 "flat" => config.flat = value == "true",
+                "show_hidden" => config.show_hidden = value == "true",
                 "show_parent" => config.show_parent = value == "true",
                 "editor" => config.editor = value.to_string(),
                 "work_dir" => config.work_dir = value.to_string(),
@@ -143,6 +146,7 @@ impl Config {
         text.push_str(&flag("timestamp_utc", self.timestamp_utc));
         text.push_str(&flag("auto_refresh", self.auto_refresh));
         text.push_str(&flag("flat", self.flat));
+        text.push_str(&flag("show_hidden", self.show_hidden));
         text.push_str(&flag("show_parent", self.show_parent));
         text.push_str(&line("editor", self.editor.clone()));
         text.push_str(&line("work_dir", self.work_dir.clone()));
