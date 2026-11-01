@@ -124,12 +124,16 @@ fn paths(rest: &[String]) -> Vec<PathBuf> {
 }
 
 /// Runs an action to completion.  The return value becomes the exit code.
-/// Centers a window on the screen, after it has been presented.
+/// Centers a window on the screen and gives it the keyboard, after it
+/// has been presented.
 ///
 /// GTK4 left window placement to the window manager, and the window
-/// manager puts an ordinary window wherever it likes.  The X11 window is
-/// moved by hand instead: the symbols are looked up at run time, so a
-/// build for Wayland simply keeps the default placement.
+/// manager puts an ordinary window wherever it likes and does not have
+/// to hand it the keyboard - a dialog can be up while the typing still
+/// goes to whatever was used before, which is the worst thing that can
+/// happen to a password box.  Both are settled on the X11 level by
+/// hand: the symbols are looked up at run time, so a build for Wayland
+/// keeps the defaults.
 fn center(window: &gtk4::Window) {
     use gtk4::prelude::*;
 
@@ -156,6 +160,7 @@ fn center(window: &gtk4::Window) {
             std::ffi::c_int,
         );
         type Flush = extern "C" fn(*mut std::ffi::c_void) -> std::ffi::c_int;
+
         type GetGeometry = extern "C" fn(
             *mut std::ffi::c_void,
             std::ffi::c_ulong,
@@ -234,11 +239,24 @@ fn center(window: &gtk4::Window) {
         move_window(xdisplay, xid, x, y);
         flush(xdisplay);
     }
+
+    // Raise the window and give it the keyboard through GDK: the raw
+    // XSetInputFocus fails hard on a window that is not mapped yet,
+    // while the toolkit settles both for itself.
+    use gtk4::glib::object::Cast;
+    if let Some(surface) = window.surface() {
+        if let Ok(toplevel) = surface.downcast::<gtk4::gdk::Toplevel>() {
+            toplevel.present(&gtk4::gdk::ToplevelLayout::new());
+            toplevel.focus(0);
+        }
+    }
 }
 
-/// The progress window of an extraction: the bar, the file it is on,
-/// how long it has been running and what is left of it, and a Cancel
-/// button.  The engine runs on this thread; the window is kept alive by
+/// The window of one extraction: the bar, the file it is on, how long
+/// it has been running and what is left of it, and a Cancel button.
+/// It opens when the action starts and stays until the work is done,
+/// whatever pops up in between - the password box is a window of its
+/// own.  The engine runs on this thread; the window is kept alive by
 /// pumping the events from the progress callback.
 struct ProgressUi {
     window: gtk4::Window,
@@ -393,7 +411,7 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
     // The dialogs need no engine; the prompt prints to stdout.
     match action {
         Action::AskPassword(message) => {
-            return match ask_password(&message) {
+            return match ask_password(&message, None) {
                 Some(answer) => {
                     println!("{answer}");
                     0
@@ -421,8 +439,13 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
         }
     };
 
-    // The actions that can meet an encrypted archive ask for its
-    // password and try again, until one works or the user cancels.
+    // The actions that can meet an encrypted archive settle the
+    // password first: the box for it is alone on the screen and goes
+    // away before any work starts.
+    let extracts = matches!(
+        action,
+        Action::ExtractHere(_) | Action::ExtractToName(_) | Action::ExtractDialog(_)
+    );
     let can_ask = matches!(
         action,
         Action::ExtractHere(_)
@@ -430,24 +453,50 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
             | Action::ExtractDialog(_)
             | Action::Test(_)
     );
+    let archives: Vec<PathBuf> = match &action {
+        Action::ExtractHere(archives)
+        | Action::ExtractToName(archives)
+        | Action::ExtractDialog(archives)
+        | Action::Test(archives) => archives.clone(),
+        _ => Vec::new(),
+    };
+
     let mut password = password.to_string();
+    if menu_ui && can_ask {
+        match settle_password(&engine, &archives, password.clone()) {
+            Some(answer) => password = answer,
+            None => {
+                return 1;
+            }
+        }
+    }
+
+    // Only now the work begins, in a window of its own.
+    let operation = if menu_ui && extracts {
+        Some(ProgressUi::new(&t("Extracting...")))
+    } else {
+        None
+    };
+
     let mut asked = false;
     loop {
-        match perform(&engine, &action, &password, menu_ui) {
+        match perform(&engine, &action, &password, operation.as_ref()) {
             Attempt::Done(text) => {
+                if let Some(operation) = &operation {
+                    operation.close();
+                }
                 // A working extraction is shown by the file manager
                 // raising itself with the files selected; a dialog that
                 // only says "done" would have nothing to add.
-                let extracts = matches!(
-                    action,
-                    Action::ExtractHere(_) | Action::ExtractToName(_) | Action::ExtractDialog(_)
-                );
                 if !(menu_ui && extracts) {
                     finish(&text, false, menu_ui);
                 }
                 return 0;
             }
             Attempt::Failed(text) => {
+                if let Some(operation) = &operation {
+                    operation.close();
+                }
                 finish(&text, true, menu_ui);
                 return 1;
             }
@@ -458,12 +507,18 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
                     );
                     return 1;
                 }
+                // The box never shares the screen with the work: it
+                // closes first, and the window reopens behind the next
+                // attempt.
+                if let Some(operation) = &operation {
+                    operation.close();
+                }
                 let message = if asked {
                     t("Wrong password - try again")
                 } else {
                     t("Enter the password")
                 };
-                match ask_password(&message) {
+                match ask_password(&message, None) {
                     Some(answer) => {
                         password = answer;
                         asked = true;
@@ -479,6 +534,67 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
                 }
             }
         }
+    }
+}
+
+/// What a probe of an archive found.
+enum Probe {
+    /// The password works, or none is needed.
+    Ok,
+    /// The archive needs a password, or not this one.
+    NeedsPassword,
+    /// Something else is wrong; the extraction itself will say what.
+    Other,
+}
+
+/// Asks for the password before anything opens: the box for it is the
+/// only window on the screen and goes away the moment the password is
+/// typed.  Each archive is checked with a listing, which reads headers
+/// only - the answer is known before the work starts.  Returns the
+/// password to use, or None when the user cancelled.
+fn settle_password(engine: &Engine, archives: &[PathBuf], mut password: String) -> Option<String> {
+    let mut asked = false;
+    'archives: for archive in archives {
+        loop {
+            match probe(engine, archive, &password) {
+                Probe::Ok => {
+                    continue 'archives;
+                }
+                Probe::Other => continue 'archives,
+                Probe::NeedsPassword => {
+                    let message = if asked {
+                        t("Wrong password - try again")
+                    } else {
+                        t("Enter the password")
+                    };
+                    password = ask_password(&message, None)?;
+                    asked = true;
+                }
+            }
+        }
+    }
+    Some(password)
+}
+
+/// Whether an archive accepts the password: a listing reads the headers
+/// only and answers that in a moment.
+fn probe(engine: &Engine, archive: &Path, password: &str) -> Probe {
+    let mut request = zs_engine::args::ListRequest::new(archive);
+    request.password = password.to_string();
+    match engine.list(&request) {
+        Ok(entries) => {
+            // Entries can be encrypted while the header is not; they
+            // need the password just the same.
+            if password.is_empty() && entries.iter().any(|entry| entry.encrypted) {
+                Probe::NeedsPassword
+            } else {
+                Probe::Ok
+            }
+        }
+        Err(error) => match classify(&error.to_string()) {
+            Attempt::NeedsPassword => Probe::NeedsPassword,
+            _ => Probe::Other,
+        },
     }
 }
 
@@ -499,7 +615,12 @@ fn finish(text: &str, error: bool, menu_ui: bool) {
 }
 
 /// Runs one action once; the password loop in [`run`] retries.
-fn perform(engine: &Engine, action: &Action, password: &str, menu_ui: bool) -> Attempt {
+fn perform(
+    engine: &Engine,
+    action: &Action,
+    password: &str,
+    operation: Option<&ProgressUi>,
+) -> Attempt {
     let mut out = String::new();
     macro_rules! push {
         ($text:expr) => {{
@@ -515,7 +636,7 @@ fn perform(engine: &Engine, action: &Action, password: &str, menu_ui: bool) -> A
                     .parent()
                     .map(Path::to_path_buf)
                     .unwrap_or_else(|| PathBuf::from("."));
-                match extract_into(engine, archive, &target, password, menu_ui) {
+                match extract_into(engine, archive, &target, password, operation) {
                     Attempt::Done(text) => push!(text),
                     other => return other,
                 }
@@ -535,7 +656,7 @@ fn perform(engine: &Engine, action: &Action, password: &str, menu_ui: bool) -> A
                         )
                     })
                     .unwrap_or_else(|| PathBuf::from("extracted"));
-                match extract_into(engine, archive, &target, password, menu_ui) {
+                match extract_into(engine, archive, &target, password, operation) {
                     Attempt::Done(text) => push!(text),
                     other => return other,
                 }
@@ -601,7 +722,7 @@ fn extract_into(
     archive: &Path,
     target: &Path,
     password: &str,
-    menu_ui: bool,
+    operation: Option<&ProgressUi>,
 ) -> Attempt {
     if !archive.is_file() {
         return Attempt::Failed(format!("7zipShell: no such file: {}", archive.display()));
@@ -619,7 +740,7 @@ fn extract_into(
     request.password = password.to_string();
 
     let line = format!("{} -> {}", archive.display(), target.display());
-    if !menu_ui {
+    let Some(ui) = operation else {
         return match engine.extract(&request, &mut |_update| (), &Default::default()) {
             Ok(report) if report.output.exit_code == 0 => Attempt::Done(format!("{line}\n  done")),
             Ok(report) => match classify(&report.output.stderr) {
@@ -631,12 +752,11 @@ fn extract_into(
                 _ => Attempt::Failed(format!("{line}\n{error}")),
             },
         };
-    }
+    };
 
-    // Menu mode: the extraction runs behind a progress window, and what
-    // it writes is remembered so the file manager can be raised with the
+    // The window of the operation shows the progress, and what is
+    // written is remembered so the file manager can be raised with the
     // files selected when it is done.
-    let ui = ProgressUi::new(&t("Extracting..."));
     let cancel = zs_engine::job::CancelToken::new();
     let mut written: Vec<PathBuf> = Vec::new();
     let result = {
@@ -655,7 +775,6 @@ fn extract_into(
         };
         engine.extract(&request, &mut on_progress, &cancel)
     };
-    ui.close();
 
     if ui.cancelled.get() {
         return Attempt::Done(t("Cancelled"));
@@ -937,7 +1056,7 @@ fn crc_check(engine: &Engine, path: &Path) -> Attempt {
 /// on screen.  `message` is shown above the entry - a wrong password on
 /// the previous try says so here.  The answer goes to stdout; an empty
 /// answer or a closed window means the user cancelled.
-fn ask_password(message: &str) -> Option<String> {
+fn ask_password(message: &str, parent: Option<&gtk4::Window>) -> Option<String> {
     use gtk4::prelude::*;
 
     gtk4::init().ok()?;
@@ -949,6 +1068,12 @@ fn ask_password(message: &str) -> Option<String> {
         .build();
 
     window.set_default_size(420, -1);
+    // The password box belongs to the operation window and goes away the
+    // moment the password is typed.
+    if let Some(parent) = parent {
+        window.set_transient_for(Some(parent));
+        window.set_modal(true);
+    }
 
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     outer.set_margin_top(14);
@@ -990,8 +1115,13 @@ fn ask_password(message: &str) -> Option<String> {
         let loop_handle = loop_handle.clone();
         let entry = entry.clone();
         ok.connect_clicked(move |_| {
-            *answer.borrow_mut() = Some(entry.text().to_string());
-            loop_handle.quit();
+            // An empty password says nothing: the box stays for a real
+            // one, and Cancel is how the user gets out.
+            let text = entry.text().to_string();
+            if !text.trim().is_empty() {
+                *answer.borrow_mut() = Some(text);
+                loop_handle.quit();
+            }
         });
     }
     {
