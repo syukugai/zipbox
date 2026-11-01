@@ -519,7 +519,8 @@ pub fn show_viewer(parent: &gtk4::ApplicationWindow, title: &str, content: &str)
 /// Options (Tools ▸ Options): the six pages of the Windows dialog.
 /// System and 7-Zip describe the integration, Folders and Editor edit
 /// paths, Settings has the list switches, Language picks the interface
-/// language (it applies on the next start).
+/// language (the program speaks it in new windows when this dialog
+/// closes).
 pub fn show_options(
     parent: &gtk4::ApplicationWindow,
     state: OptionsState,
@@ -582,6 +583,15 @@ pub fn show_options(
     outer.append(&pages);
     dialog.set_child(Some(&outer));
     escape_closes(&dialog);
+    {
+        // The language lives in the windows themselves, so the program
+        // hears of a change only when this dialog closes.
+        let sender = sender.clone();
+        dialog.connect_close_request(move |_| {
+            sender.input(Msg::OptionsClosed);
+            gtk4::glib::Propagation::Proceed
+        });
+    }
     dialog.present();
 }
 
@@ -646,7 +656,9 @@ fn page_for(
         }
         _ => {
             // Language
-            outer.append(&text(&t("Language (applies on the next start):")));
+            outer.append(&text(&t(
+                "Language (takes effect when this window closes):",
+            )));
             let choices = gtk4::DropDown::from_strings(&["English", "中文"]);
             choices.set_selected(if state.language.starts_with("zh") {
                 1

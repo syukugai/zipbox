@@ -197,7 +197,14 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "编辑器：F4 用该程序打开文件。留空则用系统默认程序。",
     ),
     ("Show \"..\" in the lists", "在列表中显示“..”"),
-    ("Language (applies on the next start):", "界面语言（下次启动生效）："),
+    (
+        "Language (takes effect when this window closes):",
+        "界面语言（关闭本窗口后生效）：",
+    ),
+    (
+        "The language changes when the program restarts",
+        "语言将在程序重启后生效",
+    ),
     // P4: the Extract / Compress dialogs and the progress window.
     ("Working...", "正在处理..."),
     ("Cancelling...", "正在取消..."),
@@ -239,8 +246,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Store symbolic links", "存储符号链接"),
     ("%1 elapsed", "已用 %1"),
     ("%1 elapsed, about %2 left", "已用 %1，预计剩余 %2"),
-    // P5: the extraction window of the menus and its password box.
-    ("7zipShell failed", "7zipShell 出错"),
+    // P5: the extraction window of the menus and its password box.    ("7zipShell failed", "7zipShell 出错"),
     ("Done", "完成"),
     ("Extracting", "正在解压"),
     ("Elapsed time:", "已用时间："),
@@ -272,27 +278,58 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("password required", "需要密码"),
 ];
 
-/// Picks the language once, from `ZS_LANG` or the locale.
+/// Picks the language once, from `ZS_LANG`, the settings, or the locale.
 ///
-/// `ZS_LANG=zh_CN` forces Chinese; otherwise `LC_MESSAGES` and `LANG` are
-/// consulted and anything starting with `zh` means Simplified Chinese.
+/// `ZS_LANG=zh_CN` forces a language whatever the settings say; next is
+/// what the user chose in the Options dialog; with nothing chosen the
+/// locale decides - anything starting with `zh` means Simplified
+/// Chinese.  The program calls [`init`] before building any window, so
+/// the setting in the config is what the interface speaks.
+pub fn init(configured: &str) {
+    LANGUAGE.get_or_init(|| {
+        pick(
+            std::env::var("ZS_LANG").ok().as_deref(),
+            configured,
+            &locale_language(),
+        )
+    });
+}
+
+/// The language in use - or the one the locale implies before [`init`]
+/// ran, for callers that never see the settings.
 pub fn language() -> &'static str {
     LANGUAGE
-        .get_or_init(|| {
-            if let Ok(forced) = std::env::var("ZS_LANG") {
-                return forced;
-            }
-            for name in ["LC_MESSAGES", "LANG"] {
-                if let Ok(value) = std::env::var(name) {
-                    let base = value.split(['.', '@']).next().unwrap_or("");
-                    if !base.is_empty() {
-                        return base.to_string();
-                    }
-                }
-            }
-            String::from("en")
-        })
+        .get_or_init(|| pick(None, "", &locale_language()))
         .as_str()
+}
+
+/// The first non-empty candidate decides.
+fn pick(forced: Option<&str>, configured: &str, locale: &str) -> String {
+    for candidate in [forced.unwrap_or(""), configured, locale] {
+        if !candidate.is_empty() {
+            return candidate.to_string();
+        }
+    }
+    String::from("en")
+}
+
+fn locale_language() -> String {
+    for name in ["LC_MESSAGES", "LANG"] {
+        if let Ok(value) = std::env::var(name) {
+            let base = value.split(['.', '@']).next().unwrap_or("");
+            if !base.is_empty() {
+                return base.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// Whether two language names mean the same interface language: the
+/// translation is either Chinese or everything else.
+pub fn same_language(a: &str, b: &str) -> bool {
+    let chinese = |name: &str| name.to_ascii_lowercase().starts_with("zh");
+    chinese(a) == chinese(b)
 }
 
 /// True when the interface should be shown in Simplified Chinese.
@@ -369,5 +406,29 @@ mod tests {
             assert!(key.len() <= previous, "table is not sorted: {key}");
             previous = key.len();
         }
+    }
+
+    #[test]
+    fn the_environment_forces_a_language() {
+        assert_eq!(pick(Some("en"), "zh_CN", "zh_CN"), "en");
+    }
+
+    #[test]
+    fn the_setting_wins_over_the_locale() {
+        assert_eq!(pick(None, "en", "zh_CN"), "en");
+        assert_eq!(pick(None, "zh_CN", "en_US"), "zh_CN");
+    }
+
+    #[test]
+    fn the_locale_decides_when_nothing_is_set() {
+        assert_eq!(pick(None, "", "zh_CN"), "zh_CN");
+        assert_eq!(pick(None, "", ""), "en");
+    }
+
+    #[test]
+    fn zh_cn_and_zh_mean_the_same_interface() {
+        assert!(same_language("zh_CN", "zh"));
+        assert!(same_language("en", "en_US"));
+        assert!(!same_language("en", "zh_CN"));
     }
 }

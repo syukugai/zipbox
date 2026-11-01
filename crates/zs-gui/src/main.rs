@@ -26,6 +26,12 @@ fn main() {
     // a command line action never touches the graphics stack (and never
     // reports its warnings as part of the result).
     let args: Vec<String> = std::env::args().skip(1).collect();
+
+    // The settings choose the interface language, and every window
+    // speaks through `t` as it is built: read them first, so the choice
+    // reaches the command line actions as well as the GUI.
+    i18n::init(&config::Config::load().language);
+
     if let Some((action, password, menu_ui)) = cli::parse(&args) {
         std::process::exit(cli::run(action, &password, menu_ui));
     }

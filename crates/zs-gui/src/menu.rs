@@ -79,6 +79,7 @@ pub enum Command {
     SyncSubFolder,
     FocusPath(bool),
     FocusList(bool),
+    FocusActivePath,
     Theme,
 }
 
@@ -240,6 +241,7 @@ impl Command {
             Command::SyncSubFolder => "sync-sub",
             Command::FocusPath(true) => "focus-left",
             Command::FocusPath(false) => "focus-right",
+            Command::FocusActivePath => "focus-active",
             Command::FocusList(true) => "list-left",
             Command::FocusList(false) => "list-right",
             Command::Theme => "theme",
@@ -353,6 +355,7 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("theme", Command::Theme),
     ("focus-left", Command::FocusPath(true)),
     ("focus-right", Command::FocusPath(false)),
+    ("focus-active", Command::FocusActivePath),
     ("list-left", Command::FocusList(true)),
     ("list-right", Command::FocusList(false)),
 ];
@@ -363,6 +366,7 @@ pub const ARCHIVE_BUTTONS: &[(&str, &str)] =
     &[("add", "Add"), ("extract", "Extract"), ("test", "Test")];
 
 pub const STANDARD_BUTTONS: &[(&str, &str)] = &[
+    ("up", "Up One Level"),
     ("copy-to", "Copy"),
     ("move-to", "Move"),
     ("delete", "Delete"),
@@ -563,6 +567,7 @@ pub fn bar() -> gio::Menu {
             gio::MenuItem::new_submenu(Some(&t("Toolbars")), &toolbars),
             item(&t("Open Root Folder"), "open-root"),
             item(&t("Up One Level"), "up"),
+            item(&t("Path Bar"), "focus-active"),
             item(&t("Folders History..."), "history"),
             item(&t("Refresh"), "refresh"),
             check(&t("Auto Refresh"), "auto-refresh", true),
@@ -654,6 +659,7 @@ pub const ACCELS: &[(&str, &[&str])] = &[
     ("win.k-sort-size", &["<Control>F6"]),
     ("win.k-sort-none", &["<Control>F7"]),
     ("win.refresh", &["<Control>r"]),
+    ("win.focus-active", &["<Control>l"]),
     ("win.new-file", &["<Control>n"]),
     ("win.properties", &["<Alt>Return"]),
     ("win.quit", &["<Control>w"]),

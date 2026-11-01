@@ -45,6 +45,17 @@ pub enum OptionsUpdate {
     ShowParent(bool),
 }
 
+/// One dragged row: a real file, or an entry of an open archive.
+#[derive(Debug, Clone)]
+pub enum DropItem {
+    File(PathBuf),
+    /// An entry at `entry` (its path inside the archive) of `archive`.
+    Entry {
+        archive: PathBuf,
+        entry: String,
+    },
+}
+
 /// What an operation is waiting for when a password is asked.
 #[derive(Debug, Clone)]
 enum Pending {
@@ -182,6 +193,13 @@ pub enum Msg {
     },
     /// One field of the Options dialog changed.
     OptionsChanged(OptionsUpdate),
+    /// The Options dialog closed: a new language takes effect now.
+    OptionsClosed,
+    /// Rows dropped onto a panel.
+    Dropped {
+        side: Side,
+        items: Vec<DropItem>,
+    },
     /// The progress window's Cancel button.
     CancelJob,
     /// Write the settings file.
@@ -202,6 +220,8 @@ struct PanelWidgets {
     container: gtk::Box,
     path_edit: gtk::Entry,
     history_list: gtk::ListBox,
+    /// The archive the panel shows, or None - what a drag from it means.
+    drag_origin: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>>,
     /// Details and list modes; the icon modes live in `grid`.
     view: gtk::ColumnView,
     grid: gtk::GridView,
@@ -1169,6 +1189,8 @@ impl Component for AppModel {
                 Command::FocusPath(left) => {
                     sender.input(Msg::FocusPath(if left { Side::Left } else { Side::Right }))
                 }
+                // Ctrl+L: the bar the directory is typed into.
+                Command::FocusActivePath => sender.input(Msg::FocusPath(self.active)),
                 Command::FocusList(left) => {
                     sender.input(Msg::FocusList(if left { Side::Left } else { Side::Right }))
                 }
@@ -1668,13 +1690,103 @@ impl Component for AppModel {
             Msg::OptionsChanged(update) => match update {
                 OptionsUpdate::Editor(editor) => self.editor = editor,
                 OptionsUpdate::WorkDir(work_dir) => self.work_dir = work_dir,
-                OptionsUpdate::Language(language) => self.language = language,
+                OptionsUpdate::Language(language) => {
+                    self.language = language;
+                    // Down on disk at once: the choice must survive even
+                    // if the program never reaches its quit handler.
+                    self.save_config();
+                }
                 OptionsUpdate::ShowParent(show) => {
                     self.show_parent = show;
                     self.left.version += 1;
                     self.right.version += 1;
                 }
             },
+
+            Msg::OptionsClosed => {
+                // The language is baked into every window as it is
+                // built: a different one means new windows.  A run of
+                // 7-Zip keeps going - its own windows are untouched -
+                // so the restart waits for it.
+                if !crate::i18n::same_language(&self.language, crate::i18n::language()) {
+                    if self.cancel.is_some() {
+                        self.set_status(t("The language changes when the program restarts"));
+                    } else {
+                        self.save_config();
+                        relaunch();
+                    }
+                }
+            }
+
+            Msg::Dropped { side, items } => {
+                // Real files join the folder or the archive the panel
+                // shows; entries of an open archive are extracted into
+                // the folder it shows.
+                let mut files = Vec::new();
+                let mut entries: Vec<(PathBuf, Vec<String>)> = Vec::new();
+                for item in items {
+                    match item {
+                        DropItem::File(path) => files.push(path),
+                        DropItem::Entry { archive, entry } => {
+                            match entries.iter_mut().find(|(open, _)| *open == archive) {
+                                Some((_, list)) => list.push(entry),
+                                None => entries.push((archive, vec![entry])),
+                            }
+                        }
+                    }
+                }
+
+                if let Some(archive) = self.panel(side).archive.clone() {
+                    if files.is_empty() {
+                        self.set_status(t("Cannot add archive entries to an archive"));
+                        return;
+                    }
+                    let Some(engine) = self.engine.clone() else {
+                        self.set_status(t("7-Zip engine not found"));
+                        return;
+                    };
+                    let Some((working_dir, names)) = stage_files(&files) else {
+                        self.set_status(t("Cannot create a temporary folder"));
+                        return;
+                    };
+                    let mut request = CompressRequest::new(&archive);
+                    request.append = true;
+                    request.items = names;
+                    request.working_dir = Some(working_dir);
+                    request.password = self.panel(side).password.clone();
+                    self.pending = Pending::Compress(request.clone());
+                    self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
+                    self.set_status(t("Compressing..."));
+                    return;
+                }
+
+                let folder = self.panel(side).folder.clone();
+                if !files.is_empty() {
+                    match ops::copy_items(&files, &folder) {
+                        Ok(message) => self.set_status(message),
+                        Err(error) => self.set_status(error.to_string()),
+                    }
+                }
+                if !entries.is_empty() {
+                    let Some(engine) = self.engine.clone() else {
+                        self.set_status(t("7-Zip engine not found"));
+                        return;
+                    };
+                    let queue = entries
+                        .into_iter()
+                        .map(|(archive, list)| {
+                            let mut request = ExtractRequest::new(&archive, &folder);
+                            request.items = list;
+                            request.restore_paths = true;
+                            request.overwrite = OverwriteMode::Overwrite;
+                            (request, folder.clone())
+                        })
+                        .collect();
+                    self.extract_next_in_batch(queue, engine, &sender);
+                    return;
+                }
+                sender.input(Msg::Refresh(side));
+            }
 
             Msg::SaveConfig => self.save_config(),
 
@@ -2298,6 +2410,9 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
 /// Fills one panel: the path bar, the history popover, the list and the
 /// four status fields.
 fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets, show_parent: bool) {
+    // A drag from this panel carries entries of this archive.
+    *widgets.drag_origin.borrow_mut() = panel.archive.clone();
+
     let text = panel.path_text();
     if !widgets.editing.get() && widgets.path_edit.text() != text {
         widgets.writing.set(true);
@@ -2563,6 +2678,7 @@ fn show_password_dialog(
 /// Symbolic icon for a toolbar button.
 fn toolbar_icon(action: &str) -> &'static str {
     match action {
+        "up" => "go-up-symbolic",
         "add" => "document-new-symbolic",
         "extract" => "document-open-symbolic",
         "test" => "emblem-ok-symbolic",
@@ -2597,6 +2713,18 @@ fn toolbar_button(action: &str, label: &str) -> ToolbarButton {
         button,
         image,
         label: text,
+    }
+}
+
+/// Starts the program again, with the same arguments.  The interface
+/// language is baked into the windows as they are built, so a change
+/// shows itself only in fresh windows - which is what this brings up.
+fn relaunch() {
+    if let Ok(exe) = std::env::current_exe() {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if std::process::Command::new(exe).args(&args).spawn().is_ok() {
+            std::process::exit(0);
+        }
     }
 }
 
@@ -2904,6 +3032,16 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     history_button.set_popover(Some(&history_popover));
     history_button.set_tooltip_text(Some(&t("Folders History")));
 
+    // The up arrow of the file managers: the parent directory is one
+    // click away from the bar that shows where the panel is.
+    let up_button = gtk::Button::from_icon_name("go-up-symbolic");
+    up_button.set_tooltip_text(Some(&t("Up One Level")));
+    {
+        let sender = sender.clone();
+        up_button.connect_clicked(move |_| sender.input(Msg::GoUp(side)));
+    }
+
+    header.append(&up_button);
     header.append(&path_edit);
     header.append(&history_button);
     container.append(&header);
@@ -3202,6 +3340,45 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
             view.add_controller(keys);
         }
     }
+    // ---- drag and drop ------------------------------------------------
+    // Rows drag out as file references: real paths double as
+    // `text/uri-list` for other programs, entries of an open archive go
+    // to the other panel.  Files dropped onto the panel join the folder
+    // or the archive it shows.
+    let drag_origin = std::rc::Rc::new(std::cell::RefCell::new(None::<PathBuf>));
+    for widget in [
+        view.clone().upcast::<gtk::Widget>(),
+        grid.clone().upcast::<gtk::Widget>(),
+    ] {
+        let source = gtk::DragSource::new();
+        source.set_actions(gtk4::gdk::DragAction::COPY);
+        {
+            let selection = selection.clone();
+            let origin = drag_origin.clone();
+            source.connect_prepare(move |_, _, _| drag_payload(&selection, &origin.borrow()));
+        }
+        widget.add_controller(source);
+
+        let drop = gtk::DropTarget::new(
+            gtk4::gdk::FileList::static_type(),
+            gtk4::gdk::DragAction::COPY,
+        );
+        drop.set_types(&[
+            gtk4::gdk::FileList::static_type(),
+            gtk::StringList::static_type(),
+        ]);
+        {
+            let sender = sender.clone();
+            drop.connect_drop(move |_, value, _, _| {
+                let Some(items) = dropped_items(value) else {
+                    return false;
+                };
+                sender.input(Msg::Dropped { side, items });
+                true
+            });
+        }
+        widget.add_controller(drop);
+    }
     {
         // Track which panel the user is working in.
         let sender = sender.clone();
@@ -3223,6 +3400,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         container,
         path_edit,
         history_list,
+        drag_origin,
         view,
         grid,
         stack,
@@ -3251,6 +3429,99 @@ fn other(side: Side) -> Side {
 }
 
 /// The keys of the file list, as mapped in `PanelKey.cpp`.
+/// The names of dropped files in the folder 7-Zip adds them from.  A
+/// drop can carry files from several folders; those get a staging
+/// folder of their own, since the engine takes names from one place.
+fn stage_files(files: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
+    let parents: Vec<Option<&Path>> = files.iter().map(|path| path.parent()).collect();
+    let names: Vec<String> = files
+        .iter()
+        .map(|path| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect::<Option<Vec<_>>>()?;
+    if parents.windows(2).all(|pair| pair[0] == pair[1]) {
+        let working = parents.first().and_then(|parent| *parent)?.to_path_buf();
+        return Some((working, names));
+    }
+    let staging = std::env::temp_dir().join(format!("7zipshell-{}-add", std::process::id()));
+    let _ = std::fs::create_dir_all(&staging);
+    ops::copy_items(files, &staging).ok()?;
+    Some((staging, names))
+}
+
+/// The rows under a drag, as file references.  Real paths double as
+/// `text/uri-list` for other programs; entries of an open archive are
+/// for the other panel of this program.
+fn drag_payload(
+    selection: &gtk::MultiSelection,
+    origin: &Option<PathBuf>,
+) -> Option<gtk4::gdk::ContentProvider> {
+    let bitset = selection.selection();
+    let (mut iter, first) = gtk::BitsetIter::init_first(&bitset)?;
+    let mut files: Vec<gio::File> = Vec::new();
+    let mut encoded: Vec<String> = Vec::new();
+    for position in std::iter::once(first).chain(iter.by_ref()) {
+        let Some(item) = selection.item(position).and_downcast::<FileItem>() else {
+            continue;
+        };
+        if item.is_parent() {
+            continue;
+        }
+        let path = item.full_path();
+        match origin {
+            Some(archive) => {
+                encoded.push(format!("archive\n{}\n{path}", archive.display()));
+            }
+            None => {
+                encoded.push(format!("file\n{path}"));
+                files.push(gio::File::for_path(&path));
+            }
+        }
+    }
+    if encoded.is_empty() {
+        return None;
+    }
+    let strings: Vec<&str> = encoded.iter().map(String::as_str).collect();
+    let internal =
+        gtk4::gdk::ContentProvider::for_value(&gtk::StringList::new(&strings).to_value());
+    if files.is_empty() {
+        return Some(internal);
+    }
+    let external =
+        gtk4::gdk::ContentProvider::for_value(&gtk4::gdk::FileList::from_array(&files).to_value());
+    Some(gtk4::gdk::ContentProvider::new_union(&[external, internal]))
+}
+
+/// The rows behind a drop: real files from outside or from the folder
+/// panel, entries of an open archive from the other panel.
+fn dropped_items(value: &gtk4::glib::Value) -> Option<Vec<DropItem>> {
+    if let Ok(list) = value.get::<gtk4::gdk::FileList>() {
+        let mut items = Vec::new();
+        for file in list.files() {
+            if let Some(path) = file.path() {
+                items.push(DropItem::File(path));
+            }
+        }
+        return Some(items);
+    }
+    if let Ok(list) = value.get::<gtk::StringList>() {
+        let mut items = Vec::new();
+        for index in 0..list.n_items() {
+            let text = list.string(index)?;
+            let mut parts = text.splitn(3, '\n');
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some("file"), Some(path), None) => items.push(DropItem::File(PathBuf::from(path))),
+                (Some("archive"), Some(archive), Some(entry)) => items.push(DropItem::Entry {
+                    archive: PathBuf::from(archive),
+                    entry: entry.to_string(),
+                }),
+                _ => {}
+            }
+        }
+        return Some(items);
+    }
+    None
+}
+
 fn handle_list_key(
     sender: &ComponentSender<AppModel>,
     side: Side,
