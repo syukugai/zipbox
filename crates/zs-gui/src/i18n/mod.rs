@@ -84,6 +84,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Split to volumes:", "分卷到卷:"),
     ("Compress", "压缩"),
     ("Remember this password", "记住此密码"),
+    ("New Folder", "新建文件夹"),
+    ("Menu", "菜单"),
 ];
 
 /// Picks the language once, from `ZS_LANG` or the locale.

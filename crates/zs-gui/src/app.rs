@@ -34,6 +34,11 @@ enum Pending {
         target: PathBuf,
     },
     Compress(CompressRequest),
+    /// Archives still to extract in a batch, run one after another so a
+    /// shared password is asked only once.
+    ExtractBatch {
+        remaining: Vec<(ExtractRequest, PathBuf)>,
+    },
 }
 
 /// The state of one panel.
@@ -179,6 +184,25 @@ impl AppModel {
         jobs::list_folder(notifier(sender), side, folder);
     }
 
+    /// Starts the next archive of a batch, or stops when the queue is
+    /// empty.  Called once per finished extraction so a shared password
+    /// is asked only once.
+    fn extract_next_in_batch(
+        &mut self,
+        mut queue: Vec<(ExtractRequest, PathBuf)>,
+        engine: Engine,
+        sender: &ComponentSender<Self>,
+    ) {
+        let Some((mut request, target)) = queue.pop() else {
+            self.pending = Pending::Nothing;
+            return;
+        };
+        request.password = self.remembered_password.clone().unwrap_or_default();
+        self.pending = Pending::ExtractBatch { remaining: queue };
+        jobs::extract(notifier(sender), engine, request, target);
+        self.set_status(t("Extracting..."));
+    }
+
     fn set_status(&mut self, text: impl Into<String>) {
         self.status = text.into();
     }
@@ -210,6 +234,16 @@ impl AppModel {
             }
 
             JobResult::Extracted { target, count } => {
+                // More archives waiting in a batch?  Run the next one.
+                if let Pending::ExtractBatch { remaining } =
+                    std::mem::replace(&mut self.pending, Pending::Nothing)
+                {
+                    if let Some(engine) = self.engine.clone() {
+                        let queue = remaining;
+                        self.extract_next_in_batch(queue, engine, sender);
+                        return;
+                    }
+                }
                 self.set_status(format!(
                     "Extracted {} item(s) to {}",
                     if count == 0 {
@@ -255,6 +289,19 @@ impl AppModel {
                             PasswordRequest::Extract { request, target }
                         }
                         Pending::Compress(request) => PasswordRequest::Compress { request },
+                        Pending::ExtractBatch { remaining } => {
+                            // Take the first archive off the queue and
+                            // ask for its password; the rest follow with
+                            // the same one.
+                            let (request, target) = match remaining.into_iter().next() {
+                                Some(first) => first,
+                                None => return,
+                            };
+                            self.pending = Pending::ExtractBatch {
+                                remaining: Vec::new(),
+                            };
+                            PasswordRequest::Extract { request, target }
+                        }
                         Pending::Nothing => return,
                     };
                     sender.input(Msg::AskPassword(Box::new(request)));
@@ -480,6 +527,11 @@ impl Component for AppModel {
                     self.set_status(t("7-Zip engine not found"));
                     return;
                 };
+                // Build the whole queue first, then run it one archive at
+                // a time.  Running them all at once would ask for the
+                // password once per archive: the first request is still
+                // waiting for one when the rest go out.
+                let mut queue: Vec<(ExtractRequest, PathBuf)> = Vec::new();
                 for archive in &archives {
                     let target = archive
                         .file_stem()
@@ -494,13 +546,10 @@ impl Component for AppModel {
                     request.restore_paths = true;
                     request.overwrite = OverwriteMode::AutoRenameExisting;
                     request.password = self.remembered_password.clone().unwrap_or_default();
-                    self.pending = Pending::Extract {
-                        request: request.clone(),
-                        target: target.clone(),
-                    };
-                    jobs::extract(notifier(&sender), engine.clone(), request, target);
+                    queue.push((request, target));
                 }
-                self.set_status(t("Extracting..."));
+                queue.reverse();
+                self.extract_next_in_batch(queue, engine, &sender);
             }
 
             Msg::ExtractChosen(choice) => {
@@ -753,6 +802,18 @@ impl Component for AppModel {
                         };
                         if let Some(engine) = self.engine.clone() {
                             jobs::extract(notifier(&sender), engine, request, target);
+                        }
+                    }
+                    Pending::ExtractBatch { remaining } => {
+                        // Retry the first archive with the password the
+                        // user gave; the rest of the queue follows with
+                        // the same one through remembered_password.
+                        self.remembered_password = Some(password.clone());
+                        let queue = remaining;
+                        // The first one was taken off when the password
+                        // was asked for; put it back.
+                        if let Some(engine) = self.engine.clone() {
+                            self.extract_next_in_batch(queue, engine, &sender);
                         }
                     }
                     Pending::Compress(mut request) => {
@@ -1027,6 +1088,65 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
 
     let theme = gtk::Button::with_label(&t("Theme"));
     header.pack_end(&theme);
+
+    // A menu with everything, so the actions work whether or not the
+    // keyboard shortcuts do.
+    {
+        use gtk4::gio;
+        let menu = gio::Menu::new();
+        menu.append(Some(&t("Extract")), Some("win.extract"));
+        menu.append(Some(&t("Compress")), Some("win.compress"));
+        menu.append(Some(&t("New Folder")), Some("win.new-folder"));
+        menu.append(Some(&t("Delete")), Some("win.delete"));
+        menu.append(Some(&t("Test")), Some("win.test"));
+        menu.append(Some(&t("Refresh")), Some("win.refresh"));
+        menu.append(Some(&t("Theme")), Some("win.theme"));
+
+        let menu_button = gtk4::MenuButton::new();
+        menu_button.set_icon_name("open-menu-symbolic");
+        menu_button.set_menu_model(Some(&menu));
+        menu_button.set_tooltip_text(Some(&t("Menu")));
+        header.pack_end(&menu_button);
+
+        let window = root.clone();
+
+        let s_extract = sender.clone();
+        let action = gio::SimpleAction::new("extract", None);
+        action.connect_activate(move |_, _| s_extract.input(Msg::ExtractSelected));
+        window.add_action(&action);
+
+        let s_compress = sender.clone();
+        let action = gio::SimpleAction::new("compress", None);
+        action.connect_activate(move |_, _| s_compress.input(Msg::CompressSelected));
+        window.add_action(&action);
+
+        let s_new_folder = sender.clone();
+        let action = gio::SimpleAction::new("new-folder", None);
+        action.connect_activate(move |_, _| {
+            s_new_folder.input(Msg::CreateFolder("New Folder".to_string()))
+        });
+        window.add_action(&action);
+
+        let s_delete = sender.clone();
+        let action = gio::SimpleAction::new("delete", None);
+        action.connect_activate(move |_, _| s_delete.input(Msg::DeleteSelected));
+        window.add_action(&action);
+
+        let s_test = sender.clone();
+        let action = gio::SimpleAction::new("test", None);
+        action.connect_activate(move |_, _| s_test.input(Msg::TestArchive));
+        window.add_action(&action);
+
+        let s_refresh = sender.clone();
+        let action = gio::SimpleAction::new("refresh", None);
+        action.connect_activate(move |_, _| s_refresh.input(Msg::Refresh(Side::Left)));
+        window.add_action(&action);
+
+        let s_theme = sender.clone();
+        let action = gio::SimpleAction::new("theme", None);
+        action.connect_activate(move |_, _| s_theme.input(Msg::ToggleTheme));
+        window.add_action(&action);
+    }
 
     // ---- two panels ----------------------------------------------------
     let split = gtk::Paned::new(gtk4::Orientation::Horizontal);
