@@ -64,9 +64,26 @@ chmod 755 "$STAGE/usr/lib/7zipshell/7zz"
 install -m 644 "$ROOT/resources/7zipshell.svg" \
     "$STAGE/usr/share/icons/hicolor/scalable/apps/7zipShell.svg"
 
+# Desktop entry: this is what registers the archive mime types so that
+# double clicking an archive in the file manager opens 7zipShell.
 sed 's|@BINARY@|/usr/bin/7zipShell|g' \
     "$ROOT/packaging/7zipShell.desktop" \
     > "$STAGE/usr/share/applications/7zipShell.desktop"
+
+# File manager integration: a Dolphin service menu and a Nautilus
+# extension, both optional.
+if [ -f "$ROOT/packaging/integration/dolphin/7zipShell.desktop" ]; then
+    mkdir -p "$STAGE/usr/share/kio/servicemenus"
+    sed 's|@BINARY@|/usr/bin/7zipShell|g' \
+        "$ROOT/packaging/integration/dolphin/7zipShell.desktop" \
+        > "$STAGE/usr/share/kio/servicemenus/7zipShell.desktop"
+fi
+if [ -f "$ROOT/packaging/integration/nautilus/nautilus_7zipshell.py" ]; then
+    mkdir -p "$STAGE/usr/share/nautilus-python/extensions"
+    sed -e 's|@BINARY@|/usr/bin/7zipShell|g' -e 's|@LIBDIR@||g' \
+        "$ROOT/packaging/integration/nautilus/nautilus_7zipshell.py" \
+        > "$STAGE/usr/share/nautilus-python/extensions/nautilus_7zipshell.py"
+fi
 
 gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/7zipshell/README.md.gz"
 install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/7zipshell/copyright"
@@ -96,7 +113,7 @@ Section: utils
 Priority: optional
 Architecture: $ARCH
 Depends: $SHLIBS
-Recommends: python3-nautilus, gir1.2-nautilus-4.0, kio
+Recommends: python3-nautilus, gir1.2-nautilus-4.0, kio, desktop-file-utils
 Installed-Size: $SIZE
 Maintainer: syukugai <syukugai@hotmail.com>
 Homepage: https://gitee.com/syukugai/7zipShell
@@ -109,6 +126,22 @@ Description: 7-Zip File Manager clone for Linux (GTK edition)
  Written in Rust with GTK 4.  Opens and extracts encrypted 7z archives
  with an interactive password prompt.
 EOF
+
+# Refresh the desktop and mime databases on install and removal.
+for script in postinst postrm; do
+    cat > "$STAGE/DEBIAN/$script" <<SCRIPT
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications 2>/dev/null || true
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+    update-mime-database /usr/share/mime 2>/dev/null || true
+fi
+exit 0
+SCRIPT
+    chmod 755 "$STAGE/DEBIAN/$script"
+done
 
 # -- package -------------------------------------------------------------
 mkdir -p "$OUT"
