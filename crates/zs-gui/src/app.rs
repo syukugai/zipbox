@@ -17,6 +17,7 @@ use zs_engine::ArchiveEntry;
 use crate::file_item::{format_size, FileItem};
 use crate::i18n::{format as tr_format, t};
 use crate::jobs::{self, JobResult, LocalEntry, Side};
+use crate::menu::{self, Command};
 use crate::password::{PasswordRequest, PasswordResponse};
 
 /// What an operation is waiting for when a password is asked.
@@ -49,7 +50,12 @@ struct Panel {
     password: String,
     inner: String,
     selected: Vec<String>,
+    focused: Option<String>,
     rows: Vec<LocalEntry>,
+    /// Bumped whenever `rows` is replaced, so the view can tell whether
+    /// it has to rebuild its store: rebuilding moves the cursor back to
+    /// the first row.
+    version: u64,
 }
 
 impl Panel {
@@ -66,18 +72,34 @@ impl Panel {
     }
 }
 
+/// Where the keyboard should go after the view is rebuilt.
+#[derive(Debug, Clone, Copy)]
+enum FocusTarget {
+    Path(Side),
+    List(Side),
+}
+
 /// The messages the component handles.
 #[derive(Debug)]
 pub enum Msg {
     Navigate(Side, PathBuf),
     OpenArchive(Side, PathBuf),
     GoUp(Side),
-    GoHome(Side),
     Refresh(Side),
     NavigatePathBar(Side, String),
     ActivateRow(Side, String, bool),
-    SelectionChanged(Side, Vec<String>),
+    SelectionChanged(Side, Vec<String>, Option<String>),
     SetActive(Side),
+
+    /// A menu, toolbar or shortcut command.
+    Command(Command),
+    SetTwoPanels(bool),
+    SetToolbarArchive(bool),
+    SetToolbarStandard(bool),
+    SetToolbarLarge(bool),
+    SetToolbarButtonsText(bool),
+    FocusPath(Side),
+    FocusList(Side),
 
     ExtractSelected,
     /// Extract whole archives - one per selected file - into folders
@@ -93,12 +115,9 @@ pub enum Msg {
     CreateFolder(String),
     TestArchive,
 
-    OpenFileDialog,
     OpenSelected,
-    OpenWith(PathBuf),
     AskPassword(Box<PasswordRequest>),
     PasswordAnswered(PasswordResponse),
-
     Job(Box<JobResult>),
     ToggleTheme,
 }
@@ -108,14 +127,40 @@ pub enum Msg {
 // ---------------------------------------------------------------------------
 
 struct PanelWidgets {
-    path_edit: gtk::Entry,
-    store: gio::ListStore,
     container: gtk::Box,
+    path_edit: gtk::Entry,
+    history_list: gtk::ListBox,
+    view: gtk::ColumnView,
+    store: gio::ListStore,
+    count: gtk::Label,
+    selected_size: gtk::Label,
+    item_size: gtk::Label,
+    item_time: gtk::Label,
+    /// True while the user is typing in the path bar; a listing that
+    /// arrives meanwhile must not overwrite what they are typing.
+    editing: std::rc::Rc<std::cell::Cell<bool>>,
+    /// True while the program itself writes the path bar, so the change
+    /// signal is not mistaken for user input.
+    writing: std::rc::Rc<std::cell::Cell<bool>>,
+    /// The panel version this store was built from.
+    shown: std::cell::Cell<u64>,
+}
+
+struct ToolbarButton {
+    button: gtk::Button,
+    image: gtk::Image,
+    label: gtk::Label,
 }
 
 pub struct AppWidgets {
+    window: gtk::ApplicationWindow,
     left: PanelWidgets,
     right: PanelWidgets,
+    archive_group: gtk::Box,
+    standard_group: gtk::Box,
+    toolbar: gtk::Box,
+    toolbar_buttons: Vec<ToolbarButton>,
+    actions: Vec<(&'static str, gio::SimpleAction)>,
     status: gtk::Label,
     progress: gtk::ProgressBar,
 }
@@ -134,6 +179,18 @@ pub struct AppModel {
     /// Used for the next archive that needs one, so a batch of archives
     /// with the same password asks only once.
     remembered_password: Option<String>,
+    /// Two panels or one (View ▸ 2 Panels, F9).
+    two_panels: bool,
+    show_archive_toolbar: bool,
+    show_standard_toolbar: bool,
+    large_buttons: bool,
+    show_button_text: bool,
+    /// Recent folders, newest first, shared by both panels.
+    history: Vec<String>,
+    /// The ten Favorites slots (Alt+0..9), in `favorites`.
+    bookmarks: Vec<Option<String>>,
+    /// Consumed by `update_view`, which cannot take `&mut self`.
+    focus_request: std::cell::RefCell<Option<FocusTarget>>,
 }
 
 /// Sends engine results back to the component from a worker thread.
@@ -208,6 +265,26 @@ impl AppModel {
         self.status = text.into();
     }
 
+    /// Remembers a folder for the address bar history, newest first.
+    fn remember_folder(&mut self, path: &Path) {
+        let text = path.display().to_string();
+        if text.is_empty() {
+            return;
+        }
+        self.history.retain(|entry| entry != &text);
+        self.history.insert(0, text);
+        self.history.truncate(20);
+    }
+
+    /// Whether the active panel can go to its parent.
+    fn can_go_up(&self) -> bool {
+        let panel = self.active();
+        match &panel.archive {
+            Some(_) => true,
+            None => panel.folder.parent().is_some(),
+        }
+    }
+
     /// Turns an engine result into state changes.
     fn handle(&mut self, result: JobResult, sender: &ComponentSender<Self>) {
         match result {
@@ -217,9 +294,13 @@ impl AppModel {
                 entries,
             } => {
                 let panel = self.panel_mut(side);
+                // A listing that arrived after the panel moved on.
+                if panel.archive.is_some() || panel.folder != path {
+                    return;
+                }
                 panel.rows = entries;
+                panel.version += 1;
                 panel.selected.clear();
-                self.set_status(format!("{}", path.display()));
             }
 
             JobResult::Archive {
@@ -228,8 +309,16 @@ impl AppModel {
                 entries,
             } => {
                 let panel = self.panel_mut(side);
+                // A listing that arrived after the panel moved on.
+                let expected = panel.archive.as_ref() == Some(&path)
+                    || (panel.archive.is_none()
+                        && panel.folder == path.parent().unwrap_or(Path::new("")));
+                if !expected {
+                    return;
+                }
                 panel.archive = Some(path.clone());
                 panel.rows = entries.into_iter().map(archive_entry_row).collect();
+                panel.version += 1;
                 panel.selected.clear();
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
@@ -245,14 +334,16 @@ impl AppModel {
                         return;
                     }
                 }
-                self.set_status(format!(
-                    "Extracted {} item(s) to {}",
-                    if count == 0 {
-                        "all".to_string()
-                    } else {
-                        count.to_string()
-                    },
-                    target.display()
+                self.set_status(tr_format(
+                    "Extracted %1 item(s) to %2",
+                    &[
+                        &if count == 0 {
+                            t("all")
+                        } else {
+                            count.to_string()
+                        },
+                        &target.display().to_string(),
+                    ],
                 ));
                 sender.input(Msg::Refresh(self.active));
             }
@@ -344,6 +435,14 @@ impl Component for AppModel {
             status: t("Ready"),
             progress: None,
             remembered_password: None,
+            two_panels: true,
+            show_archive_toolbar: true,
+            show_standard_toolbar: true,
+            large_buttons: false,
+            show_button_text: true,
+            history: Vec::new(),
+            bookmarks: load_bookmarks(),
+            focus_request: std::cell::RefCell::new(None),
         };
         model.left.folder = jobs::home();
         model.right.folder = jobs::home();
@@ -371,7 +470,9 @@ impl Component for AppModel {
                 panel.archive = None;
                 panel.password.clear();
                 panel.inner.clear();
-                panel.folder = path;
+                panel.folder = path.clone();
+                self.remember_folder(&path);
+                self.active = side;
                 self.reload(side, &sender);
             }
 
@@ -385,6 +486,8 @@ impl Component for AppModel {
                 if let Some(parent) = path.parent() {
                     self.panel_mut(side).folder = parent.to_path_buf();
                 }
+                self.remember_folder(&path);
+                self.active = side;
                 let mut request = ListRequest::new(&path);
                 request.password = self.panel(side).password.clone();
                 self.pending = Pending::List {
@@ -428,8 +531,6 @@ impl Component for AppModel {
                     }
                 }
             }
-
-            Msg::GoHome(side) => sender.input(Msg::Navigate(side, jobs::home())),
 
             Msg::Refresh(side) => self.reload(side, &sender),
 
@@ -477,11 +578,146 @@ impl Component for AppModel {
                 }
             }
 
-            Msg::SelectionChanged(side, names) => {
-                self.panel_mut(side).selected = names;
+            Msg::SelectionChanged(side, names, focused) => {
+                let panel = self.panel_mut(side);
+                panel.selected = names;
+                panel.focused = focused;
             }
 
             Msg::SetActive(side) => self.active = side,
+
+            Msg::SetTwoPanels(two_panels) => {
+                self.two_panels = two_panels;
+                if !two_panels {
+                    // The hidden panel keeps its folder, so turning the
+                    // second panel back on shows it where it was.
+                    self.set_status(t("Single panel"));
+                } else {
+                    self.set_status(t("Two panels"));
+                }
+            }
+
+            Msg::SetToolbarArchive(show) => self.show_archive_toolbar = show,
+            Msg::SetToolbarStandard(show) => self.show_standard_toolbar = show,
+            Msg::SetToolbarLarge(large) => self.large_buttons = large,
+            Msg::SetToolbarButtonsText(show) => self.show_button_text = show,
+
+            Msg::FocusPath(side) => {
+                self.active = side;
+                *self.focus_request.borrow_mut() = Some(FocusTarget::Path(side));
+            }
+
+            Msg::FocusList(side) => {
+                self.active = side;
+                *self.focus_request.borrow_mut() = Some(FocusTarget::List(side));
+            }
+
+            Msg::Command(command) => match command {
+                Command::Open => sender.input(Msg::OpenSelected),
+                Command::OpenInside => {
+                    let panel = self.active();
+                    if panel.is_archive() {
+                        self.set_status(t("Already inside an archive"));
+                    } else if let Some(name) = panel.focused.clone() {
+                        sender.input(Msg::OpenArchive(self.active, panel.folder.join(name)));
+                    }
+                }
+                Command::Up => sender.input(Msg::GoUp(self.active)),
+                Command::Refresh => sender.input(Msg::Refresh(self.active)),
+                Command::OpenRoot => sender.input(Msg::Navigate(self.active, PathBuf::from("/"))),
+                Command::CreateFolder => {
+                    show_create_folder_dialog(root, &t("New Folder"), sender.clone());
+                }
+                Command::Delete => sender.input(Msg::DeleteSelected),
+                Command::Add => sender.input(Msg::CompressSelected),
+                Command::Extract => sender.input(Msg::ExtractSelected),
+                Command::Test => sender.input(Msg::TestArchive),
+                Command::Quit => root.close(),
+                Command::Theme => sender.input(Msg::ToggleTheme),
+                Command::Help => show_about(root, false),
+                Command::About => show_about(root, true),
+                Command::TwoPanels => sender.input(Msg::SetTwoPanels(!self.two_panels)),
+                Command::ToolbarArchive => {
+                    sender.input(Msg::SetToolbarArchive(!self.show_archive_toolbar))
+                }
+                Command::ToolbarStandard => {
+                    sender.input(Msg::SetToolbarStandard(!self.show_standard_toolbar))
+                }
+                Command::ToolbarLarge => sender.input(Msg::SetToolbarLarge(!self.large_buttons)),
+                Command::ToolbarButtonsText => {
+                    sender.input(Msg::SetToolbarButtonsText(!self.show_button_text))
+                }
+                Command::FocusPath(left) => {
+                    sender.input(Msg::FocusPath(if left { Side::Left } else { Side::Right }))
+                }
+                Command::FocusList(left) => {
+                    sender.input(Msg::FocusList(if left { Side::Left } else { Side::Right }))
+                }
+                // Alt+Up: the other panel shows this panel's folder.
+                Command::SyncSameFolder => {
+                    let panel = self.active();
+                    let target = panel
+                        .archive
+                        .clone()
+                        .unwrap_or_else(|| panel.folder.clone());
+                    let side = other(self.active);
+                    if target.is_dir() {
+                        sender.input(Msg::Navigate(side, target));
+                    } else {
+                        sender.input(Msg::OpenArchive(side, target));
+                    }
+                }
+                // Alt+Left / Alt+Right: the other panel enters the focused
+                // item, folder or archive alike.
+                Command::SyncSubFolder => {
+                    let (folder, focused, in_archive) = {
+                        let panel = self.active();
+                        (
+                            panel.folder.clone(),
+                            panel.focused.clone(),
+                            panel.is_archive(),
+                        )
+                    };
+                    if in_archive {
+                        self.set_status(t("Already inside an archive"));
+                        return;
+                    }
+                    let side = other(self.active);
+                    match focused.map(|name| folder.join(name)) {
+                        Some(path) if path.is_dir() => sender.input(Msg::Navigate(side, path)),
+                        Some(path) if path.is_file() => sender.input(Msg::OpenArchive(side, path)),
+                        _ => {}
+                    }
+                }
+                Command::Bookmark(slot) => {
+                    let slot = slot as usize;
+                    match self.bookmarks.get(slot).cloned().flatten() {
+                        Some(path) => {
+                            let path = PathBuf::from(path);
+                            if path.is_dir() {
+                                sender.input(Msg::Navigate(self.active, path));
+                            } else if path.is_file() {
+                                sender.input(Msg::OpenArchive(self.active, path));
+                            } else {
+                                self.set_status(t("No such folder"));
+                            }
+                        }
+                        None => {
+                            self.set_status(tr_format("Bookmark %1 is empty", &[&slot.to_string()]))
+                        }
+                    }
+                }
+                Command::SetBookmark(slot) => {
+                    let slot = slot as usize;
+                    let path = self.active().path_text();
+                    if slot < self.bookmarks.len() {
+                        self.bookmarks[slot] = Some(path.clone());
+                        save_bookmarks(&self.bookmarks);
+                        self.set_status(tr_format("Bookmark %1: %2", &[&slot.to_string(), &path]));
+                    }
+                }
+                other => self.set_status(tr_format("%1 is not implemented yet", &[other.name()])),
+            },
 
             Msg::ExtractSelected => {
                 let Some(_engine) = self.engine.clone() else {
@@ -643,7 +879,23 @@ impl Component for AppModel {
                 };
                 let panel = self.active();
                 let Some(archive) = panel.archive.clone() else {
-                    self.set_status(t("Close the archive first"));
+                    // A plain folder: just make the directory.
+                    let path = panel.folder.join(name.trim());
+                    match std::fs::create_dir(&path) {
+                        Ok(()) => {
+                            self.set_status(tr_format(
+                                "Created %1",
+                                &[&path.display().to_string()],
+                            ));
+                            sender.input(Msg::Refresh(self.active));
+                        }
+                        Err(error) => {
+                            self.set_status(tr_format(
+                                "%1: %2",
+                                &[&path.display().to_string(), &error.to_string()],
+                            ));
+                        }
+                    }
                     return;
                 };
 
@@ -699,29 +951,6 @@ impl Component for AppModel {
                         let (name, is_dir) = (entry.name.clone(), entry.is_dir);
                         sender.input(Msg::ActivateRow(self.active, name, is_dir));
                     }
-                }
-            }
-
-            Msg::OpenFileDialog => {
-                let sender = sender.clone();
-                let dialog = gtk::FileDialog::new();
-                dialog.set_title(&t("Open archive"));
-                dialog.open(Some(root), None::<&gtk::gio::Cancellable>, move |result| {
-                    if let Ok(file) = result {
-                        if let Some(path) = file.path() {
-                            sender.input(Msg::OpenWith(path));
-                        }
-                    }
-                });
-            }
-
-            Msg::OpenWith(path) => {
-                if path.is_dir() {
-                    sender.input(Msg::Navigate(Side::Left, path));
-                } else if path.exists() {
-                    sender.input(Msg::OpenArchive(Side::Left, path));
-                } else {
-                    self.set_status(t("No such folder"));
                 }
             }
 
@@ -839,8 +1068,39 @@ impl Component for AppModel {
     }
 
     fn update_view(&self, widgets: &mut Self::Widgets, _sender: ComponentSender<Self>) {
-        fill_panel(&self.left, &widgets.left);
-        fill_panel(&self.right, &widgets.right);
+        fill_panel(&self.left, &self.history, &widgets.left);
+        fill_panel(&self.right, &self.history, &widgets.right);
+
+        // A single-panel window keeps the other panel's state, it only
+        // hides it, so F9 brings it back where it was.
+        widgets
+            .left
+            .container
+            .set_visible(self.two_panels || self.active == Side::Left);
+        widgets
+            .right
+            .container
+            .set_visible(self.two_panels || self.active == Side::Right);
+
+        widgets.archive_group.set_visible(self.show_archive_toolbar);
+        widgets
+            .standard_group
+            .set_visible(self.show_standard_toolbar);
+        widgets
+            .toolbar
+            .set_visible(self.show_archive_toolbar || self.show_standard_toolbar);
+        for button in &widgets.toolbar_buttons {
+            button.label.set_visible(self.show_button_text);
+            button
+                .image
+                .set_pixel_size(if self.large_buttons { 32 } else { 16 });
+            button
+                .button
+                .set_height_request(if self.large_buttons { 48 } else { -1 });
+        }
+
+        update_actions(self, widgets);
+
         widgets.status.set_text(&self.status);
         match &self.progress {
             Some((percent, _)) => {
@@ -851,6 +1111,79 @@ impl Component for AppModel {
             }
             None => widgets.progress.set_visible(false),
         }
+
+        widgets
+            .window
+            .set_title(Some(&format!("7zipShell  {}", self.active().path_text())));
+
+        if let Some(target) = self.focus_request.borrow_mut().take() {
+            match target {
+                FocusTarget::Path(side) => {
+                    panel_widgets(widgets, side).path_edit.grab_focus();
+                }
+                FocusTarget::List(side) => {
+                    panel_widgets(widgets, side).view.grab_focus();
+                }
+            }
+        }
+    }
+}
+
+fn panel_widgets(widgets: &AppWidgets, side: Side) -> &PanelWidgets {
+    match side {
+        Side::Left => &widgets.left,
+        Side::Right => &widgets.right,
+    }
+}
+
+/// Greys out the commands that cannot run right now, the way 7zFM does
+/// when its File menu is rebuilt, and copies the state of the check
+/// commands out of the model.
+fn update_actions(model: &AppModel, widgets: &AppWidgets) {
+    use gtk4::glib::variant::ToVariant;
+
+    for (name, action) in &widgets.actions {
+        let Some(command) = Command::from_name(name) else {
+            continue;
+        };
+        let enabled = command.implemented() && model.command_enabled(command);
+        action.set_enabled(enabled);
+        if action.state().is_none() {
+            continue;
+        }
+        let state = match command {
+            Command::TwoPanels => Some(model.two_panels),
+            Command::ToolbarArchive => Some(model.show_archive_toolbar),
+            Command::ToolbarStandard => Some(model.show_standard_toolbar),
+            Command::ToolbarLarge => Some(model.large_buttons),
+            Command::ToolbarButtonsText => Some(model.show_button_text),
+            _ => None,
+        };
+        if let Some(state) = state {
+            action.set_state(&state.to_variant());
+        }
+    }
+}
+
+impl AppModel {
+    fn command_enabled(&self, command: Command) -> bool {
+        let panel = self.active();
+        match command {
+            Command::Add => !panel.is_archive() && !panel.selected.is_empty(),
+            Command::Extract => {
+                panel.is_archive() || panel.selected.iter().any(|name| is_archive_name(name))
+            }
+            Command::Test => panel.is_archive(),
+            Command::Delete => panel.is_archive() && !panel.selected.is_empty(),
+            Command::Open
+            | Command::OpenInside
+            | Command::View
+            | Command::Edit
+            | Command::Properties
+            | Command::Link => panel.focused.is_some(),
+            Command::Up => self.can_go_up(),
+            _ => true,
+        }
     }
 }
 
@@ -858,19 +1191,82 @@ impl Component for AppModel {
 // helpers
 // ---------------------------------------------------------------------------
 
-/// The path bar and the store of one panel.
-fn fill_panel(panel: &Panel, widgets: &PanelWidgets) {
+/// Fills one panel: the path bar, the history popover, the list and the
+/// four status fields.
+fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets) {
     let text = panel.path_text();
-    if widgets.path_edit.text() != text {
+    if !widgets.editing.get() && widgets.path_edit.text() != text {
+        widgets.writing.set(true);
         widgets.path_edit.set_text(&text);
+        widgets.writing.set(false);
     }
 
-    // Rebuilding is cheap next to the listing itself and keeps the store
-    // and the state from drifting apart.
-    widgets.store.remove_all();
-    widgets.store.append(&FileItem::parent_row());
-    for entry in &panel.rows {
-        widgets.store.append(&entry.to_item());
+    // History, newest first.
+    while let Some(row) = widgets.history_list.row_at_index(0) {
+        widgets.history_list.remove(&row);
+    }
+    for entry in history.iter().take(15) {
+        let label = gtk::Label::new(Some(entry));
+        label.set_xalign(0.0);
+        label.set_ellipsize(pango::EllipsizeMode::Middle);
+        label.set_margin_top(4);
+        label.set_margin_bottom(4);
+        label.set_margin_start(8);
+        label.set_margin_end(8);
+        let row = gtk::ListBoxRow::new();
+        row.set_child(Some(&label));
+        widgets.history_list.append(&row);
+    }
+
+    // Rebuild the store only when the rows changed: rebuilding moves the
+    // list cursor back to the first row, which would make Enter open the
+    // wrong item after every message.
+    if widgets.shown.get() != panel.version {
+        widgets.shown.set(panel.version);
+        widgets.store.remove_all();
+        widgets.store.append(&FileItem::parent_row());
+        for entry in &panel.rows {
+            widgets.store.append(&entry.to_item());
+        }
+    }
+
+    // Status bar: selected count, selected size, focused size and time.
+    widgets.count.set_text(&tr_format(
+        "%1 / %2 object(s) selected",
+        &[
+            &panel.selected.len().to_string(),
+            &panel.rows.len().to_string(),
+        ],
+    ));
+
+    let selected: Vec<&LocalEntry> = panel
+        .rows
+        .iter()
+        .filter(|row| panel.selected.iter().any(|name| name == &row.name))
+        .collect();
+    widgets.selected_size.set_text(&if selected.is_empty() {
+        String::new()
+    } else {
+        format_size(selected.iter().map(|row| row.size).sum())
+    });
+
+    match panel
+        .focused
+        .as_ref()
+        .and_then(|name| panel.rows.iter().find(|row| &row.name == name))
+    {
+        Some(row) => {
+            widgets.item_size.set_text(&if row.is_dir {
+                String::new()
+            } else {
+                format_size(row.size)
+            });
+            widgets.item_time.set_text(&row.modified);
+        }
+        None => {
+            widgets.item_size.set_text("");
+            widgets.item_time.set_text("");
+        }
     }
 }
 
@@ -1059,112 +1455,193 @@ fn show_password_dialog(
 // window construction
 // ---------------------------------------------------------------------------
 
+/// Symbolic icon for a toolbar button.
+fn toolbar_icon(action: &str) -> &'static str {
+    match action {
+        "add" => "document-new-symbolic",
+        "extract" => "document-open-symbolic",
+        "test" => "emblem-ok-symbolic",
+        "copy-to" => "edit-copy-symbolic",
+        "move-to" => "go-next-symbolic",
+        "delete" => "edit-delete-symbolic",
+        _ => "dialog-information-symbolic",
+    }
+}
+
+fn toolbar_button(action: &str, label: &str) -> ToolbarButton {
+    let image = gtk::Image::from_icon_name(toolbar_icon(action));
+    image.set_pixel_size(16);
+
+    let text = gtk::Label::new(Some(label));
+    text.set_visible(true);
+
+    let content = gtk::Box::new(gtk4::Orientation::Horizontal, 6);
+    content.append(&image);
+    content.append(&text);
+
+    let button = gtk::Button::new();
+    button.set_child(Some(&content));
+    button.set_action_name(Some(&format!("win.{action}")));
+    button.set_tooltip_text(Some(label));
+    button.add_css_class("flat");
+    button.add_css_class("toolbar-button");
+
+    ToolbarButton {
+        button,
+        image,
+        label: text,
+    }
+}
+
+/// Creates one `win.<name>` action and binds it to a message.
+///
+/// `key_twin` makes the parameterless copy of a stateful command: the
+/// menu action carries state and shows the check mark, but GTK refuses to
+/// activate such an action from a keyboard shortcut, so the key is bound
+/// to the twin.
+fn add_action(
+    window: &gtk::ApplicationWindow,
+    sender: &ComponentSender<AppModel>,
+    name: &'static str,
+    command: Command,
+    key_twin: bool,
+) -> gio::SimpleAction {
+    use gtk4::glib::variant::ToVariant;
+
+    let stateful = !key_twin
+        && matches!(
+            command,
+            Command::TwoPanels
+                | Command::ToolbarArchive
+                | Command::ToolbarStandard
+                | Command::ToolbarLarge
+                | Command::ToolbarButtonsText
+                | Command::ViewMode(_)
+                | Command::Sort(_)
+                | Command::Flat
+                | Command::AutoRefresh
+        );
+
+    let action = if stateful {
+        let initial = match command {
+            Command::ViewMode(_) => 3u8.to_variant(),
+            Command::Sort(_) => 0u8.to_variant(),
+            Command::Flat | Command::AutoRefresh => false.to_variant(),
+            _ => true.to_variant(),
+        };
+        let kind = initial.type_();
+        gio::SimpleAction::new_stateful(name, Some(kind), &initial)
+    } else {
+        gio::SimpleAction::new(name, None)
+    };
+
+    let sender = sender.clone();
+    action.connect_activate(move |_action, _parameter| {
+        // The model owns the state: a check command flips what the model
+        // holds and `update_view` copies the result back onto the action,
+        // so the menu check mark, the panel and the key twin all follow
+        // one truth.  A menu item passes its target here and a key passes
+        // nothing; either way the command just runs.
+        sender.input(Msg::Command(command));
+    });
+
+    action.set_enabled(command.implemented());
+    window.add_action(&action);
+    action
+}
+
 fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> AppWidgets {
     root.set_title(Some("7zipShell"));
     root.set_default_size(1180, 720);
 
     let outer = gtk::Box::new(gtk4::Orientation::Vertical, 0);
 
-    // ---- header bar ----------------------------------------------------
+    // ---- title bar -----------------------------------------------------
+    // The window buttons stay in a modern header bar; the menus sit below
+    // it in the content area, the way the classic 7zFM window is laid out.
     let header = gtk::HeaderBar::new();
+    let theme = gtk::Button::from_icon_name("weather-clear-night-symbolic");
+    theme.set_action_name(Some("win.theme"));
+    theme.set_tooltip_text(Some(&t("Theme")));
+    header.pack_end(&theme);
     root.set_titlebar(Some(&header));
 
-    let up = gtk::Button::with_label(&t("Up"));
-    let home = gtk::Button::with_label(&t("Home"));
-    let refresh = gtk::Button::with_label(&t("Refresh"));
-    let extract = gtk::Button::with_label(&t("Extract"));
-    let compress = gtk::Button::with_label(&t("Compress"));
-    let del = gtk::Button::with_label(&t("Delete"));
-    let test = gtk::Button::with_label(&t("Test"));
-    for button in [&up, &home, &refresh, &extract, &compress, &del, &test] {
-        header.pack_start(button);
+    // ---- actions -------------------------------------------------------
+    let mut actions = Vec::new();
+    for (name, command) in menu::ACTIONS {
+        actions.push((*name, add_action(root, sender, name, *command, false)));
+    }
+    for (name, command) in menu::KEY_ACTIONS {
+        actions.push((*name, add_action(root, sender, name, *command, true)));
     }
 
-    let open = gtk::Button::with_label(&t("Open..."));
-    header.pack_end(&open);
-
-    let open_item = gtk::Button::with_label(&t("Open"));
-    header.pack_start(&open_item);
-
-    let theme = gtk::Button::with_label(&t("Theme"));
-    header.pack_end(&theme);
-
-    // A menu with everything, so the actions work whether or not the
-    // keyboard shortcuts do.
+    // ---- bookmark keys -------------------------------------------------
+    // Alt+0..9 opens a Favorites slot, Alt+Shift+0..9 sets one.  These
+    // are matched on the physical key: a shortcut matches the symbol of
+    // the key, and Shift+1 is '!', so no spelling of "Alt+Shift+1" works
+    // on every layout.  On the X11 keymap 10..18 are the keys '1'..'9'
+    // and 19 is '0', the way 7zFM sees VK_1..VK_9.
     {
-        use gtk4::gio;
-        let menu = gio::Menu::new();
-        menu.append(Some(&t("Extract")), Some("win.extract"));
-        menu.append(Some(&t("Compress")), Some("win.compress"));
-        menu.append(Some(&t("New Folder")), Some("win.new-folder"));
-        menu.append(Some(&t("Delete")), Some("win.delete"));
-        menu.append(Some(&t("Test")), Some("win.test"));
-        menu.append(Some(&t("Refresh")), Some("win.refresh"));
-        menu.append(Some(&t("Theme")), Some("win.theme"));
+        let sender = sender.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, _key, keycode, state| {
+            use gtk4::gdk::ModifierType;
+            use gtk4::glib::Propagation;
 
-        let menu_button = gtk4::MenuButton::new();
-        menu_button.set_icon_name("open-menu-symbolic");
-        menu_button.set_menu_model(Some(&menu));
-        menu_button.set_tooltip_text(Some(&t("Menu")));
-        header.pack_end(&menu_button);
-
-        let window = root.clone();
-
-        let s_extract = sender.clone();
-        let action = gio::SimpleAction::new("extract", None);
-        action.connect_activate(move |_, _| s_extract.input(Msg::ExtractSelected));
-        window.add_action(&action);
-
-        let s_compress = sender.clone();
-        let action = gio::SimpleAction::new("compress", None);
-        action.connect_activate(move |_, _| s_compress.input(Msg::CompressSelected));
-        window.add_action(&action);
-
-        let s_new_folder = sender.clone();
-        let action = gio::SimpleAction::new("new-folder", None);
-        action.connect_activate(move |_, _| {
-            s_new_folder.input(Msg::CreateFolder("New Folder".to_string()))
-        });
-        window.add_action(&action);
-
-        let s_delete = sender.clone();
-        let action = gio::SimpleAction::new("delete", None);
-        action.connect_activate(move |_, _| s_delete.input(Msg::DeleteSelected));
-        window.add_action(&action);
-
-        let s_test = sender.clone();
-        let action = gio::SimpleAction::new("test", None);
-        action.connect_activate(move |_, _| s_test.input(Msg::TestArchive));
-        window.add_action(&action);
-
-        let s_refresh = sender.clone();
-        let action = gio::SimpleAction::new("refresh", None);
-        action.connect_activate(move |_, _| s_refresh.input(Msg::Refresh(Side::Left)));
-        window.add_action(&action);
-
-        let s_theme = sender.clone();
-        let action = gio::SimpleAction::new("theme", None);
-        action.connect_activate(move |_, _| s_theme.input(Msg::ToggleTheme));
-        window.add_action(&action);
-
-        // Keyboard shortcuts, bound through the application so they work
-        // even where GTK has its own binding for the same key - F6 is
-        // GTK's "cycle focus" key.
-        // The window is not yet in an application at this point, so the
-        // accelerators are bound the first time the window is mapped.
-        let window_for_accels = root.clone();
-        root.connect_map(move |window| {
-            if let Some(app) = window.application() {
-                app.set_accels_for_action("win.extract", &["F5"]);
-                app.set_accels_for_action("win.compress", &["F6"]);
-                app.set_accels_for_action("win.new-folder", &["F7"]);
-                app.set_accels_for_action("win.delete", &["Delete"]);
-                app.set_accels_for_action("win.test", &["F8"]);
-                app.set_accels_for_action("win.refresh", &["F2"]);
-                let _ = &window_for_accels;
+            let alt = state.contains(ModifierType::ALT_MASK);
+            let shift = state.contains(ModifierType::SHIFT_MASK);
+            if !alt || state.contains(ModifierType::CONTROL_MASK) {
+                return Propagation::Proceed;
             }
+            let slot = match keycode {
+                10..=18 => keycode - 9,
+                19 => 0,
+                _ => return Propagation::Proceed,
+            } as u8;
+            let command = if shift {
+                Command::SetBookmark(slot)
+            } else {
+                Command::Bookmark(slot)
+            };
+            sender.input(Msg::Command(command));
+            Propagation::Stop
         });
+        root.add_controller(keys);
     }
+
+    // Shortcuts go to the application's accel map, which is name based
+    // and may be filled in before the actions exist.  `RelmApp` keeps its
+    // window in the one global `gtk::Application`.
+    let application = relm4::main_application();
+    for (action, keys) in menu::ACCELS {
+        application.set_accels_for_action(action, keys);
+    }
+
+    // ---- menu bar ------------------------------------------------------
+    outer.append(&gtk::PopoverMenuBar::from_model(Some(&menu::bar())));
+
+    // ---- toolbar -------------------------------------------------------
+    let toolbar = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
+    toolbar.add_css_class("toolbar");
+    toolbar.set_margin_start(4);
+    toolbar.set_margin_end(4);
+
+    let archive_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
+    let standard_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
+    let mut toolbar_buttons = Vec::new();
+    for (action, label) in menu::ARCHIVE_BUTTONS {
+        let button = toolbar_button(action, &t(label));
+        archive_group.append(&button.button);
+        toolbar_buttons.push(button);
+    }
+    for (action, label) in menu::STANDARD_BUTTONS {
+        let button = toolbar_button(action, &t(label));
+        standard_group.append(&button.button);
+        toolbar_buttons.push(button);
+    }
+    toolbar.append(&archive_group);
+    toolbar.append(&standard_group);
+    outer.append(&toolbar);
 
     // ---- two panels ----------------------------------------------------
     let split = gtk::Paned::new(gtk4::Orientation::Horizontal);
@@ -1174,10 +1651,13 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     let right = build_panel(sender, Side::Right);
     split.set_start_child(Some(&left.container));
     split.set_end_child(Some(&right.container));
-    split.set_position(580);
+    split.set_position(590);
+    // `pspec` has no default for this on older GTK; keep both halves equal.
+    split.set_resize_start_child(true);
+    split.set_resize_end_child(true);
     outer.append(&split);
 
-    // ---- status --------------------------------------------------------
+    // ---- message and progress line -------------------------------------
     let status_box = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
     status_box.set_margin_start(8);
     status_box.set_margin_end(8);
@@ -1191,7 +1671,7 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
 
     let progress = gtk::ProgressBar::new();
     progress.set_show_text(true);
-    progress.set_hexpand(true);
+    progress.set_width_request(220);
     progress.set_visible(false);
 
     status_box.append(&status);
@@ -1199,104 +1679,63 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     outer.append(&status_box);
 
     root.set_child(Some(&outer));
-
-    // ---- wiring --------------------------------------------------------
-    macro_rules! on_click {
-        ($button:expr, $msg:expr) => {{
-            let sender = sender.clone();
-            $button.connect_clicked(move |_| sender.input($msg));
-        }};
-    }
-    on_click!(up, Msg::GoUp(Side::Left));
-    on_click!(home, Msg::GoHome(Side::Left));
-    on_click!(refresh, Msg::Refresh(Side::Left));
-    on_click!(extract, Msg::ExtractSelected);
-    on_click!(compress, Msg::CompressSelected);
-    on_click!(del, Msg::DeleteSelected);
-    on_click!(test, Msg::TestArchive);
-    on_click!(theme, Msg::ToggleTheme);
-    on_click!(open, Msg::OpenFileDialog);
-    on_click!(open_item, Msg::OpenSelected);
-
-    // Keyboard shortcuts are bound through the application, above.
-
-    // ---- two panels ----------------------------------------------------
-    let split = gtk::Paned::new(gtk4::Orientation::Horizontal);
-    split.set_vexpand(true);
-
-    let left = build_panel(sender, Side::Left);
-    let right = build_panel(sender, Side::Right);
-    split.set_start_child(Some(&left.container));
-    split.set_end_child(Some(&right.container));
-    split.set_position(580);
-    outer.append(&split);
-
-    // ---- status --------------------------------------------------------
-    let status_box = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
-    status_box.set_margin_start(8);
-    status_box.set_margin_end(8);
-    status_box.set_margin_top(4);
-    status_box.set_margin_bottom(4);
-
-    let status = gtk::Label::new(Some("Ready"));
-    status.set_xalign(0.0);
-    status.set_hexpand(true);
-    status.set_ellipsize(pango::EllipsizeMode::End);
-
-    let progress = gtk::ProgressBar::new();
-    progress.set_show_text(true);
-    progress.set_hexpand(true);
-    progress.set_visible(false);
-
-    status_box.append(&status);
-    status_box.append(&progress);
-    outer.append(&status_box);
-
-    root.set_child(Some(&outer));
-
-    // ---- wiring --------------------------------------------------------
-    macro_rules! on_click {
-        ($button:expr, $msg:expr) => {{
-            let sender = sender.clone();
-            $button.connect_clicked(move |_| sender.input($msg));
-        }};
-    }
-    on_click!(up, Msg::GoUp(Side::Left));
-    on_click!(home, Msg::GoHome(Side::Left));
-    on_click!(refresh, Msg::Refresh(Side::Left));
-    on_click!(extract, Msg::ExtractSelected);
-    on_click!(compress, Msg::CompressSelected);
-    on_click!(del, Msg::DeleteSelected);
-    on_click!(test, Msg::TestArchive);
-    on_click!(theme, Msg::ToggleTheme);
-    on_click!(open, Msg::OpenFileDialog);
-    on_click!(open_item, Msg::OpenSelected);
-
-    // Keyboard shortcuts are bound through the application, above.
 
     AppWidgets {
+        window: root.clone(),
         left,
         right,
+        archive_group,
+        standard_group,
+        toolbar,
+        toolbar_buttons,
+        actions,
         status,
         progress,
     }
 }
 
 fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
-    let container = gtk::Box::new(gtk4::Orientation::Vertical, 4);
-    container.set_margin_top(4);
-    container.set_margin_bottom(4);
-    container.set_margin_start(4);
-    container.set_margin_end(4);
+    let container = gtk::Box::new(gtk4::Orientation::Vertical, 0);
+
+    // ---- path bar + history -------------------------------------------
+    let header = gtk::Box::new(gtk4::Orientation::Horizontal, 4);
+    header.set_margin_top(6);
+    header.set_margin_bottom(4);
+    header.set_margin_start(6);
+    header.set_margin_end(6);
 
     let path_edit = gtk::Entry::new();
     path_edit.set_hexpand(true);
-    container.append(&path_edit);
+    path_edit.set_placeholder_text(Some(&t("Path")));
 
+    let editing = std::rc::Rc::new(std::cell::Cell::new(false));
+    let writing = std::rc::Rc::new(std::cell::Cell::new(false));
+
+    let history_list = gtk::ListBox::new();
+    history_list.set_selection_mode(gtk::SelectionMode::Single);
+
+    let history_scroll = gtk::ScrolledWindow::new();
+    history_scroll.set_child(Some(&history_list));
+    history_scroll.set_min_content_width(420);
+    history_scroll.set_max_content_height(360);
+    history_scroll.set_propagate_natural_height(true);
+
+    let history_popover = gtk::Popover::new();
+    history_popover.set_child(Some(&history_scroll));
+    history_popover.set_has_arrow(true);
+
+    let history_button = gtk::MenuButton::new();
+    history_button.set_icon_name("pan-down-symbolic");
+    history_button.set_popover(Some(&history_popover));
+    history_button.set_tooltip_text(Some(&t("Folders History")));
+
+    header.append(&path_edit);
+    header.append(&history_button);
+    container.append(&header);
+
+    // ---- file list -----------------------------------------------------
     let store = gio::ListStore::new::<FileItem>();
-    let selection = gtk::SingleSelection::new(Some(store.clone()));
-    selection.set_autoselect(false);
-    selection.set_can_unselect(true);
+    let selection = gtk::MultiSelection::new(Some(store.clone()));
 
     let view = gtk::ColumnView::new(Some(selection.clone()));
     view.set_hexpand(true);
@@ -1327,44 +1766,129 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     scroll.set_vexpand(true);
     container.append(&scroll);
 
+    // ---- status bar (four fields, like 7zFM) ---------------------------
+    let status_box = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
+    status_box.set_margin_start(8);
+    status_box.set_margin_end(8);
+    status_box.set_margin_top(3);
+    status_box.set_margin_bottom(3);
+
+    let count = gtk::Label::new(None);
+    count.set_xalign(0.0);
+    count.set_width_chars(24);
+    count.set_ellipsize(pango::EllipsizeMode::End);
+
+    let selected_size = gtk::Label::new(None);
+    selected_size.set_xalign(0.0);
+    selected_size.set_width_chars(10);
+
+    let item_size = gtk::Label::new(None);
+    item_size.set_xalign(0.0);
+    item_size.set_width_chars(10);
+
+    let item_time = gtk::Label::new(None);
+    item_time.set_xalign(0.0);
+    item_time.set_width_chars(18);
+
+    status_box.append(&count);
+    status_box.append(&gtk::Separator::new(gtk4::Orientation::Vertical));
+    status_box.append(&selected_size);
+    status_box.append(&gtk::Separator::new(gtk4::Orientation::Vertical));
+    status_box.append(&item_size);
+    status_box.append(&gtk::Separator::new(gtk4::Orientation::Vertical));
+    status_box.append(&item_time);
+    container.append(&status_box);
+
     // ---- signals -------------------------------------------------------
     {
         let sender = sender.clone();
+        let editing = editing.clone();
         path_edit.connect_activate(move |entry| {
+            editing.set(false);
             sender.input(Msg::NavigatePathBar(side, entry.text().to_string()));
         });
     }
     {
-        // Double click opens a row.
-        //
-        // The row is remembered as the selection changes: the second
-        // press of a double click clears the selection before the click is
-        // delivered.  The double click itself is recognised from the two
-        // release times and positions, which is more dependable than
-        // relying on the gesture's press counter.
+        // Any keystroke in the bar is user editing: the panel state must
+        // not overwrite it until the edit ends.
+        let editing = editing.clone();
+        let writing = writing.clone();
+        path_edit.connect_changed(move |_| {
+            if !writing.get() {
+                editing.set(true);
+            }
+        });
+    }
+    {
+        // Clicking away ends the edit; the next panel update may write.
+        let editing = editing.clone();
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(move |_| editing.set(false));
+        path_edit.add_controller(focus);
+    }
+    {
+        // Escape puts the current folder back in the bar.
+        let sender = sender.clone();
+        let editing = editing.clone();
+        let view = view.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| match key {
+            gtk4::gdk::Key::Escape => {
+                editing.set(false);
+                sender.input(Msg::Refresh(side));
+                view.grab_focus();
+                gtk4::glib::Propagation::Stop
+            }
+            _ => gtk4::glib::Propagation::Proceed,
+        });
+        path_edit.add_controller(keys);
+    }
+    {
+        let sender = sender.clone();
+        let button = history_button.clone();
+        let editing = editing.clone();
+        history_list.connect_row_activated(move |_, row| {
+            if let Some(label) = row.child().and_downcast::<gtk::Label>() {
+                editing.set(false);
+                sender.input(Msg::NavigatePathBar(side, label.text().to_string()));
+            }
+            button.popdown();
+        });
+    }
+    {
+        // Double click opens a row.  The row is remembered as the
+        // selection changes: the second press of a double click clears the
+        // selection before the click is delivered.
         let current = std::rc::Rc::new(std::cell::RefCell::new(None::<(String, bool)>));
         {
             let current = current.clone();
             let sender = sender.clone();
             selection.connect_selection_changed(move |selection, _, _| {
                 let mut names = Vec::new();
-                for index in 0..selection.n_items() {
-                    if let Some(item) = selection.item(index).and_downcast::<FileItem>() {
-                        if !item.is_parent() {
-                            names.push(item.name());
+                let mut focused: Option<(String, bool)> = None;
+                let bitset = selection.selection();
+                // `init_first` returns the iterator and its first value.
+                if let Some((mut iter, first)) = gtk4::BitsetIter::init_first(&bitset) {
+                    for position in std::iter::once(first).chain(iter.by_ref()) {
+                        if let Some(item) = selection.item(position).and_downcast::<FileItem>() {
+                            if !item.is_parent() {
+                                names.push(item.name());
+                            }
+                            if focused.is_none() {
+                                focused = Some((item.name(), item.is_dir()));
+                            }
                         }
                     }
                 }
-                *current.borrow_mut() = selection
-                    .selected_item()
-                    .and_downcast::<FileItem>()
-                    .map(|item| (item.name(), item.is_dir()));
-                sender.input(Msg::SelectionChanged(side, names));
+                *current.borrow_mut() = focused.clone();
+                sender.input(Msg::SelectionChanged(
+                    side,
+                    names,
+                    focused.map(|(name, _)| name),
+                ));
             });
         }
 
-        // The view's own activation: this is what GTK fires on a double
-        // click or Enter, and it gives the position of the row.
         {
             let sender = sender.clone();
             let store = store.clone();
@@ -1405,21 +1929,15 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         view.add_controller(click);
     }
     {
-        // Enter opens the selected row.
+        // List keys.  They live on the list rather than in the application
+        // accelerators so that typing in the path bar is never intercepted.
         let sender = sender.clone();
         let selection = selection.clone();
-        let key = gtk::EventControllerKey::new();
-        key.connect_key_pressed(move |_, keyval, _, _| {
-            use gtk4::gdk::Key;
-            if keyval == Key::Return || keyval == Key::KP_Enter {
-                if let Some(item) = selection.selected_item().and_downcast::<FileItem>() {
-                    sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
-                    return gtk4::glib::Propagation::Stop;
-                }
-            }
-            gtk4::glib::Propagation::Proceed
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, state| {
+            handle_list_key(&sender, side, &selection, key, state)
         });
-        view.add_controller(key);
+        view.add_controller(keys);
     }
     {
         // Track which panel the user is working in.
@@ -1436,10 +1954,211 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     }
 
     PanelWidgets {
-        path_edit,
-        store,
         container,
+        path_edit,
+        history_list,
+        view,
+        store,
+        count,
+        selected_size,
+        item_size,
+        item_time,
+        editing,
+        writing,
+        shown: std::cell::Cell::new(u64::MAX),
     }
+}
+
+fn other(side: Side) -> Side {
+    match side {
+        Side::Left => Side::Right,
+        Side::Right => Side::Left,
+    }
+}
+
+/// The keys of the file list, as mapped in `PanelKey.cpp`.
+fn handle_list_key(
+    sender: &ComponentSender<AppModel>,
+    side: Side,
+    selection: &gtk::MultiSelection,
+    key: gtk4::gdk::Key,
+    state: gtk4::gdk::ModifierType,
+) -> gtk4::glib::Propagation {
+    use gtk4::gdk::{Key, ModifierType};
+    use gtk4::glib::Propagation;
+
+    let control = state.contains(ModifierType::CONTROL_MASK);
+    let shift = state.contains(ModifierType::SHIFT_MASK);
+    let alt = state.contains(ModifierType::ALT_MASK);
+
+    if control && !alt && !shift && matches!(key, Key::a | Key::A) {
+        selection.select_all();
+        return Propagation::Stop;
+    }
+    if control && !alt && matches!(key, Key::Page_Down) {
+        sender.input(Msg::Command(Command::OpenInside));
+        return Propagation::Stop;
+    }
+    if control && !alt && matches!(key, Key::Page_Up) {
+        sender.input(Msg::GoUp(side));
+        return Propagation::Stop;
+    }
+    if control || (alt && !matches!(key, Key::Up | Key::Left | Key::Right)) {
+        return Propagation::Proceed;
+    }
+
+    let message = match key {
+        // Enter is not here: the list activates its cursor row on Enter
+        // on its own (the same signal as a double click), and handling it
+        // too made the two compete.
+        Key::BackSpace => Msg::GoUp(side),
+        Key::Tab => Msg::FocusList(other(side)),
+        Key::Delete => Msg::DeleteSelected,
+        Key::F7 => Msg::Command(Command::CreateFolder),
+        Key::Up if alt => Msg::Command(Command::SyncSameFolder),
+        Key::Left | Key::Right if alt => Msg::Command(Command::SyncSubFolder),
+        _ => return Propagation::Proceed,
+    };
+    sender.input(message);
+    Propagation::Stop
+}
+
+/// The Create Folder prompt (7zFM opens it with "New Folder" filled in).
+fn show_create_folder_dialog(
+    parent: &gtk::ApplicationWindow,
+    default_name: &str,
+    sender: ComponentSender<AppModel>,
+) {
+    let dialog = gtk::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Create Folder"))
+        .default_width(380)
+        .build();
+
+    let outer = gtk::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(12);
+    outer.set_margin_bottom(12);
+    outer.set_margin_start(12);
+    outer.set_margin_end(12);
+
+    let label = gtk::Label::new(Some(&t("Folder name:")));
+    label.set_xalign(0.0);
+    outer.append(&label);
+
+    let entry = gtk::Entry::new();
+    entry.set_text(default_name);
+    entry.set_hexpand(true);
+    entry.set_activates_default(true);
+    outer.append(&entry);
+
+    let buttons = gtk::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let cancel = gtk::Button::with_label(&t("Cancel"));
+    let ok = gtk::Button::with_label(&t("OK"));
+    ok.add_css_class("suggested-action");
+    buttons.append(&cancel);
+    buttons.append(&ok);
+    outer.append(&buttons);
+    dialog.set_child(Some(&outer));
+    dialog.set_default_widget(Some(&ok));
+
+    {
+        let dialog = dialog.clone();
+        let sender = sender.clone();
+        let entry = entry.clone();
+        ok.connect_clicked(move |_| {
+            let name = entry.text().to_string();
+            if !name.trim().is_empty() {
+                sender.input(Msg::CreateFolder(name));
+            }
+            dialog.close();
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| {
+            dialog.close();
+        });
+    }
+    {
+        let closer = dialog.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape {
+                closer.close();
+                gtk4::glib::Propagation::Stop
+            } else {
+                gtk4::glib::Propagation::Proceed
+            }
+        });
+        dialog.add_controller(keys);
+    }
+
+    entry.select_region(0, -1);
+    entry.grab_focus();
+    dialog.present();
+}
+
+/// Help and About share one window; 7zFM opens a .chm for the first one.
+fn show_about(parent: &gtk::ApplicationWindow, about: bool) {
+    let dialog = gtk::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(if about {
+            t("About 7-Zip")
+        } else {
+            t("Contents")
+        })
+        .default_width(520)
+        .build();
+
+    let outer = gtk::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let title = gtk::Label::new(None);
+    title.set_markup(&format!(
+        "<big><b>7zipShell {}</b></big>",
+        env!("CARGO_PKG_VERSION")
+    ));
+    title.set_xalign(0.0);
+    outer.append(&title);
+
+    let body = if about {
+        t("A 7-Zip File Manager for Linux, built with GTK4 and Rust.\nCompression is done by the official 7-Zip command line tool.").to_string()
+    } else {
+        [
+            t("Enter  Open"),
+            t("Backspace  Up one level"),
+            t("Tab  Switch panel"),
+            t("F9  One or two panels"),
+            t("Alt+F1 / Alt+F2  Focus the path bar"),
+            t("Ctrl+R  Refresh"),
+            t("F7  Create folder"),
+            t("Delete  Delete (inside an archive)"),
+            t("Ctrl+A  Select all"),
+        ]
+        .join("\n")
+    };
+    let text = gtk::Label::new(Some(&body));
+    text.set_xalign(0.0);
+    text.set_wrap(true);
+    text.add_css_class("monospace");
+    outer.append(&text);
+
+    let ok = gtk::Button::with_label(&t("OK"));
+    ok.set_halign(gtk::Align::End);
+    ok.add_css_class("suggested-action");
+    let dialog_clone = dialog.clone();
+    ok.connect_clicked(move |_| dialog_clone.close());
+    outer.append(&ok);
+
+    dialog.set_child(Some(&outer));
+    dialog.set_default_widget(Some(&ok));
+    dialog.present();
 }
 
 /// A column that renders one property of the row as text.
@@ -1471,4 +2190,42 @@ fn text_column(
         label.set_text(&text(&entry));
     });
     gtk::ColumnViewColumn::new(Some(title), Some(factory))
+}
+
+// ---------------------------------------------------------------------------
+// favorites
+// ---------------------------------------------------------------------------
+
+/// The ten Favorites slots live in one file of ten lines, the way 7zFM
+/// keeps them in `Favorites` under its own settings directory.
+fn bookmarks_path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| jobs::home().join(".config"));
+    base.join("7zipshell").join("favorites")
+}
+
+fn load_bookmarks() -> Vec<Option<String>> {
+    let mut slots: Vec<Option<String>> = vec![None; 10];
+    if let Ok(text) = std::fs::read_to_string(bookmarks_path()) {
+        for (slot, line) in text.lines().take(10).enumerate() {
+            let line = line.trim();
+            if !line.is_empty() {
+                slots[slot] = Some(line.to_string());
+            }
+        }
+    }
+    slots
+}
+
+fn save_bookmarks(slots: &[Option<String>]) {
+    let path = bookmarks_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let text: String = slots
+        .iter()
+        .map(|slot| format!("{}\n", slot.clone().unwrap_or_default()))
+        .collect();
+    let _ = std::fs::write(path, text);
 }

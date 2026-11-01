@@ -1,0 +1,591 @@
+//! The menu bar, the commands behind it, and the keyboard map.
+//!
+//! The tree follows `resource.rc` of the Windows 7-Zip File Manager item for
+//! item (see `docs/7ZIP-FM-SPEC.md`).  Every entry is a `win.<name>` action,
+//! so the same action drives the menu, the toolbar and the shortcut; that is
+//! how 7zFM works too, where a menu ID is handled by one `WM_COMMAND` case.
+
+use gtk4::gio;
+use gtk4::glib::variant::ToVariant;
+
+use crate::i18n::t;
+
+/// One command of the File Manager.  `Copy` so it can sit in a table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    // File
+    Open,
+    OpenInside,
+    OpenInsideOne,
+    OpenInsideParser,
+    OpenOutside,
+    View,
+    Edit,
+    Rename,
+    CopyTo,
+    MoveTo,
+    Delete,
+    Split,
+    Combine,
+    Properties,
+    Comment,
+    Crc(&'static str),
+    Diff,
+    CreateFolder,
+    CreateFile,
+    Link,
+    AltStreams,
+    Quit,
+    // Edit
+    SelectAll,
+    SelectNone,
+    Invert,
+    SelectMask,
+    DeselectMask,
+    SelectByType,
+    DeselectByType,
+    // View
+    ViewMode(u8),
+    Sort(u8),
+    Flat,
+    TwoPanels,
+    ToolbarArchive,
+    ToolbarStandard,
+    ToolbarLarge,
+    ToolbarButtonsText,
+    OpenRoot,
+    Up,
+    History,
+    Refresh,
+    AutoRefresh,
+    // Favorites
+    Bookmark(u8),
+    SetBookmark(u8),
+    // Tools
+    Options,
+    Benchmark,
+    TempDir,
+    // Help
+    Help,
+    About,
+    // Toolbar buttons (7zFM has no menu entries for these).
+    Add,
+    Extract,
+    Test,
+    // Not from the Windows menu, kept out of it.
+    SyncSameFolder,
+    SyncSubFolder,
+    FocusPath(bool),
+    FocusList(bool),
+    Theme,
+}
+
+impl Command {
+    /// False while the command is still a placeholder: its menu entry and
+    /// toolbar button are shown but greyed out, like a 7zFM item whose
+    /// condition is not met.  Turn these on as the phase lands.
+    pub fn implemented(self) -> bool {
+        matches!(
+            self,
+            Command::Open
+                | Command::OpenInside
+                | Command::Up
+                | Command::Refresh
+                | Command::OpenRoot
+                | Command::CreateFolder
+                | Command::Delete
+                | Command::TwoPanels
+                | Command::ToolbarArchive
+                | Command::ToolbarStandard
+                | Command::ToolbarLarge
+                | Command::ToolbarButtonsText
+                | Command::Quit
+                | Command::Help
+                | Command::About
+                | Command::Add
+                | Command::Extract
+                | Command::Test
+                | Command::SyncSameFolder
+                | Command::SyncSubFolder
+                | Command::Bookmark(_)
+                | Command::SetBookmark(_)
+                | Command::Theme
+                | Command::FocusPath(_)
+                | Command::FocusList(_)
+        )
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Command::Open => "open",
+            Command::OpenInside => "open-inside",
+            Command::OpenInsideOne => "open-inside-one",
+            Command::OpenInsideParser => "open-inside-parser",
+            Command::OpenOutside => "open-outside",
+            Command::View => "view",
+            Command::Edit => "edit",
+            Command::Rename => "rename",
+            Command::CopyTo => "copy-to",
+            Command::MoveTo => "move-to",
+            Command::Delete => "delete",
+            Command::Split => "split",
+            Command::Combine => "combine",
+            Command::Properties => "properties",
+            Command::Comment => "comment",
+            Command::Crc("CRC32") => "crc32",
+            Command::Crc("CRC64") => "crc64",
+            Command::Crc("XXH64") => "xxh64",
+            Command::Crc("MD5") => "md5",
+            Command::Crc("SHA1") => "sha1",
+            Command::Crc("SHA256") => "sha256",
+            Command::Crc("SHA384") => "sha384",
+            Command::Crc("SHA512") => "sha512",
+            Command::Crc("SHA3-256") => "sha3-256",
+            Command::Crc("BLAKE2sp") => "blake2sp",
+            Command::Crc(_) => "crc-all",
+            Command::Diff => "diff",
+            Command::CreateFolder => "new-folder",
+            Command::CreateFile => "new-file",
+            Command::Link => "link",
+            Command::AltStreams => "alt-streams",
+            Command::Quit => "quit",
+            Command::SelectAll => "select-all",
+            Command::SelectNone => "select-none",
+            Command::Invert => "invert",
+            Command::SelectMask => "select",
+            Command::DeselectMask => "deselect",
+            Command::SelectByType => "select-type",
+            Command::DeselectByType => "deselect-type",
+            Command::ViewMode(0) => "view-large",
+            Command::ViewMode(1) => "view-small",
+            Command::ViewMode(2) => "view-list",
+            Command::ViewMode(_) => "view-details",
+            Command::Sort(0) => "sort-name",
+            Command::Sort(1) => "sort-type",
+            Command::Sort(2) => "sort-date",
+            Command::Sort(3) => "sort-size",
+            Command::Sort(_) => "sort-none",
+            Command::Flat => "flat",
+            Command::TwoPanels => "two-panels",
+            Command::ToolbarArchive => "toolbar-archive",
+            Command::ToolbarStandard => "toolbar-standard",
+            Command::ToolbarLarge => "toolbar-large",
+            Command::ToolbarButtonsText => "toolbar-text",
+            Command::OpenRoot => "open-root",
+            Command::Up => "up",
+            Command::History => "history",
+            Command::Refresh => "refresh",
+            Command::AutoRefresh => "auto-refresh",
+            Command::Bookmark(0) => "bookmark-0",
+            Command::Bookmark(1) => "bookmark-1",
+            Command::Bookmark(2) => "bookmark-2",
+            Command::Bookmark(3) => "bookmark-3",
+            Command::Bookmark(4) => "bookmark-4",
+            Command::Bookmark(5) => "bookmark-5",
+            Command::Bookmark(6) => "bookmark-6",
+            Command::Bookmark(7) => "bookmark-7",
+            Command::Bookmark(8) => "bookmark-8",
+            Command::Bookmark(_) => "bookmark-9",
+            Command::SetBookmark(0) => "set-bookmark-0",
+            Command::SetBookmark(1) => "set-bookmark-1",
+            Command::SetBookmark(2) => "set-bookmark-2",
+            Command::SetBookmark(3) => "set-bookmark-3",
+            Command::SetBookmark(4) => "set-bookmark-4",
+            Command::SetBookmark(5) => "set-bookmark-5",
+            Command::SetBookmark(6) => "set-bookmark-6",
+            Command::SetBookmark(7) => "set-bookmark-7",
+            Command::SetBookmark(8) => "set-bookmark-8",
+            Command::SetBookmark(_) => "set-bookmark-9",
+            Command::Options => "options",
+            Command::Benchmark => "benchmark",
+            Command::TempDir => "temp-dir",
+            Command::Help => "help",
+            Command::About => "about",
+            Command::Add => "add",
+            Command::Extract => "extract",
+            Command::Test => "test",
+            Command::SyncSameFolder => "sync-same",
+            Command::SyncSubFolder => "sync-sub",
+            Command::FocusPath(true) => "focus-left",
+            Command::FocusPath(false) => "focus-right",
+            Command::FocusList(true) => "list-left",
+            Command::FocusList(false) => "list-right",
+            Command::Theme => "theme",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Command> {
+        ACTIONS
+            .iter()
+            .chain(KEY_ACTIONS.iter())
+            .find(|(entry, _)| *entry == name)
+            .map(|(_, command)| *command)
+    }
+}
+
+/// Everything the window offers as an action, in the Windows 7zFM order.
+pub const ACTIONS: &[(&str, Command)] = &[
+    ("open", Command::Open),
+    ("open-inside", Command::OpenInside),
+    ("open-inside-one", Command::OpenInsideOne),
+    ("open-inside-parser", Command::OpenInsideParser),
+    ("open-outside", Command::OpenOutside),
+    ("view", Command::View),
+    ("edit", Command::Edit),
+    ("rename", Command::Rename),
+    ("copy-to", Command::CopyTo),
+    ("move-to", Command::MoveTo),
+    ("delete", Command::Delete),
+    ("split", Command::Split),
+    ("combine", Command::Combine),
+    ("properties", Command::Properties),
+    ("comment", Command::Comment),
+    ("crc32", Command::Crc("CRC32")),
+    ("crc64", Command::Crc("CRC64")),
+    ("xxh64", Command::Crc("XXH64")),
+    ("md5", Command::Crc("MD5")),
+    ("sha1", Command::Crc("SHA1")),
+    ("sha256", Command::Crc("SHA256")),
+    ("sha384", Command::Crc("SHA384")),
+    ("sha512", Command::Crc("SHA512")),
+    ("sha3-256", Command::Crc("SHA3-256")),
+    ("blake2sp", Command::Crc("BLAKE2sp")),
+    ("crc-all", Command::Crc("*")),
+    ("diff", Command::Diff),
+    ("new-folder", Command::CreateFolder),
+    ("new-file", Command::CreateFile),
+    ("link", Command::Link),
+    ("alt-streams", Command::AltStreams),
+    ("quit", Command::Quit),
+    ("select-all", Command::SelectAll),
+    ("select-none", Command::SelectNone),
+    ("invert", Command::Invert),
+    ("select", Command::SelectMask),
+    ("deselect", Command::DeselectMask),
+    ("select-type", Command::SelectByType),
+    ("deselect-type", Command::DeselectByType),
+    ("view-large", Command::ViewMode(0)),
+    ("view-small", Command::ViewMode(1)),
+    ("view-list", Command::ViewMode(2)),
+    ("view-details", Command::ViewMode(3)),
+    ("sort-name", Command::Sort(0)),
+    ("sort-type", Command::Sort(1)),
+    ("sort-date", Command::Sort(2)),
+    ("sort-size", Command::Sort(3)),
+    ("sort-none", Command::Sort(4)),
+    ("flat", Command::Flat),
+    ("two-panels", Command::TwoPanels),
+    ("toolbar-archive", Command::ToolbarArchive),
+    ("toolbar-standard", Command::ToolbarStandard),
+    ("toolbar-large", Command::ToolbarLarge),
+    ("toolbar-text", Command::ToolbarButtonsText),
+    ("open-root", Command::OpenRoot),
+    ("up", Command::Up),
+    ("history", Command::History),
+    ("refresh", Command::Refresh),
+    ("auto-refresh", Command::AutoRefresh),
+    ("options", Command::Options),
+    ("benchmark", Command::Benchmark),
+    ("temp-dir", Command::TempDir),
+    ("help", Command::Help),
+    ("about", Command::About),
+    ("bookmark-0", Command::Bookmark(0)),
+    ("bookmark-1", Command::Bookmark(1)),
+    ("bookmark-2", Command::Bookmark(2)),
+    ("bookmark-3", Command::Bookmark(3)),
+    ("bookmark-4", Command::Bookmark(4)),
+    ("bookmark-5", Command::Bookmark(5)),
+    ("bookmark-6", Command::Bookmark(6)),
+    ("bookmark-7", Command::Bookmark(7)),
+    ("bookmark-8", Command::Bookmark(8)),
+    ("bookmark-9", Command::Bookmark(9)),
+    ("set-bookmark-0", Command::SetBookmark(0)),
+    ("set-bookmark-1", Command::SetBookmark(1)),
+    ("set-bookmark-2", Command::SetBookmark(2)),
+    ("set-bookmark-3", Command::SetBookmark(3)),
+    ("set-bookmark-4", Command::SetBookmark(4)),
+    ("set-bookmark-5", Command::SetBookmark(5)),
+    ("set-bookmark-6", Command::SetBookmark(6)),
+    ("set-bookmark-7", Command::SetBookmark(7)),
+    ("set-bookmark-8", Command::SetBookmark(8)),
+    ("set-bookmark-9", Command::SetBookmark(9)),
+    ("add", Command::Add),
+    ("extract", Command::Extract),
+    ("test", Command::Test),
+    ("theme", Command::Theme),
+    ("focus-left", Command::FocusPath(true)),
+    ("focus-right", Command::FocusPath(false)),
+    ("list-left", Command::FocusList(true)),
+    ("list-right", Command::FocusList(false)),
+];
+
+/// The default toolbar entries: the archive buttons first, then the
+/// standard ones, exactly like `App.cpp:186-198`.
+pub const ARCHIVE_BUTTONS: &[(&str, &str)] =
+    &[("add", "Add"), ("extract", "Extract"), ("test", "Test")];
+
+pub const STANDARD_BUTTONS: &[(&str, &str)] = &[
+    ("copy-to", "Copy"),
+    ("move-to", "Move"),
+    ("delete", "Delete"),
+    ("properties", "Info"),
+];
+
+// ---------------------------------------------------------------------------
+// menu model
+// ---------------------------------------------------------------------------
+
+fn item(label: &str, action: &str) -> gio::MenuItem {
+    gio::MenuItem::new(Some(label), Some(&format!("win.{action}")))
+}
+
+/// A checkable entry.  The target has to be spelled out, otherwise GTK
+/// cannot tell whether the current state means "checked".
+fn check(label: &str, action: &str, value: bool) -> gio::MenuItem {
+    let entry = item(label, action);
+    entry.set_attribute_value("target", Some(&value.to_variant()));
+    entry
+}
+
+fn radio(label: &str, action: &str, value: u8) -> gio::MenuItem {
+    let entry = item(label, action);
+    entry.set_attribute_value("target", Some(&value.to_variant()));
+    entry
+}
+
+fn section(menu: &gio::Menu, entries: &[gio::MenuItem]) {
+    let group = gio::Menu::new();
+    for entry in entries {
+        group.append_item(entry);
+    }
+    menu.append_section(None, &group);
+}
+
+/// The six menus of the bar.
+pub fn bar() -> gio::Menu {
+    let bar = gio::Menu::new();
+
+    // ---- File ----------------------------------------------------------
+    let file = gio::Menu::new();
+    let crc = gio::Menu::new();
+    for (label, action) in [
+        ("CRC-32", "crc32"),
+        ("CRC-64", "crc64"),
+        ("XXH64", "xxh64"),
+        ("MD5", "md5"),
+        ("SHA-1", "sha1"),
+        ("SHA-256", "sha256"),
+        ("SHA-384", "sha384"),
+        ("SHA-512", "sha512"),
+        ("SHA3-256", "sha3-256"),
+        ("BLAKE2sp", "blake2sp"),
+        ("*", "crc-all"),
+    ] {
+        crc.append_item(&item(label, action));
+    }
+
+    section(
+        &file,
+        &[
+            item(&t("Open"), "open"),
+            item(&t("Open Inside"), "open-inside"),
+            item(&t("Open Inside *"), "open-inside-one"),
+            item(&t("Open Inside #"), "open-inside-parser"),
+            item(&t("Open Outside"), "open-outside"),
+        ],
+    );
+    section(&file, &[item(&t("View"), "view"), item(&t("Edit"), "edit")]);
+    section(
+        &file,
+        &[
+            item(&t("Rename"), "rename"),
+            item(&t("Copy To..."), "copy-to"),
+            item(&t("Move To..."), "move-to"),
+            item(&t("Delete"), "delete"),
+        ],
+    );
+    section(
+        &file,
+        &[
+            item(&t("Split file..."), "split"),
+            item(&t("Combine files..."), "combine"),
+        ],
+    );
+    let crc_entry = gio::MenuItem::new_submenu(Some("CRC"), &crc);
+    section(
+        &file,
+        &[
+            item(&t("Properties"), "properties"),
+            item(&t("Comment..."), "comment"),
+            crc_entry,
+            item(&t("Diff"), "diff"),
+        ],
+    );
+    section(
+        &file,
+        &[
+            item(&t("Create Folder"), "new-folder"),
+            item(&t("Create File"), "new-file"),
+        ],
+    );
+    section(
+        &file,
+        &[
+            item(&t("Link..."), "link"),
+            item(&t("Alternate streams"), "alt-streams"),
+        ],
+    );
+    section(&file, &[item(&t("Exit"), "quit")]);
+    bar.append_submenu(Some(&t("File")), &file);
+
+    // ---- Edit ----------------------------------------------------------
+    let edit = gio::Menu::new();
+    section(
+        &edit,
+        &[
+            item(&t("Select All"), "select-all"),
+            item(&t("Deselect All"), "select-none"),
+            item(&t("Invert Selection"), "invert"),
+            item(&t("Select..."), "select"),
+            item(&t("Deselect..."), "deselect"),
+        ],
+    );
+    section(
+        &edit,
+        &[
+            item(&t("Select by Type"), "select-type"),
+            item(&t("Deselect by Type"), "deselect-type"),
+        ],
+    );
+    bar.append_submenu(Some(&t("Edit")), &edit);
+
+    // ---- View ----------------------------------------------------------
+    let view = gio::Menu::new();
+    section(
+        &view,
+        &[
+            radio(&t("Large Icons"), "view-large", 0),
+            radio(&t("Small Icons"), "view-small", 1),
+            radio(&t("List"), "view-list", 2),
+            radio(&t("Details"), "view-details", 3),
+        ],
+    );
+    section(
+        &view,
+        &[
+            radio(&t("Name"), "sort-name", 0),
+            radio(&t("Type"), "sort-type", 1),
+            radio(&t("Date"), "sort-date", 2),
+            radio(&t("Size"), "sort-size", 3),
+            radio(&t("Unsorted"), "sort-none", 4),
+        ],
+    );
+    section(
+        &view,
+        &[
+            check(&t("Flat View"), "flat", true),
+            check(&t("2 Panels"), "two-panels", true),
+        ],
+    );
+
+    let toolbars = gio::Menu::new();
+    section(
+        &toolbars,
+        &[
+            check(&t("Archive Toolbar"), "toolbar-archive", true),
+            check(&t("Standard Toolbar"), "toolbar-standard", true),
+        ],
+    );
+    section(
+        &toolbars,
+        &[
+            check(&t("Large Buttons"), "toolbar-large", true),
+            check(&t("Show Buttons Text"), "toolbar-text", true),
+        ],
+    );
+    section(
+        &view,
+        &[
+            gio::MenuItem::new_submenu(Some(&t("Toolbars")), &toolbars),
+            item(&t("Open Root Folder"), "open-root"),
+            item(&t("Up One Level"), "up"),
+            item(&t("Folders History..."), "history"),
+            item(&t("Refresh"), "refresh"),
+            check(&t("Auto Refresh"), "auto-refresh", true),
+        ],
+    );
+    bar.append_submenu(Some(&t("View")), &view);
+
+    // ---- Favorites -----------------------------------------------------
+    let favorites = gio::Menu::new();
+    let add = gio::Menu::new();
+    for slot in 0..10 {
+        let label = format!("{} {slot}", t("Bookmark"));
+        let name = format!("set-bookmark-{slot}");
+        add.append_item(&item(&label, &name));
+    }
+    section(
+        &favorites,
+        &[gio::MenuItem::new_submenu(
+            Some(&t("Add folder to Favorites as")),
+            &add,
+        )],
+    );
+    let slots = (0..10)
+        .map(|slot| {
+            let label = format!("{} {slot}", t("Bookmark"));
+            let name = format!("bookmark-{slot}");
+            item(&label, &name)
+        })
+        .collect::<Vec<_>>();
+    let slots_refs = slots.iter().collect::<Vec<_>>();
+    section(
+        &favorites,
+        &slots_refs
+            .iter()
+            .map(|entry| (*entry).clone())
+            .collect::<Vec<_>>(),
+    );
+    bar.append_submenu(Some(&t("Favorites")), &favorites);
+
+    // ---- Tools ---------------------------------------------------------
+    let tools = gio::Menu::new();
+    section(&tools, &[item(&t("Options..."), "options")]);
+    section(&tools, &[item(&t("Benchmark"), "benchmark")]);
+    section(&tools, &[item(&t("Delete Temporary Files..."), "temp-dir")]);
+    bar.append_submenu(Some(&t("Tools")), &tools);
+
+    // ---- Help ----------------------------------------------------------
+    let help = gio::Menu::new();
+    section(&help, &[item(&t("Contents..."), "help")]);
+    section(&help, &[item(&t("About 7-Zip..."), "about")]);
+    bar.append_submenu(Some(&t("Help")), &help);
+
+    bar
+}
+
+/// Shortcuts of the window actions.  The list keys (Delete, F2, Num+,
+/// Insert, ...) are handled by the list itself, not here: they must not
+/// fire while the path bar has the focus.
+///
+/// A menu action that carries state also carries a parameter (that is how
+/// GMenu tells "checked" from "not checked"), and GTK refuses to activate
+/// such an action from a keyboard shortcut, which passes no parameter:
+/// "Trying to invoke action without arguments, but action expects
+/// parameter".  Those commands bind their keys to the parameterless twin
+/// in [`KEY_ACTIONS`] instead.
+pub const KEY_ACTIONS: &[(&str, Command)] = &[("k-two-panels", Command::TwoPanels)];
+
+pub const ACCELS: &[(&str, &[&str])] = &[
+    ("win.help", &["F1"]),
+    ("win.k-two-panels", &["F9"]),
+    ("win.refresh", &["<Control>r"]),
+    ("win.quit", &["<Control>w"]),
+    ("win.history", &["<Alt>F12"]),
+    ("win.focus-left", &["<Alt>F1"]),
+    ("win.focus-right", &["<Alt>F2"]),
+    // Alt+0..9 and Alt+Shift+0..9 (the Favorites slots) are not here: a
+    // shortcut matches the *symbol* of the key, and Shift+1 produces '!',
+    // so no spelling works on every keyboard layout.  They are matched on
+    // the physical key instead, like 7zFM's own VK_1..VK_9 handling.
+];

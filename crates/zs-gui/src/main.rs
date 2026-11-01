@@ -12,6 +12,7 @@ mod extract_dialog;
 mod file_item;
 mod i18n;
 mod jobs;
+mod menu;
 mod password;
 
 use relm4::prelude::*;

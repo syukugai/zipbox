@@ -8,20 +8,23 @@
 
 > 本文替代旧的 Qt 版验收记录。当前分支是 Rust 实现，旧记录已不适用。
 
+**P1（窗口骨架：菜单栏 / 工具栏 / 每面板状态栏 / 路径栏历史 / 单双面板 /
+快捷键 / 收藏夹 / 关于）已完成**，差异见 §10。
+
 ---
 
 ## 0. 总览
 
 | 区域 | 完成度 | 说明 |
 |---|---|---|
-| 窗口骨架 | ◐ | 双面板 + 顶栏按钮 + ☰ 菜单；没有菜单栏/工具栏/每面板状态栏 |
-| 菜单体系 | ❌ | 6 个菜单都没有，命令散落在按钮和 ☰ 菜单里 |
-| 快捷键 | ◐ | 只有 F2/F5/F6/F7/F8/Delete/Enter，且 F2 被占用为「刷新」 |
-| 文件操作 | ◐ | 打开/解压/压缩/删除（仅归档内）/新建文件夹（仅归档内）/测试 |
-| 列表体验 | ❌ | 固定 Details、固定 4 列、无排序、无视图模式、无选择命令 |
-| 归档导航 | ◐ | 可进入归档、进入子目录；无 Open Inside 变体、无嵌套归档、无多卷识别 |
-| 工具 | ❌ | 只有测试；无校验值 UI、无 Benchmark、无历史、无收藏、无 Options |
-| 对话框 | ◐ | 解压/压缩基础字段；缺路径模式、-spe、SFX、更新模式、Options 子页 |
+| 窗口骨架 | ✅ | 菜单栏 6 项、两套工具栏、每面板路径栏+历史下拉+4 段状态栏、F9 单双面板、标题带路径 |
+| 菜单体系 | ◐ | 六菜单条目/顺序/分隔符与 resource.rc 一致；未实现命令置灰；File 菜单尚不随选中动态使能全部条目 |
+| 快捷键 | ◐ | F1/F2(F7)/F9/Tab/Enter/Backspace/Del/Ctrl+A/Ctrl+PgUp/Ctrl+PgDn/Ctrl+R/Ctrl+W/Alt+F1/F2/Alt+Up/Alt+←→/Alt+0..9/Alt+Shift+0..9 生效；Num±/Num*、Insert 等待 P3 |
+| 文件操作 | ◐ | 打开/解压/压缩/删除（仅归档内）/新建文件夹（本地+归档内）/测试 |
+| 列表体验 | ◐ | 多选（Ctrl/Shift/全选）、4 段状态栏、光标跟随点击；固定 Details、无排序、无视图模式 |
+| 归档导航 | ◐ | 可进入归档、进入子目录、Open Inside；无嵌套归档、无多卷识别 |
+| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、测试；无校验值 UI、无 Benchmark、无历史对话框、无 Options |
+| 对话框 | ◐ | 解压/压缩基础字段、Create Folder（默认名+改名）；缺路径模式、-spe、SFX、更新模式、Options 六页 |
 | 系统集成 | ◐ | .desktop + mime 关联可用；右键菜单已移除（待 P5 单份重做） |
 
 ---
@@ -30,17 +33,17 @@
 
 | 项 | Windows 7zFM | 现在 | 状态 |
 |---|---|---|---|
-| 菜单栏 | File/Edit/View/Favorites/Tools/Help | 无 | ❌ |
-| 工具栏（归档组） | Add/Extract/Test | 顶栏有 Extract/Compress/Test | ◐ 名称与顺序不同 |
-| 工具栏（标准组） | Copy/Move/Delete/Info | Copy/Move/Info 无 | ❌ |
-| 工具栏开关（两套、大按钮、文字） | 有 | 无 | ❌ |
-| 地址栏 | 每面板可编辑组合框 + 历史下拉 + 路径图标 | 每面板 `Entry`，无历史 | ◐ |
-| 路径栏 Enter/Esc | Enter 跳转，Esc 还原 | Enter 跳转；Esc 无处理 | ◐ |
-| 双面板 | 有（F9） | 固定双面板，无 F9 | ◐ |
-| 单面板模式 | 有 | 无 | ❌ |
-| 面板状态栏 | 每面板 4 段 | 底部一条全局 Label | ❌ |
-| 进度 | 独立进度窗口（速度/剩余/文件列表） | 底部进度条 | ◐ |
-| 窗口标题带路径 | 有 | 固定 `7zipShell` | ❌ |
+| 菜单栏 | File/Edit/View/Favorites/Tools/Help | 文件/编辑/查看/收藏夹/工具/帮助，条目照 resource.rc | ✅ |
+| 工具栏（归档组） | Add/Extract/Test | 添加/提取/测试 | ✅ |
+| 工具栏（标准组） | Copy/Move/Delete/Info | 复制/移动/删除/信息（未实现的置灰） | ◐ |
+| 工具栏开关（两套、大按钮、文字） | 有 | 有（查看 ▸ 工具栏） | ✅ |
+| 地址栏 | 每面板可编辑组合框 + 历史下拉 | 每面板 Entry + 历史下拉（最近 20 条） | ◐ 无路径图标 |
+| 路径栏 Enter/Esc | Enter 跳转，Esc 还原 | 同 | ✅ |
+| 双面板 | 有（F9） | F9 / 查看菜单 | ✅ |
+| 单面板模式 | 有 | 有（隐藏另一面板，状态保留） | ✅ |
+| 面板状态栏 | 每面板 4 段 | 每面板 4 段（选中数/选中大小/焦点大小/焦点时间） | ✅ |
+| 进度 | 独立进度窗口 | 底部进度条 + 消息行 | ◐ |
+| 窗口标题带路径 | 有 | `7zipShell  <当前面板路径>` | ✅ |
 | 主题 | 无（跟随系统） | 手动浅/深切换 | ◐ Linux 增强 |
 
 ---
@@ -49,44 +52,41 @@
 
 | 命令 | 快捷键 | 现在 | 状态 |
 |---|---|---|---|
-| Open | Enter | 双击/Enter 打开；文件非归档只提示 | ◐ |
-| Open Inside / `*` / `#` | Ctrl+PgDn | 无 | ❌ |
-| Open Outside | Shift+Enter | 无 | ❌ |
-| View | F3 | 无 | ❌ |
-| Edit | F4 | 无 | ❌ |
-| Rename | F2 | 无（F2 现在是刷新） | ❌ |
-| Copy To | F5 | 无（F5 现在是解压） | ❌ |
-| Move To | F6 | 无（F6 现在是压缩） | ❌ |
-| Delete | Del | 仅归档内条目 | ◐ |
-| Delete（本地文件/目录） | Del | 无 | ❌ |
-| Shift+Delete（永久删除） | Shift+Del | 无 | ❌ |
-| Split / Combine | — | 无 | ❌ |
-| Properties | Alt+Enter | 无 | ❌ |
-| Comment | Ctrl+Z | 无 | ⛔ |
-| CRC（10 算法 + `*`） | — | 仅 CLI `--crc` | ◐ |
-| Diff | — | 无 | ❌ |
-| Create Folder | F7 | 仅归档内（写空目录条目） | ◐ |
-| Create File | Ctrl+N / Shift+F4 | 无 | ❌ |
-| Link | — | 无 | ❌ |
-| Alternate streams | — | 无 | ⛔ |
-| Exit | Alt+F4 | 窗口关闭可用 | ✅ |
-| Select All / None / Invert | Shift+Num± / Num* | 无 | ❌ |
-| Select / Deselect（掩码） | Num± | 无 | ❌ |
-| Select by Type | Alt+Num± | 无 | ❌ |
-| 视图模式 Ctrl+1..4 | 有 | 无 | ❌ |
-| 排序 Ctrl+F3..F7 | 有 | 无（列表按名称+目录优先） | ❌ |
-| Flat View | 有 | 无 | ❌ |
-| 2 Panels | F9 | 无 | ❌ |
-| Toolbars 子菜单 | 有 | 无 | ❌ |
-| 时间戳精度 / UTC | 有 | 固定 `%Y-%m-%d %H:%M` | ❌ |
-| Open Root / Up / Refresh | `\` / Backspace / Ctrl+R | 顶栏按钮 Up/Home/Refresh（只作用于左面板） | ◐ |
-| Folders History | Alt+F12 | 无 | ❌ |
-| Auto Refresh | 有 | 无 | ❌ |
-| Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 无 | ❌ |
-| Options | 有（6 页） | 无 | ❌ |
-| Benchmark | 有 | 无 | ❌ |
-| Delete Temporary Files | 有 | 无 | ❌ |
-| Help / About | F1 | 无 | ❌ |
+| Open | Enter | 列表光标行激活（目录进入、归档打开） | ◐ 打开的是光标行，不是全部选中项 |
+| Open Inside / `*` / `#` | Ctrl+PgDn | Open Inside 已做；`*`/`#` 置灰 | ◐ |
+| Open Outside | Shift+Enter | 置灰 | ❌ |
+| View | F3 | 置灰 | ❌ |
+| Edit | F4 | 置灰 | ❌ |
+| Rename | F2 | 置灰 | ❌ |
+| Copy To | F5 | 置灰 | ❌ |
+| Move To | F6 | 置灰 | ❌ |
+| Delete | Del | 归档内删除可用（使能规则与源码一致）；本地删除待 P2 | ◐ |
+| Split / Combine | — | 置灰 | ❌ |
+| Properties | Alt+Enter | 置灰 | ❌ |
+| Comment | Ctrl+Z | 置灰 | ⛔ |
+| CRC（10 算法 + `*`） | — | 菜单置灰；仅 CLI `--crc` | ◐ |
+| Diff | — | 置灰 | ❌ |
+| Create Folder | F7 | 本地目录 + 归档内均可；对话框带默认名 | ✅ |
+| Create File | Ctrl+N / Shift+F4 | 置灰 | ❌ |
+| Link | — | 置灰 | ❌ |
+| Alternate streams | — | 置灰 | ⛔ |
+| Exit | Alt+F4 | 窗口关闭 + Ctrl+W | ✅ |
+| Select All | Ctrl+A | 有 | ✅ |
+| Deselect/Invert/Select.../By Type | — | 置灰 | ❌ |
+| 视图模式 Ctrl+1..4 | 有 | 置灰（单选组勾选在启用后可见，见 §10） | ❌ |
+| 排序 Ctrl+F3..F7 | 有 | 置灰 | ❌ |
+| Flat View | 有 | 置灰 | ❌ |
+| 2 Panels | F9 | 有（勾选状态与模型同步） | ✅ |
+| Toolbars 子菜单 | 有 | 有，四项均可切换 | ✅ |
+| 时间戳精度 / UTC | 有 | 置灰 | ❌ |
+| Open Root / Up / Refresh | `\` / Backspace / Ctrl+R | 有（作用于当前面板） | ◐ `\` 未绑 |
+| Folders History | Alt+F12 | 置灰（地址栏历史下拉已有） | ◐ |
+| Auto Refresh | 有 | 置灰 | ❌ |
+| Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 有（10 槽位，落盘 `~/.config/7zipshell/favorites`） | ✅ |
+| Options | 有（6 页） | 置灰 | ❌ |
+| Benchmark | 有 | 置灰 | ❌ |
+| Delete Temporary Files | 有 | 置灰 | ❌ |
+| Help / About | F1 | 有（帮助=快捷键列表，关于=版本信息） | ◐ 帮助不是 .chm |
 
 ---
 
@@ -94,30 +94,31 @@
 
 | 键 | Windows | 现在 | 状态 |
 |---|---|---|---|
-| Enter | 打开 | 打开 | ✅ |
+| Enter | 打开 | 列表光标行激活 | ◐ |
 | Shift+Enter | Open Outside | 无 | ❌ |
-| Ctrl+PgDn / Ctrl+PgUp | 进入归档 / 上一级 | 无 | ❌ |
-| Tab | 切换面板 | GTK 默认焦点切换（不是面板切换） | ❌ |
-| F9 | 单/双面板 | 无 | ❌ |
-| Alt+F1 / Alt+F2 | 聚焦左/右路径栏 | 无 | ❌ |
-| Alt+Up / Alt+Left / Alt+Right | 另一面板联动 | 无 | ❌ |
-| F1 | 帮助 | 无 | ❌ |
-| Alt+F12 | 文件夹历史 | 无 | ❌ |
-| F2 | 重命名 | **刷新** | ❌ 冲突 |
+| Ctrl+PgDn / Ctrl+PgUp | 进入归档 / 上一级 | 有 | ✅ |
+| Tab | 切换面板 | 有 | ✅ |
+| F9 | 单/双面板 | 有 | ✅ |
+| Alt+F1 / Alt+F2 | 聚焦左/右路径栏 | 有 | ✅ |
+| Alt+Up | 另一面板同目录 | 有（归档则同开该归档） | ✅ |
+| Alt+Left / Alt+Right | 另一面板进焦点子目录 | 有（官方怪癖照抄：两个键都调同一行为） | ✅ |
+| F1 | 帮助 | 有 | ✅ |
+| Alt+F12 | 文件夹历史 | 无（对话框待 P3） | ❌ |
+| F2 | 重命名 | 空出（旧的“刷新”绑定已移除） | ❌ 待 P2 |
 | F3 / F4 | 查看 / 编辑 | 无 | ❌ |
-| F5 / F6 | 复制 / 移动 | **解压 / 压缩** | ❌ 冲突 |
-| F7 | 新建文件夹 | 新建文件夹 | ✅ |
-| F8 | （无） | **测试**（自定义） | ◐ 需移除 |
-| Delete / Shift+Delete | 删除 / 永久删除 | 仅归档内删除 | ◐ |
+| F5 / F6 | 复制 / 移动 | 空出（旧的“解压/压缩”绑定已移除） | ❌ 待 P2 |
+| F7 | 新建文件夹 | 有 | ✅ |
+| F8 | （无） | 空出（旧的“测试”绑定已移除） | ✅ |
+| Delete / Shift+Delete | 删除 / 永久删除 | 归档内删除 | ◐ |
 | Insert / Ctrl+Insert / Shift+Insert | 切换选择 / 复制 / 粘贴 | 无 | ❌ |
-| Ctrl+A / X / C / V | 全选 / 归档内剪切复制粘贴 | 无 | ❌ |
+| Ctrl+A | 全选 | 有 | ✅ |
+| Ctrl+X / C / V | 归档内剪切复制粘贴 | 无 | ❌ |
 | Ctrl+N | 新建文件 | 无 | ❌ |
-| Ctrl+R / Ctrl+W / Ctrl+Z | 刷新 / 关闭 / 注释 | 无 | ❌ |
-| Ctrl+1..4 | 视图模式 | 无 | ❌ |
-| Ctrl+F3..F7 | 排序 | 无 | ❌ |
+| Ctrl+R / Ctrl+W | 刷新 / 关闭 | 有 | ✅ |
+| Ctrl+1..4 / Ctrl+F3..F7 | 视图/排序 | 无 | ❌ |
 | Num+ / Num- / Num* | 选择 / 取消 / 反选 | 无 | ❌ |
-| Alt+0..9 / Alt+Shift+0..9 | 书签 | 无 | ❌ |
-| Backspace | 上一级 | 无 | ❌ |
+| Alt+0..9 / Alt+Shift+0..9 | 书签 | 有 | ✅ |
+| Backspace | 上一级 | 有 | ✅ |
 | `\` | 根目录 | 无 | ❌ |
 
 ---
@@ -127,18 +128,17 @@
 | 项 | Windows | 现在 | 状态 |
 |---|---|---|---|
 | 视图模式 | 大图标/小图标/列表/详细 | 只有详细 | ❌ |
-| 列（FS） | Name/Size/Modified/Created（其余可开） | Name/Size/Type/Modified | ◐ |
-| 列（归档） | + Packed/CRC/Encrypted/Method/Block/Comment/HostOS | 无（只映射 Name/Size/Type/Modified） | ❌ |
-| 列宽可调 / 列序 / 显隐 | 有，按文件夹类型记忆 | 可调宽，不记忆 | ◐ |
-| 排序（点列头） | 升/降，次级键文件名，26.00 自然序 | 固定：目录优先 + 名称字典序 | ❌ |
+| 列（FS） | Name/Size/Modified/Created | 名称/大小/类型/修改时间 | ◐ |
+| 列（归档） | + Packed/CRC/... | 只映射 4 列 | ❌ |
+| 列宽可调 / 记忆 | 有 | 可调宽，不记忆 | ◐ |
+| 排序 | 升/降 + 自然序 + 名称次级键 | 固定：目录优先 + 名称字典序 | ❌ |
 | 目录优先 | 有 | 有 | ✅ |
 | 上级项 `..` | 可配置显示 | 总是显示 | ◐ |
-| 选择（Ctrl/Shift 多选） | 有 | 单选用 `SingleSelection` | ❌ |
+| 选择（Ctrl/Shift 多选） | 有 | 有（MultiSelection） | ✅ |
+| 状态栏计数 | 选中/总数 | 有（格式 `已选择 %1 / %2 个对象`） | ✅ |
 | 替代选择模式 | 有 | 无 | ❌ |
-| 扁平视图 | 有 | 无 | ❌ |
-| 自动刷新 | 有 | 无（手动） | ❌ |
+| 扁平视图 / 自动刷新 | 有 | 无 | ❌ |
 | 文件图标 | 系统图标 | 无图标（纯文本） | ❌ |
-| 网格线 / 整行选中 | 可配置 | GTK 默认 | ❌ |
 
 ---
 
@@ -146,16 +146,14 @@
 
 | 项 | Windows | 现在 | 状态 |
 |---|---|---|---|
-| 打开归档 | 双击 / Enter | 双击 / Enter | ✅ |
+| 打开归档 | 双击 / Enter | 有（引擎列目录） | ✅ |
 | 进入子目录 | 有 | 有 | ✅ |
-| 归档内显示完整路径 | 否（逐层） | 是（扁平 + 完整路径） | ◐ 层级语义不同 |
-| 嵌套归档 | 有（内存/临时文件） | 无 | ❌ |
-| 多卷 | `.001` / `z01` 自动识别 | 只把 `.001` 当归档，未合并 | ◐ |
-| 加密归档 | 密码框 + 记住 | 密码框 + 记住 + 批量共用 | ✅ |
-| 归档内复制/移动/粘贴 | 有 | 无 | ❌ |
-| 归档内重命名 | 有（`7z rn`） | 无 | ❌ |
-| 归档内新建文件 | 有 | 无 | ❌ |
-| 修改后写回（F4 编辑） | 有 | 无 | ❌ |
+| 归档内显示完整路径 | 否（逐层） | 是（扁平 + 完整路径） | ◐ |
+| 嵌套归档 | 有 | 无 | ❌ |
+| 多卷 | 自动识别 | 只把 `.001` 当归档 | ◐ |
+| 加密归档 | 密码框 + 记住 | 有 + 批量共用 | ✅ |
+| 归档内删除 | 有 | 有（`7z d`） | ✅ |
+| 归档内复制/移动/重命名/新建 | 有 | 无 | ❌ |
 | 归档注释读取 | 有 | 无 | ❌ |
 
 ---
@@ -164,15 +162,11 @@
 
 | 对话框 | Windows 字段 | 现在 | 状态 |
 |---|---|---|---|
-| Extract | 目标(可编辑+历史)、名称、Path mode(4)、-spe、覆盖(5)、密码、NTFS security | 目标、覆盖(3)、还原完整路径、密码 | ◐ |
-| Add to Archive | 路径/格式/级别/方法/字典/字长/固实块/线程/内存/分卷/参数/更新模式/路径模式/SFX/加密/删除源/Options | 名称/格式/级别/固实/密码/分卷 | ◐ |
-| Compress Options | NTFS 4 项 + 时间 6 项 | 无 | ❌ |
+| Extract | 目标(历史)、名称、Path mode(4)、-spe、覆盖(5)、密码、NTFS | 目标、覆盖(3)、还原完整路径、密码 | ◐ |
+| Add to Archive | 路径/格式/级别/方法/字典/…/加密/Options | 名称/格式/级别/固实/密码/分卷 | ◐ |
+| Create Folder | 名称 + 默认名 | 有（默认“新建文件夹”，可改名） | ✅ |
+| Create File / Select / Split / Combine / Link / Copy To / Move To | 各自字段 | 无 | ❌ |
 | Options | 6 页 | 无 | ❌ |
-| Copy To / Move To | 目标 + 历史 | 无 | ❌ |
-| Create Folder / File | 名称 + 默认名 | 无（F7 直接建 `New Folder`，仅归档内） | ❌ |
-| Select / Deselect | Mask | 无 | ❌ |
-| Split / Combine | 卷大小 / 输出名 | 无 | ❌ |
-| Link | 符号/硬链接 | 无 | ❌ |
 | Properties | 系统属性 + 7-Zip 字段 | 无 | ❌ |
 | 覆盖确认（5 选项） | 有 | 自动重命名，无询问 | ❌ |
 | 进度窗口 | 速度/剩余/文件/暂停 | 底部进度条 | ◐ |
@@ -183,18 +177,17 @@
 
 | 项 | Windows | 现在 | 状态 |
 |---|---|---|---|
-| CRC SHA 菜单（10 算法） | 有 | 仅 CLI | ◐ |
-| `file.sha256` 生成/校验 | 有 | 无 | ❌ |
+| CRC SHA 菜单 | 有 | 仅 CLI | ◐ |
 | Benchmark | 有 | 无 | ❌ |
-| 文件夹历史 | 有 | 无 | ❌ |
-| 收藏夹/书签 | 有 | 无 | ❌ |
-| Options | 无 | 无 | ❌ |
+| 文件夹历史 | 有 | 地址栏下拉（最近 20 条）；对话框无 | ◐ |
+| 收藏夹/书签 | 10 槽位 + 菜单 | 有（菜单 + 快捷键 + 落盘） | ✅ |
+| Options | 有 | 无 | ❌ |
 | 命令行动作 | `7z` 支持 | 7 个动作 | ✅ |
-| MIME 关联（双击打开） | 有 | 有 | ✅ |
+| MIME 关联 | 有 | 有 | ✅ |
 | 文件管理器右键 | 有 | 已移除（P5 单份重做） | ❌ |
-| 拖放（拖出解压/拖入添加） | 有 | 无 | ❌ |
+| 拖放 | 有 | 无 | ❌ |
 | 单实例 | — | 有 | ✅ |
-| 中英文界面 | 有（多语言） | 中/英 | ✅ |
+| 中英文界面 | 有 | 中/英（含菜单/状态栏/对话框词条） | ✅ |
 | 深色模式 | 无 | 有 | ✅ Linux 增强 |
 
 ---
@@ -204,18 +197,39 @@
 | 项 | 说明 |
 |---|---|
 | 版本 | 打包版内置 7zz 26.05；源码构建用系统 7-Zip |
-| 参数构造 | `crates/zs-engine/src/args.rs`（压缩/解压/列表/测试/删除） |
 | 已封装命令 | `a` / `x` / `l` / `t` / `d` |
-| 尚未封装 | `rn`（重命名）、`h`（哈希）、`b`（基准）、`-t#`（解析器）、`-spe`、`-spod` |
-| 输出解析 | `-slt` 解析为 `ArchiveEntry`（含 size/packed/crc/method/encrypted/times） |
+| 尚未封装 | `rn`（重命名）、`h`（哈希）、`b`（基准）、`-t#`、`-spe`、`-spod` |
 | 单元测试 | `cargo test --workspace` 60 项通过，clippy 零警告 |
 
 ---
 
-## 9. 已知缺陷（要在 P1 一起处理）
+## 9. 已知缺陷
 
-1. `build()` 里有两段完全重复的「双面板 + 状态栏 + 接线」代码，后一段覆盖前一段。
-2. `Msg::SelectionChanged` 只接受单选，多选要换 `MultiSelection`。
-3. `Up/Home/Refresh` 按钮硬编码作用于左面板；应作用于当前面板。
-4. F2/F5/F6/F8 的语义与 7zFM 冲突，P1 必须重排。
-5. `--crc` 的算法名映射在 GUI 里不可达。
+P1 一并修掉的历史问题：
+
+1. ~~`build()` 两段重复的双面板代码~~ 已重写（P1 的新构建代码）。
+2. ~~`Up/Home/Refresh` 硬编码作用于左面板~~ 按钮已移除，命令作用于当前面板。
+3. ~~F2/F5/F6/F8 与 7zFM 语义冲突~~ 这些键已空出，等 P2 按 7zFM 绑定。
+4. ~~路径栏打字被后台消息冲掉~~ 加了「编辑中」状态，输入期间不回写。
+5. ~~Enter 与列表原生 activate 竞争（误触发 `..` 回上级）~~ Enter 只走列表
+   原生 activate；store 只在行变化时重建，光标不再跳回首行。
+6. `--crc` 的算法名映射在 GUI 里不可达（P2 的 CRC 菜单接上）。
+
+---
+
+## 10. P1 偏差记录（与 Windows 版的有意差异）
+
+1. **置灰的菜单项不显示勾选点**：GTK 对 disabled 的 stateful 菜单项不渲染
+   选中标记。视图模式/排序等在 P3 启用后勾选即可见；结构与状态同步逻辑已就位
+   （实验证实：启用的项勾选显示正常，如“2 Panels”）。
+2. **Enter 打开光标行**而非全部选中项（GTK ColumnView 的 activate 语义）；
+   7zFM 会打开所有选中项。P2 处理多选操作时再对齐。
+3. **书签快捷键按物理键匹配**（X11 键码 10..19）：GTK 的快捷键匹配的是按键
+   符号，`Shift+1` 产生 `!`，任何拼法都做不到全布局通用，故照 7zFM 的
+   VK_1..VK_9 语义按物理键处理。
+4. **带状态的菜单命令用「孪生 action」接快捷键**：GMenu 的勾选需要菜单项带
+   target、action 带同型参数，而 GTK 拒绝用无参数激活这类 action
+   （"Trying to invoke action without arguments, but action expects parameter"），
+   所以 F9 绑到无参数的 `win.k-two-panels`；状态以模型为准统一同步。
+5. **底部消息行**是 Linux 版补充（7zFM 用弹窗报告），不占用面板状态栏。
+6. 工具栏默认显示按钮文字（Windows 默认只有图标 + tooltip），可关闭。
