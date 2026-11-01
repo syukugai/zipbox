@@ -796,6 +796,8 @@ fn show_password_dialog(
     let entry = gtk::PasswordEntry::new();
     entry.set_hexpand(true);
     entry.set_show_peek_icon(true);
+    // Enter presses the default button (OK).
+    entry.set_activates_default(true);
     outer.append(&entry);
 
     let buttons = gtk::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -830,6 +832,42 @@ fn show_password_dialog(
             }));
             dialog.close();
         });
+    }
+
+    // Enter in the entry submits, like every password prompt.
+    {
+        let dialog_for_cb = dialog.clone();
+        let sender = sender.clone();
+        let entry_for_cb = entry.clone();
+        entry.connect_activate(move |_| {
+            sender.input(Msg::PasswordAnswered(PasswordResponse {
+                password: entry_for_cb.text().to_string(),
+                accepted: true,
+            }));
+            dialog_for_cb.close();
+        });
+    }
+
+    // Enter on a focused button presses OK.
+    dialog.set_default_widget(Some(&ok));
+
+    // Escape cancels.
+    {
+        let dialog_for_cb = dialog.clone();
+        let sender = sender.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _code, _state| {
+            if key == gtk4::gdk::Key::Escape {
+                sender.input(Msg::PasswordAnswered(PasswordResponse {
+                    password: String::new(),
+                    accepted: false,
+                }));
+                dialog_for_cb.close();
+                return gtk4::glib::Propagation::Stop;
+            }
+            gtk4::glib::Propagation::Proceed
+        });
+        dialog.add_controller(keys);
     }
 
     entry.grab_focus();
