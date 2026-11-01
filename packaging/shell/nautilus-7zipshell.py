@@ -70,11 +70,19 @@ def find_zenity():
 
 
 def log(message):
-    """Keeps a log of what the menu did, for when a dialog is missed."""
+    """Keeps a log of what the menu did, for when a dialog is missed.
+
+    The time of every step goes in, and a password given on the command
+    line is replaced with stars.
+    """
+    import time
+
+    message = message.replace("--password ", "--password *** ")
+    stamp = time.strftime("%H:%M:%S") + f".{int(time.time() * 100) % 100:02d}"
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a") as handle:
-            handle.write(message + "\n")
+            handle.write(f"[{stamp}] {message}\n")
     except OSError:
         pass
 
@@ -109,11 +117,34 @@ def report(title, body, error=False):
     # No zenity: the log is the only report there is.
 
 
-def ask_password(title):
+def ask_password(title, binary):
     """Prompts for the password of an encrypted archive.
 
-    Returns None when the user cancels or there is no dialog tool.
+    The prompt of the binary itself comes first: it is a proper
+    application window, which the window manager brings to the front,
+    while a system dialog tool can end up behind other windows and
+    surface only much later.  Returns None when the user cancels.
     """
+    log("asking for a password")
+    try:
+        done = subprocess.run(
+            [binary, "--ask-password"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=3600,
+        )
+        if done.returncode == 0:
+            answer = done.stdout.decode("utf-8", "replace").strip()
+            log("password received")
+            return answer
+        if done.returncode == 1:
+            log("password cancelled")
+            return None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+    # The binary could not show a window: fall back to zenity.
     zenity = find_zenity()
     if not zenity:
         return None
@@ -166,7 +197,7 @@ def launch(binary, args, title, report_result=True):
             # until one works or the user cancels - the way the Windows
             # extension behaves.
             while code != 0 and "needs a password" in output:
-                password = ask_password(title)
+                password = ask_password(title, binary)
                 if password is None:
                     report(title, output, error=True)
                     return

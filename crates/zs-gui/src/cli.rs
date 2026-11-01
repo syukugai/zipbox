@@ -29,6 +29,10 @@ pub enum Action {
     },
     /// "Checksum : Test": verify the hash files next to the files.
     CrcCheck(Vec<PathBuf>),
+    /// Asks for a password in a window of its own and prints it.  The
+    /// file manager menus use it: their own dialogs are easy to miss
+    /// behind other windows.
+    AskPassword,
     /// The file manager's "Add to archive" - compresses each path into
     /// an archive of its own.
     Add {
@@ -88,6 +92,7 @@ fn parse_action(args: &[String]) -> Option<Action> {
             })
         }
         "--crc-check" => Some(Action::CrcCheck(paths(rest))),
+        "--ask-password" => Some(Action::AskPassword),
         _ => None,
     }
 }
@@ -98,6 +103,17 @@ fn paths(rest: &[String]) -> Vec<PathBuf> {
 
 /// Runs an action to completion.  The return value becomes the exit code.
 pub fn run(action: Action, password: &str) -> i32 {
+    // The password prompt needs no engine and prints to stdout.
+    if matches!(action, Action::AskPassword) {
+        return match ask_password() {
+            Some(answer) => {
+                println!("{answer}");
+                0
+            }
+            None => 1,
+        };
+    }
+
     let engine = match Engine::detect() {
         Ok(engine) => engine,
         Err(error) => {
@@ -182,6 +198,8 @@ pub fn run(action: Action, password: &str) -> i32 {
                 }
             }
         }
+        // Handled before the engine is needed.
+        Action::AskPassword => {}
     }
 
     if failed {
@@ -495,4 +513,85 @@ fn crc_check(engine: &Engine, path: &Path) -> bool {
         return false;
     }
     ok
+}
+
+/// A password prompt in a window of its own.
+///
+/// The file manager menus call this instead of a system dialog tool:
+/// the window is a proper application window, so the window manager
+/// brings it to the front instead of leaving it behind whatever else is
+/// on screen.  The answer goes to stdout; an empty answer or a closed
+/// window means the user cancelled.
+fn ask_password() -> Option<String> {
+    use gtk4::prelude::*;
+
+    gtk4::init().ok()?;
+
+    let window = gtk4::Window::builder()
+        .title("7zipShell")
+        .default_width(380)
+        .resizable(false)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(14);
+    outer.set_margin_bottom(14);
+    outer.set_margin_start(14);
+    outer.set_margin_end(14);
+
+    let label = gtk4::Label::new(Some(&crate::i18n::t("Enter the password")));
+    label.set_xalign(0.0);
+    outer.append(&label);
+
+    let entry = gtk4::PasswordEntry::new();
+    entry.set_show_peek_icon(true);
+    entry.set_activates_default(true);
+    outer.append(&entry);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let cancel = gtk4::Button::with_label(&crate::i18n::t("Cancel"));
+    let ok = gtk4::Button::with_label(&crate::i18n::t("OK"));
+    ok.add_css_class("suggested-action");
+    buttons.append(&cancel);
+    buttons.append(&ok);
+    outer.append(&buttons);
+    window.set_child(Some(&outer));
+    window.set_default_widget(Some(&ok));
+
+    let answer: std::rc::Rc<std::cell::RefCell<Option<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let loop_handle = gtk4::glib::MainLoop::new(None, false);
+    {
+        let answer = answer.clone();
+        let loop_handle = loop_handle.clone();
+        let entry = entry.clone();
+        ok.connect_clicked(move |_| {
+            *answer.borrow_mut() = Some(entry.text().to_string());
+            loop_handle.quit();
+        });
+    }
+    {
+        let answer = answer.clone();
+        let loop_handle = loop_handle.clone();
+        cancel.connect_clicked(move |_| {
+            *answer.borrow_mut() = None;
+            loop_handle.quit();
+        });
+    }
+    {
+        let answer = answer.clone();
+        let loop_handle = loop_handle.clone();
+        window.connect_close_request(move |_| {
+            *answer.borrow_mut() = None;
+            loop_handle.quit();
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+
+    window.present();
+    entry.grab_focus();
+    loop_handle.run();
+    let taken = std::mem::take(&mut *answer.borrow_mut());
+    taken
 }
