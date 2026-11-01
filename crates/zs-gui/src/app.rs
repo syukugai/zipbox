@@ -241,6 +241,7 @@ pub struct AppWidgets {
     right: PanelWidgets,
     archive_group: gtk::Box,
     standard_group: gtk::Box,
+    toolbar_separator: gtk::Separator,
     toolbar: gtk::Box,
     toolbar_buttons: Vec<ToolbarButton>,
     actions: Vec<(&'static str, gio::SimpleAction)>,
@@ -1924,13 +1925,16 @@ impl Component for AppModel {
             .standard_group
             .set_visible(self.show_standard_toolbar);
         widgets
+            .toolbar_separator
+            .set_visible(self.show_archive_toolbar && self.show_standard_toolbar);
+        widgets
             .toolbar
             .set_visible(self.show_archive_toolbar || self.show_standard_toolbar);
         for button in &widgets.toolbar_buttons {
             button.label.set_visible(self.show_button_text);
             button
                 .image
-                .set_pixel_size(if self.large_buttons { 32 } else { 16 });
+                .set_pixel_size(if self.large_buttons { 32 } else { 24 });
             button
                 .button
                 .set_height_request(if self.large_buttons { 48 } else { -1 });
@@ -2571,12 +2575,14 @@ fn toolbar_icon(action: &str) -> &'static str {
 
 fn toolbar_button(action: &str, label: &str) -> ToolbarButton {
     let image = gtk::Image::from_icon_name(toolbar_icon(action));
-    image.set_pixel_size(16);
+    image.set_pixel_size(24);
 
     let text = gtk::Label::new(Some(label));
     text.set_visible(true);
 
-    let content = gtk::Box::new(gtk4::Orientation::Horizontal, 6);
+    let content = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
+    content.set_margin_top(3);
+    content.set_margin_bottom(3);
     content.append(&image);
     content.append(&text);
 
@@ -2725,10 +2731,12 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     outer.append(&gtk::PopoverMenuBar::from_model(Some(&menu::bar())));
 
     // ---- toolbar -------------------------------------------------------
-    let toolbar = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
+    let toolbar = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
     toolbar.add_css_class("toolbar");
-    toolbar.set_margin_start(4);
-    toolbar.set_margin_end(4);
+    toolbar.set_margin_start(6);
+    toolbar.set_margin_end(6);
+    toolbar.set_margin_top(2);
+    toolbar.set_margin_bottom(2);
 
     let archive_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
     let standard_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
@@ -2744,6 +2752,9 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
         toolbar_buttons.push(button);
     }
     toolbar.append(&archive_group);
+    // The two toolbars of 7zFM read as separate groups.
+    let toolbar_separator = gtk::Separator::new(gtk4::Orientation::Vertical);
+    toolbar.append(&toolbar_separator);
     toolbar.append(&standard_group);
     outer.append(&toolbar);
 
@@ -2844,6 +2855,7 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
         right,
         archive_group,
         standard_group,
+        toolbar_separator,
         toolbar,
         toolbar_buttons,
         actions,
