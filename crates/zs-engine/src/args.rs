@@ -99,6 +99,9 @@ pub struct ExtractRequest {
     pub overwrite: OverwriteMode,
     /// `x` (true) keeps the folder structure, `e` (false) flattens it.
     pub restore_paths: bool,
+    /// The Path mode of the Extract dialog: `Absolute` asks `-spf`,
+    /// `Relative` pins `-spf-`, `NoPaths` flattens like `restore_paths`.
+    pub path_mode: PathMode,
     /// `-spe`: drop the root folder when it duplicates the output folder.
     pub eliminate_root_duplication: bool,
     /// `-ir!mask`, one per entry.
@@ -270,7 +273,8 @@ impl ExtractRequest {
 
     pub fn build_args(&self) -> Vec<OsString> {
         let mut args: Vec<OsString> = Vec::new();
-        args.push(if self.restore_paths { "x" } else { "e" }.into());
+        let flat = !self.restore_paths || self.path_mode == PathMode::NoPaths;
+        args.push(if flat { "e" } else { "x" }.into());
         args.push(format!("-o{}", self.output_dir.display()).into());
 
         let ao = match self.overwrite {
@@ -280,6 +284,12 @@ impl ExtractRequest {
             OverwriteMode::AutoRenameExisting => "u",
         };
         args.push(format!("-ao{ao}").into());
+
+        match self.path_mode {
+            PathMode::Absolute => args.push("-spf".into()),
+            PathMode::Relative => args.push("-spf-".into()),
+            _ => {}
+        }
 
         if self.eliminate_root_duplication {
             args.push("-spe".into());

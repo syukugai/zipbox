@@ -182,6 +182,8 @@ pub enum Msg {
     },
     /// One field of the Options dialog changed.
     OptionsChanged(OptionsUpdate),
+    /// The progress window's Cancel button.
+    CancelJob,
     /// Write the settings file.
     SaveConfig,
 
@@ -244,6 +246,13 @@ pub struct AppWidgets {
     actions: Vec<(&'static str, gio::SimpleAction)>,
     status: gtk::Label,
     progress: gtk::ProgressBar,
+    /// The independent progress window of 7zFM: the operation, the file
+    /// it is working on, the bar and a Cancel button.
+    progress_window: gtk::Window,
+    progress_op: gtk::Label,
+    progress_file: gtk::Label,
+    progress_bar: gtk::ProgressBar,
+    progress_time: gtk::Label,
 }
 
 pub struct AppModel {
@@ -272,6 +281,10 @@ pub struct AppModel {
     auto_refresh: bool,
     /// A selection command waiting for `update_view` to run it.
     pending_select: std::cell::RefCell<Option<SelectOp>>,
+    /// Stops the running engine command (the progress window's Cancel).
+    cancel: Option<zs_engine::job::CancelToken>,
+    /// When the running command started, for the progress window.
+    started: Option<std::time::Instant>,
     /// The editor F4 opens files with; empty = the default application.
     editor: String,
     /// Where 7-Zip keeps the temporary files of an update.
@@ -391,7 +404,7 @@ impl AppModel {
         queue.remove(0);
         request.password = self.remembered_password.clone().unwrap_or_default();
         self.pending = Pending::ExtractBatch { remaining: queue };
-        jobs::extract(notifier(sender), engine, request, target);
+        self.cancel = Some(jobs::extract(notifier(sender), engine, request, target));
         self.set_status(t("Extracting..."));
     }
 
@@ -479,7 +492,7 @@ impl AppModel {
                     return;
                 };
                 let password = panel.password.clone();
-                jobs::spawn(notifier(sender), move |_progress| {
+                self.cancel = Some(jobs::spawn(notifier(sender), move |_progress, cancel| {
                     let request = zs_engine::ExtractRequest {
                         archive: archive.clone(),
                         items: names.clone(),
@@ -489,9 +502,7 @@ impl AppModel {
                         password: password.clone(),
                         ..Default::default()
                     };
-                    if let Err(error) =
-                        engine.extract(&request, &mut |_| {}, &zs_engine::job::CancelToken::new())
-                    {
+                    if let Err(error) = engine.extract(&request, &mut |_| {}, cancel) {
                         return JobResult::Failed {
                             error,
                             context: t("Copy"),
@@ -517,7 +528,7 @@ impl AppModel {
                             &[&names.len().to_string(), &target.display().to_string()],
                         ),
                     }
-                });
+                }));
                 self.set_status(if moving {
                     t("Moving...")
                 } else {
@@ -605,6 +616,16 @@ impl AppModel {
 
     /// Turns an engine result into state changes.
     fn handle(&mut self, result: JobResult, sender: &ComponentSender<Self>) {
+        let finished = !matches!(result, JobResult::Progress { .. });
+        self.handle_inner(result, sender);
+        if finished {
+            self.progress = None;
+            self.started = None;
+            self.cancel = None;
+        }
+    }
+
+    fn handle_inner(&mut self, result: JobResult, sender: &ComponentSender<Self>) {
         match result {
             JobResult::Folder {
                 side,
@@ -682,6 +703,9 @@ impl AppModel {
 
             JobResult::Progress { percent, file } => {
                 self.set_status(format!("{percent}%  {file}"));
+                if self.started.is_none() {
+                    self.started = Some(std::time::Instant::now());
+                }
                 self.progress = Some((percent, file));
             }
 
@@ -765,6 +789,8 @@ impl Component for AppModel {
             flat: false,
             auto_refresh: false,
             pending_select: std::cell::RefCell::new(None),
+            cancel: None,
+            started: None,
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
@@ -1217,8 +1243,9 @@ impl Component for AppModel {
                     return;
                 };
                 let panel = self.active();
-                // In a folder, with archive files selected: extract each
-                // one into a folder of its own, sharing one password.
+                // In a folder, with archive files selected: the dialog
+                // opens for one archive; a batch of them extracts into a
+                // folder of its own each, sharing one password.
                 if panel.archive.is_none() {
                     let archives: Vec<PathBuf> = panel
                         .selected
@@ -1227,12 +1254,31 @@ impl Component for AppModel {
                         .map(|name| panel.folder.join(name))
                         .filter(|path| path.is_file())
                         .collect();
-                    if !archives.is_empty() {
-                        sender.input(Msg::ExtractArchives(archives));
-                        return;
+                    match archives.len() {
+                        0 => {
+                            self.set_status(t("Select something to extract"));
+                            return;
+                        }
+                        1 => {
+                            let archive = archives[0].clone();
+                            let target = archive
+                                .file_stem()
+                                .map(|s| panel.folder.join(s.to_string_lossy().to_string()))
+                                .unwrap_or_else(|| panel.folder.join("extracted"));
+                            let mut request = ExtractRequest::new(&archive, &target);
+                            request.password = panel.password.clone();
+                            crate::extract_dialog::show_extract_dialog(
+                                root,
+                                request,
+                                sender.clone(),
+                            );
+                            return;
+                        }
+                        _ => {
+                            sender.input(Msg::ExtractArchives(archives));
+                            return;
+                        }
                     }
-                    self.set_status(t("Select something to extract"));
-                    return;
                 }
                 let Some(archive) = panel.archive.clone() else {
                     self.set_status(t("Open an archive first"));
@@ -1285,13 +1331,35 @@ impl Component for AppModel {
                     self.set_status(t("7-Zip engine not found"));
                     return;
                 };
-                let request = choice.request.clone();
+                let mut request = choice.request.clone();
+                if choice.ask {
+                    // "Ask before overwrite": what is already in the way?
+                    // Inside an open archive the rows are its entries;
+                    // otherwise the target is counted as it is, which is
+                    // the worst case that can be overwritten.
+                    let conflicts = if self.active().is_archive() {
+                        self.active()
+                            .rows
+                            .iter()
+                            .filter(|row| {
+                                !row.is_dir && request.output_dir.join(&row.name).exists()
+                            })
+                            .count()
+                    } else {
+                        count_files(&request.output_dir)
+                    };
+                    if conflicts > 0 {
+                        dialogs::show_overwrite_dialog(root, conflicts, request, sender.clone());
+                        return;
+                    }
+                    request.overwrite = zs_engine::OverwriteMode::Overwrite;
+                }
                 let target = request.output_dir.clone();
                 self.pending = Pending::Extract {
                     request: request.clone(),
                     target: target.clone(),
                 };
-                jobs::extract(notifier(&sender), engine, request, target);
+                self.cancel = Some(jobs::extract(notifier(&sender), engine, request, target));
                 self.set_status(t("Extracting..."));
             }
 
@@ -1340,7 +1408,7 @@ impl Component for AppModel {
                 };
                 let request = choice.request.clone();
                 self.pending = Pending::Compress(request.clone());
-                jobs::compress(notifier(&sender), engine, request);
+                self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                 self.set_status(t("Compressing..."));
             }
 
@@ -1494,57 +1562,55 @@ impl Component for AppModel {
                             return;
                         };
                         let password = panel.password.clone();
-                        jobs::spawn(notifier(&sender), move |_progress| {
-                            let temp = match std::env::temp_dir()
-                                .join(format!("7zipshell-view-{}", std::process::id()))
-                            {
-                                path if std::fs::create_dir_all(&path).is_ok() => path,
-                                _ => {
-                                    return JobResult::Failed {
-                                        error: zs_engine::EngineError::Other(t(
-                                            "Cannot create a temporary folder",
-                                        )),
-                                        context: t("View"),
+                        self.cancel =
+                            Some(jobs::spawn(notifier(&sender), move |_progress, cancel| {
+                                let temp = match std::env::temp_dir()
+                                    .join(format!("7zipshell-view-{}", std::process::id()))
+                                {
+                                    path if std::fs::create_dir_all(&path).is_ok() => path,
+                                    _ => {
+                                        return JobResult::Failed {
+                                            error: zs_engine::EngineError::Other(t(
+                                                "Cannot create a temporary folder",
+                                            )),
+                                            context: t("View"),
+                                        }
                                     }
-                                }
-                            };
-                            let request = zs_engine::ExtractRequest {
-                                archive,
-                                items: vec![name.clone()],
-                                output_dir: temp.clone(),
-                                overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
-                                restore_paths: true,
-                                password,
-                                ..Default::default()
-                            };
-                            if let Err(error) = engine.extract(
-                                &request,
-                                &mut |_| {},
-                                &zs_engine::job::CancelToken::new(),
-                            ) {
-                                return JobResult::Failed {
-                                    error,
-                                    context: t("View"),
                                 };
-                            }
-                            let path = temp.join(&name);
-                            match std::fs::read(&path) {
-                                Ok(bytes) => JobResult::Viewed {
-                                    title: name,
-                                    content: preview_text(&bytes),
-                                },
-                                Err(error) => JobResult::Failed {
-                                    error: zs_engine::EngineError::Other(error.to_string()),
-                                    context: t("View"),
-                                },
-                            }
-                        });
+                                let request = zs_engine::ExtractRequest {
+                                    archive,
+                                    items: vec![name.clone()],
+                                    output_dir: temp.clone(),
+                                    overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
+                                    restore_paths: true,
+                                    password,
+                                    ..Default::default()
+                                };
+                                if let Err(error) = engine.extract(&request, &mut |_| {}, cancel) {
+                                    return JobResult::Failed {
+                                        error,
+                                        context: t("View"),
+                                    };
+                                }
+                                let path = temp.join(&name);
+                                match std::fs::read(&path) {
+                                    Ok(bytes) => JobResult::Viewed {
+                                        title: name,
+                                        content: preview_text(&bytes),
+                                    },
+                                    Err(error) => JobResult::Failed {
+                                        error: zs_engine::EngineError::Other(error.to_string()),
+                                        context: t("View"),
+                                    },
+                                }
+                            }));
                         self.set_status(t("Opening..."));
                     }
                     None => {
                         let path = panel.folder.join(name.clone());
-                        jobs::spawn(notifier(&sender), move |_progress| {
-                            match std::fs::read(&path) {
+                        jobs::spawn(
+                            notifier(&sender),
+                            move |_progress, _cancel| match std::fs::read(&path) {
                                 Ok(bytes) => JobResult::Viewed {
                                     title: name,
                                     content: preview_text(&bytes),
@@ -1553,8 +1619,8 @@ impl Component for AppModel {
                                     error: zs_engine::EngineError::Other(error.to_string()),
                                     context: t("View"),
                                 },
-                            }
-                        });
+                            },
+                        );
                         self.set_status(t("Opening..."));
                     }
                 }
@@ -1611,6 +1677,13 @@ impl Component for AppModel {
 
             Msg::SaveConfig => self.save_config(),
 
+            Msg::CancelJob => {
+                if let Some(token) = self.cancel.take() {
+                    token.cancel();
+                    self.set_status(t("Cancelling..."));
+                }
+            }
+
             Msg::CreateFolder(name) => {
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
@@ -1654,7 +1727,7 @@ impl Component for AppModel {
                 request.level = 0;
                 request.password = panel.password.clone();
                 self.pending = Pending::Compress(request.clone());
-                jobs::compress(notifier(&sender), engine, request);
+                self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                 self.set_status(t("Creating a folder..."));
             }
 
@@ -1769,7 +1842,8 @@ impl Component for AppModel {
                             target: target.clone(),
                         };
                         if let Some(engine) = self.engine.clone() {
-                            jobs::extract(notifier(&sender), engine, request, target);
+                            self.cancel =
+                                Some(jobs::extract(notifier(&sender), engine, request, target));
                         }
                     }
                     Pending::ExtractBatch { mut remaining } => {
@@ -1788,7 +1862,7 @@ impl Component for AppModel {
                         request.password = password;
                         self.pending = Pending::Compress(request.clone());
                         if let Some(engine) = self.engine.clone() {
-                            jobs::compress(notifier(&sender), engine, request);
+                            self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                         }
                     }
                     Pending::Nothing => {}
@@ -1866,13 +1940,42 @@ impl Component for AppModel {
 
         widgets.status.set_text(&self.status);
         match &self.progress {
-            Some((percent, _)) => {
+            Some((percent, file)) => {
                 widgets.progress.set_visible(true);
                 widgets
                     .progress
                     .set_fraction((*percent).clamp(0, 100) as f64 / 100.0);
+
+                // The progress window follows the same report: the bar,
+                // the file, and how long it has been running with an
+                // estimate of what is left.
+                let fraction = (*percent).clamp(0, 100) as f64 / 100.0;
+                widgets.progress_window.set_visible(true);
+                widgets.progress_op.set_text(&self.status);
+                widgets.progress_file.set_text(file);
+                widgets.progress_bar.set_fraction(fraction);
+                let elapsed = self
+                    .started
+                    .map(|start| start.elapsed().as_secs())
+                    .unwrap_or(0);
+                let estimate = if *percent > 0 {
+                    let total = elapsed.saturating_mul(100) / *percent as u64;
+                    Some(total.saturating_sub(elapsed))
+                } else {
+                    None
+                };
+                widgets.progress_time.set_text(&match estimate {
+                    Some(left) => tr_format(
+                        "%1 elapsed, about %2 left",
+                        &[&clock_text(elapsed), &clock_text(left)],
+                    ),
+                    None => tr_format("%1 elapsed", &[&clock_text(elapsed)]),
+                });
             }
-            None => widgets.progress.set_visible(false),
+            None => {
+                widgets.progress.set_visible(false);
+                widgets.progress_window.set_visible(false);
+            }
         }
 
         widgets
@@ -2681,6 +2784,50 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
 
     root.set_child(Some(&outer));
 
+    // ---- the progress window ------------------------------------------
+    // 7zFM runs long operations in their own window; the bar in the main
+    // window stays as a hint when this one is closed.
+    let progress_window = gtk4::Window::builder()
+        .transient_for(root)
+        .title(t("Working..."))
+        .default_width(480)
+        .resizable(false)
+        .build();
+    let progress_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    progress_outer.set_margin_top(12);
+    progress_outer.set_margin_bottom(12);
+    progress_outer.set_margin_start(12);
+    progress_outer.set_margin_end(12);
+
+    let progress_op = gtk4::Label::new(None);
+    progress_op.set_xalign(0.0);
+    progress_outer.append(&progress_op);
+
+    let progress_bar = gtk4::ProgressBar::new();
+    progress_bar.set_show_text(true);
+    progress_outer.append(&progress_bar);
+
+    let progress_file = gtk4::Label::new(None);
+    progress_file.set_xalign(0.0);
+    progress_file.set_ellipsize(pango::EllipsizeMode::Middle);
+    progress_outer.append(&progress_file);
+
+    let progress_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let progress_time = gtk4::Label::new(None);
+    progress_time.set_xalign(0.0);
+    progress_time.set_hexpand(true);
+    let progress_cancel = gtk4::Button::with_label(&t("Cancel"));
+    progress_row.append(&progress_time);
+    progress_row.append(&progress_cancel);
+    progress_outer.append(&progress_row);
+
+    progress_window.set_child(Some(&progress_outer));
+    progress_window.set_visible(false);
+    {
+        let sender = sender.clone();
+        progress_cancel.connect_clicked(move |_| sender.input(Msg::CancelJob));
+    }
+
     // The settings are written when the window goes away; the Quit
     // command closes the window, so both paths end up here.
     {
@@ -2702,6 +2849,11 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
         actions,
         status,
         progress,
+        progress_window,
+        progress_op,
+        progress_file,
+        progress_bar,
+        progress_time,
     }
 }
 
@@ -3384,4 +3536,29 @@ fn preview_text(bytes: &[u8]) -> String {
         ));
     }
     text
+}
+
+/// `mm:ss` for the progress window.
+fn clock_text(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// How many files a folder tree holds - the "already there" count of the
+/// overwrite question.
+fn count_files(path: &Path) -> usize {
+    let Ok(reader) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    let mut count = 0;
+    for entry in reader.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            count += count_files(&entry.path());
+        } else {
+            count += 1;
+        }
+    }
+    count
 }

@@ -717,3 +717,74 @@ fn path_row(
 
     row.upcast()
 }
+
+/// "Ask before overwrite": the target already holds some of the files.
+/// The engine cannot ask per file from a GUI, so the whole extraction
+/// gets one policy - the same answers the Windows dialog offers, given
+/// once (Yes to All, No to All, Auto Rename, or stop).
+pub fn show_overwrite_dialog(
+    parent: &gtk4::ApplicationWindow,
+    conflicts: usize,
+    request: zs_engine::ExtractRequest,
+    sender: ComponentSender<AppModel>,
+) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Confirm file replace"))
+        .default_width(480)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(12);
+    outer.set_margin_bottom(12);
+    outer.set_margin_start(12);
+    outer.set_margin_end(12);
+
+    let message = gtk4::Label::new(Some(&crate::i18n::format(
+        "%1 file(s) already exist in the target folder",
+        &[&conflicts.to_string()],
+    )));
+    message.set_xalign(0.0);
+    message.set_wrap(true);
+    outer.append(&message);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let cancel = gtk4::Button::with_label(&t("Cancel"));
+
+    let add = |label: &str, mode: zs_engine::OverwriteMode| {
+        let button = gtk4::Button::with_label(label);
+        let dialog = dialog.clone();
+        let sender = sender.clone();
+        let base = request.clone();
+        button.connect_clicked(move |_| {
+            let mut request = base.clone();
+            request.overwrite = mode;
+            sender.input(Msg::ExtractChosen(Box::new(
+                crate::extract_dialog::ExtractChoice {
+                    request: request.clone(),
+                    ask: false,
+                },
+            )));
+            dialog.close();
+        });
+        buttons.append(&button);
+    };
+    add(&t("Overwrite all"), zs_engine::OverwriteMode::Overwrite);
+    add(&t("Skip all"), zs_engine::OverwriteMode::Skip);
+    add(
+        &t("Auto rename all"),
+        zs_engine::OverwriteMode::AutoRenameExtracting,
+    );
+    buttons.append(&cancel);
+    outer.append(&buttons);
+
+    dialog.set_child(Some(&outer));
+    {
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| dialog.close());
+    }
+    escape_closes(&dialog);
+    dialog.present();
+}

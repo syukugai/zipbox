@@ -285,31 +285,53 @@ impl Engine {
             buffer
         });
 
+        // stdout is read on its own thread as well: a blocking read in
+        // this loop would keep the cancel flag from being noticed while
+        // the command computes (a compression writes rarely).  The chunks
+        // come back over a channel that is polled with a timeout.
+        let (sender, receiver) = std::sync::mpsc::channel::<Vec<u8>>();
         let mut stdout_pipe = child.stdout.take().expect("piped stdout");
-        let mut stdout_buffer = Vec::new();
-        let mut chunk = [0u8; 8192];
+        let stdout_thread = std::thread::spawn(move || {
+            let mut buffer = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stdout_pipe.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(count) => {
+                        buffer.extend_from_slice(&chunk[..count]);
+                        if sender.send(chunk[..count].to_vec()).is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
+            }
+            buffer
+        });
 
         loop {
             if cancel.is_cancelled() {
                 let _ = child.kill();
                 let _ = child.wait();
+                // The pipes close with the process; the readers finish
+                // and the join collects what is left.
+                let _ = stdout_thread.join();
+                let _ = stderr_thread.join();
                 return Err(EngineError::Cancelled);
             }
 
-            match stdout_pipe.read(&mut chunk) {
-                Ok(0) => break,
-                Ok(count) => {
-                    stdout_buffer.extend_from_slice(&chunk[..count]);
-                    on_stdout(&chunk[..count]);
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(EngineError::Other(error.to_string())),
+            match receiver.recv_timeout(std::time::Duration::from_millis(50)) {
+                Ok(chunk) => on_stdout(&chunk),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
 
         let status = child
             .wait()
             .map_err(|error| EngineError::Other(error.to_string()))?;
+        let stdout_buffer = stdout_thread.join().unwrap_or_default();
         let stderr_bytes = stderr_thread.join().unwrap_or_default();
 
         Ok(CommandOutput {

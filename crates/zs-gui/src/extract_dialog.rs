@@ -1,13 +1,14 @@
-//! The Extract and Compress dialogs.
+//! The Extract dialog (F5).
 //!
-//! These are the dialogs F5 and F7 open.  Each builds a window, fills it
-//! with the controls for its options, and sends the request back through
-//! the component's message channel when the user presses OK.
+//! The field list follows `GUI/ExtractDialog.rc` of the Windows 7-Zip
+//! File Manager (see `docs/7ZIP-FM-SPEC.md` §6.1): the target with its
+//! name placeholder, the path mode, `-spe`, the five overwrite modes and
+//! the password.  "Restore file security" is NTFS-only and is left out.
 
 use gtk4::prelude::*;
 use relm4::ComponentSender;
 
-use zs_engine::{ExtractRequest, OverwriteMode};
+use zs_engine::{ExtractRequest, OverwriteMode, PathMode};
 
 use crate::app::Msg;
 use crate::i18n::t;
@@ -16,11 +17,14 @@ use crate::i18n::t;
 #[derive(Debug, Clone)]
 pub struct ExtractChoice {
     pub request: ExtractRequest,
+    /// "Ask before overwrite" was picked: the caller checks for
+    /// conflicts and asks before starting the engine.
+    pub ask: bool,
 }
 
 /// Opens the Extract dialog.  `request` carries the archive, the items
 /// and the password already known; the dialog lets the user change the
-/// target and the overwrite behaviour.
+/// rest.
 pub fn show_extract_dialog(
     parent: &gtk4::ApplicationWindow,
     request: ExtractRequest,
@@ -30,7 +34,7 @@ pub fn show_extract_dialog(
         .transient_for(parent)
         .modal(true)
         .title(t("Extract"))
-        .default_width(480)
+        .default_width(520)
         .build();
 
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
@@ -39,16 +43,20 @@ pub fn show_extract_dialog(
     outer.set_margin_start(12);
     outer.set_margin_end(12);
 
+    let caption = |what: &str| {
+        let label = gtk4::Label::new(Some(what));
+        label.set_xalign(0.0);
+        label
+    };
+
     // ---- target folder ------------------------------------------------
+    outer.append(&caption(&t("Extract to:")));
     let target_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    let target_label = gtk4::Label::new(Some(&t("Extract to:")));
-    target_label.set_xalign(0.0);
-    target_label.set_width_chars(12);
     let target_entry = gtk4::Entry::new();
     target_entry.set_hexpand(true);
     target_entry.set_text(&request.output_dir.to_string_lossy());
-    let browse = gtk4::Button::with_label(&t("Browse..."));
-    target_row.append(&target_label);
+    let browse = gtk4::Button::with_label("...");
+    browse.set_tooltip_text(Some(&t("Browse...")));
     target_row.append(&target_entry);
     target_row.append(&browse);
     outer.append(&target_row);
@@ -57,11 +65,10 @@ pub fn show_extract_dialog(
         let entry = target_entry.clone();
         let dialog = dialog.clone();
         browse.connect_clicked(move |_| {
-            let chooser = gtk4::FileDialog::builder()
-                .title(t("Extract to:"))
-                .modal(true)
-                .build();
+            let chooser = gtk4::FileDialog::new();
+            chooser.set_title(&t("Extract to:"));
             let entry = entry.clone();
+            let dialog = dialog.clone();
             chooser.select_folder(
                 Some(&dialog),
                 None::<&gtk4::gio::Cancellable>,
@@ -76,49 +83,72 @@ pub fn show_extract_dialog(
         });
     }
 
+    // ---- the name of the folder to create ------------------------------
+    // The Windows dialog carries "*" for "the name of the archive".
+    outer.append(&caption(&t("Create a new folder:")));
+    let name_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    let name_enable = gtk4::CheckButton::new();
+    let name_entry = gtk4::Entry::new();
+    name_entry.set_hexpand(true);
+    name_entry.set_text("*");
+    name_row.append(&name_enable);
+    name_row.append(&name_entry);
+    outer.append(&name_row);
+    {
+        let entry = name_entry.clone();
+        name_enable.connect_toggled(move |button| {
+            entry.set_sensitive(button.is_active());
+        });
+        name_entry.set_sensitive(false);
+    }
+
+    // ---- path mode ----------------------------------------------------
+    let path_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    path_row.append(&caption(&t("Path mode:")));
+    let path_mode = gtk4::DropDown::from_strings(&[
+        &t("Full pathnames"),
+        &t("No pathnames"),
+        &t("Absolute pathnames"),
+        &t("Relative pathnames"),
+    ]);
+    path_mode.set_hexpand(true);
+    path_mode.set_selected(match request.path_mode {
+        PathMode::Full => 0,
+        PathMode::NoPaths => 1,
+        PathMode::Absolute => 2,
+        PathMode::Relative => 3,
+    });
+    path_row.append(&path_mode);
+    outer.append(&path_row);
+
+    // ---- -spe ---------------------------------------------------------
+    let eliminate = gtk4::CheckButton::with_label(&t("Eliminate duplication of root folder"));
+    eliminate.set_active(request.eliminate_root_duplication);
+    outer.append(&eliminate);
+
     // ---- overwrite mode -----------------------------------------------
     let overwrite_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    let overwrite_label = gtk4::Label::new(Some(&t("If the file exists:")));
-    overwrite_label.set_xalign(0.0);
-    overwrite_label.set_width_chars(12);
+    overwrite_row.append(&caption(&t("Overwrite mode:")));
     let overwrite = gtk4::DropDown::from_strings(&[
-        &t("Overwrite"),
-        &t("Skip"),
+        &t("Ask before overwrite"),
+        &t("Overwrite without prompt"),
+        &t("Skip existing files"),
         &t("Auto rename"),
-        &t("Auto rename existing"),
+        &t("Auto rename existing files"),
     ]);
     overwrite.set_hexpand(true);
-    overwrite.set_selected(match request.overwrite {
-        OverwriteMode::Overwrite => 0,
-        OverwriteMode::Skip => 1,
-        OverwriteMode::AutoRenameExtracting => 2,
-        OverwriteMode::AutoRenameExisting => 3,
-    });
-    overwrite_row.append(&overwrite_label);
+    // "Ask" is the friendly default; the engine never sees it.
+    overwrite.set_selected(0);
     overwrite_row.append(&overwrite);
     outer.append(&overwrite_row);
 
-    // ---- path mode ----------------------------------------------------
-    let restore_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    let restore_label = gtk4::Label::new(Some(&t("Path mode:")));
-    restore_label.set_xalign(0.0);
-    restore_label.set_width_chars(12);
-    let restore = gtk4::CheckButton::with_label(&t("Restore full paths"));
-    restore.set_active(request.restore_paths);
-    restore_row.append(&restore_label);
-    restore_row.append(&restore);
-    outer.append(&restore_row);
-
     // ---- password -----------------------------------------------------
     let password_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    let password_label = gtk4::Label::new(Some(&t("Password:")));
-    password_label.set_xalign(0.0);
-    password_label.set_width_chars(12);
+    password_row.append(&caption(&t("Password:")));
     let password = gtk4::PasswordEntry::new();
     password.set_hexpand(true);
     password.set_show_peek_icon(true);
     password.set_text(&request.password);
-    password_row.append(&password_label);
     password_row.append(&password);
     outer.append(&password_row);
 
@@ -133,74 +163,70 @@ pub fn show_extract_dialog(
     outer.append(&buttons);
 
     dialog.set_child(Some(&outer));
+    dialog.set_default_widget(Some(&ok));
 
     // ---- behaviour ----------------------------------------------------
     {
-        let dialog_for_cb = dialog.clone();
-        let sender_for_cb = sender.clone();
-        let target_entry_for_cb = target_entry.clone();
-        let overwrite_for_cb = overwrite.clone();
-        let restore_for_cb = restore.clone();
-        let password_for_cb = password.clone();
-        let request_for_cb = request.clone();
+        let dialog = dialog.clone();
+        let base = request;
+        let target_entry = target_entry.clone();
+        let sender = sender.clone();
         ok.connect_clicked(move |_| {
-            let mut request = request_for_cb.clone();
-            request.output_dir = std::path::PathBuf::from(target_entry_for_cb.text().as_str());
-            request.overwrite = match overwrite_for_cb.selected() {
-                0 => OverwriteMode::Overwrite,
-                1 => OverwriteMode::Skip,
-                2 => OverwriteMode::AutoRenameExtracting,
-                _ => OverwriteMode::AutoRenameExisting,
+            let mut request = base.clone();
+            // The name of the folder to create: "*" is the archive name.
+            let mut target = std::path::PathBuf::from(target_entry.text().to_string());
+            if name_enable.is_active() {
+                let name = name_entry.text().to_string();
+                let name = name.trim();
+                if !name.is_empty() {
+                    let stem = base
+                        .archive
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    target = target.join(name.replace('*', &stem));
+                }
+            }
+            request.output_dir = target;
+            request.password = password.text().to_string();
+            request.eliminate_root_duplication = eliminate.is_active();
+            request.path_mode = match path_mode.selected() {
+                1 => PathMode::NoPaths,
+                2 => PathMode::Absolute,
+                3 => PathMode::Relative,
+                _ => PathMode::Full,
             };
-            request.restore_paths = restore_for_cb.is_active();
-            request.password = password_for_cb.text().to_string();
-            sender_for_cb.input(Msg::ExtractChosen(Box::new(ExtractChoice { request })));
-            dialog_for_cb.close();
+            request.restore_paths = request.path_mode != PathMode::NoPaths;
+            let (ask, overwrite_mode) = match overwrite.selected() {
+                1 => (false, OverwriteMode::Overwrite),
+                2 => (false, OverwriteMode::Skip),
+                3 => (false, OverwriteMode::AutoRenameExtracting),
+                4 => (false, OverwriteMode::AutoRenameExisting),
+                _ => (true, OverwriteMode::Overwrite),
+            };
+            request.overwrite = overwrite_mode;
+            sender.input(Msg::ExtractChosen(Box::new(ExtractChoice { request, ask })));
+            dialog.close();
         });
     }
-
     {
-        let dialog_for_cb = dialog.clone();
-        cancel.connect_clicked(move |_| {
-            dialog_for_cb.close();
-        });
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| dialog.close());
     }
-
-    // Enter accepts, Escape cancels - on the window, so it works no
-    // matter which widget has focus.
     {
-        let dialog_for_cb = dialog.clone();
-        let sender_for_cb = sender.clone();
-        let target_entry_for_cb = target_entry.clone();
-        let overwrite_for_cb = overwrite.clone();
-        let restore_for_cb = restore.clone();
-        let password_for_cb = password.clone();
-        let request_for_cb = request.clone();
+        let closer = dialog.clone();
         let keys = gtk4::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _code, _state| match key {
-            gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter => {
-                let mut request = request_for_cb.clone();
-                request.output_dir = std::path::PathBuf::from(target_entry_for_cb.text().as_str());
-                request.overwrite = match overwrite_for_cb.selected() {
-                    0 => OverwriteMode::Overwrite,
-                    1 => OverwriteMode::Skip,
-                    2 => OverwriteMode::AutoRenameExtracting,
-                    _ => OverwriteMode::AutoRenameExisting,
-                };
-                request.restore_paths = restore_for_cb.is_active();
-                request.password = password_for_cb.text().to_string();
-                sender_for_cb.input(Msg::ExtractChosen(Box::new(ExtractChoice { request })));
-                dialog_for_cb.close();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape {
+                closer.close();
                 gtk4::glib::Propagation::Stop
+            } else {
+                gtk4::glib::Propagation::Proceed
             }
-            gtk4::gdk::Key::Escape => {
-                dialog_for_cb.close();
-                gtk4::glib::Propagation::Stop
-            }
-            _ => gtk4::glib::Propagation::Proceed,
         });
         dialog.add_controller(keys);
     }
 
+    target_entry.grab_focus();
     dialog.present();
 }

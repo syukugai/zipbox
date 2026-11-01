@@ -83,7 +83,7 @@ pub fn list_folder<F>(notify: F, side: Side, path: PathBuf)
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
-    spawn(notify, move |_progress| {
+    spawn(notify, move |_progress, _cancel| {
         let mut entries = Vec::new();
         let dir = std::fs::read_dir(&path);
 
@@ -131,7 +131,7 @@ pub fn list_folder_flat<F>(notify: F, side: Side, path: PathBuf)
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
-    spawn(notify, move |_progress| {
+    spawn(notify, move |_progress, _cancel| {
         let mut entries = Vec::new();
         if let Err(error) = walk_flat(&path, &path, &mut entries) {
             return JobResult::Failed {
@@ -206,25 +206,36 @@ pub fn list_archive<F>(notify: F, side: Side, engine: Engine, request: ListReque
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
-    spawn(notify, move |_progress| match engine.list(&request) {
-        Ok(entries) => JobResult::Archive {
-            side,
-            path,
-            entries,
-        },
-        Err(error) => JobResult::Failed {
-            error,
-            context: format!("cannot open {}", path.display()),
-        },
+    spawn(notify, move |_progress, _cancel| {
+        match engine.list(&request) {
+            Ok(entries) => JobResult::Archive {
+                side,
+                path,
+                entries,
+            },
+            Err(error) => JobResult::Failed {
+                error,
+                context: format!("cannot open {}", path.display()),
+            },
+        }
     });
 }
 
 /// Extracts an archive to `target`.
-pub fn extract<F>(notify: F, engine: Engine, request: ExtractRequest, target: PathBuf)
+pub fn extract<F>(
+    notify: F,
+    engine: Engine,
+    request: ExtractRequest,
+    target: PathBuf,
+) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
-    spawn(notify, move |progress| {
+    // A named selection is counted from the request; for a whole archive
+    // the count stays at the progress reports and the message says
+    // "all" when there is none.
+    let expected = request.items.len();
+    spawn(notify, move |progress, cancel| {
         let mut count = 0usize;
         let result = engine.extract(
             &request,
@@ -232,31 +243,34 @@ where
                 progress(update.clone());
                 count += 1;
             },
-            &CancelToken::new(),
+            cancel,
         );
         match result {
-            Ok(_) => JobResult::Extracted { target, count },
+            Ok(_) => JobResult::Extracted {
+                target,
+                count: if expected > 0 { expected } else { count },
+            },
             Err(error) => JobResult::Failed {
                 error,
                 context: format!("cannot extract to {}", target.display()),
             },
         }
-    });
+    })
 }
 
 /// Compresses into an archive.
-pub fn compress<F>(notify: F, engine: Engine, request: CompressRequest)
+pub fn compress<F>(notify: F, engine: Engine, request: CompressRequest) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
     let archive = request.archive.clone();
-    spawn(notify, move |progress| {
+    spawn(notify, move |progress, cancel| {
         let result = engine.compress(
             &request,
             &mut |update| {
                 progress(update.clone());
             },
-            &CancelToken::new(),
+            cancel,
         );
         match result {
             Ok(_) => JobResult::Compressed { archive },
@@ -265,16 +279,16 @@ where
                 context: format!("cannot write {}", archive.display()),
             },
         }
-    });
+    })
 }
 
 /// Runs a test / delete / rename.
-pub fn simple<F>(notify: F, engine: Engine, request: SimpleRequest, verb: &str)
+pub fn simple<F>(notify: F, engine: Engine, request: SimpleRequest, verb: &str) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
     let verb = verb.to_string();
-    spawn(notify, move |_progress| {
+    spawn(notify, move |_progress, _cancel| {
         let result = match verb.as_str() {
             "test" => engine.test(&request),
             "delete" => engine.delete(&request),
@@ -290,45 +304,54 @@ where
                 context: format!("{verb} failed"),
             },
         }
-    });
+    })
 }
 
 /// Runs a local file operation on a worker thread and delivers the
 /// outcome as a [`JobResult`].  `verb` names the operation in the error
 /// message when it fails.
-pub fn local<F, R>(notify: F, verb: &str, work: R)
+pub fn local<F, R>(notify: F, verb: &str, work: R) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
     R: FnOnce() -> Result<String, EngineError> + Send + 'static,
 {
     let verb = verb.to_string();
-    spawn(notify, move |_progress| match work() {
+    spawn(notify, move |_progress, _cancel| match work() {
         Ok(message) => JobResult::Done { message },
         Err(error) => JobResult::Failed {
             error,
             context: verb,
         },
-    });
+    })
 }
 
 /// Like [`run`], but the closure only needs the progress callback.
 /// Runs `work` on a worker thread and delivers its result through
 /// `notify`.  Progress updates go the same way while it runs.
-pub fn spawn<F, N>(notify: N, work: F)
+/// Runs `work` on a worker thread and delivers its result through
+/// `notify`.  Progress updates go the same way while it runs, and the
+/// returned [`CancelToken`] stops an engine command that supports it.
+pub fn spawn<F, N>(notify: N, work: F) -> CancelToken
 where
-    F: FnOnce(&mut dyn FnMut(Progress)) -> JobResult + Send + 'static,
+    F: FnOnce(&mut dyn FnMut(Progress), &CancelToken) -> JobResult + Send + 'static,
     N: Fn(JobResult) + Send + Clone + 'static,
 {
+    let token = CancelToken::new();
+    let running = token.clone();
     std::thread::spawn(move || {
         let progress_notify = notify.clone();
-        let result = work(&mut move |update| {
-            progress_notify(JobResult::Progress {
-                percent: update.percent,
-                file: update.file.clone(),
-            });
-        });
+        let result = work(
+            &mut move |update| {
+                progress_notify(JobResult::Progress {
+                    percent: update.percent,
+                    file: update.file.clone(),
+                });
+            },
+            &running,
+        );
         notify(result);
     });
+    token
 }
 
 fn kind_name(name: &str, is_dir: bool) -> String {
