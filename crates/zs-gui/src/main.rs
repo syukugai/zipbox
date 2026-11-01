@@ -8,6 +8,7 @@ use std::path::PathBuf;
 mod app;
 mod cli;
 mod compress_dialog;
+mod config;
 mod dialogs;
 mod extract_dialog;
 mod file_item;

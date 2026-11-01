@@ -139,6 +139,31 @@ pub fn extension_of(name: &str) -> String {
     }
 }
 
+/// The icon of a row: what the file manager shows next to the name.
+/// The names are the freedesktop icon names, so the theme picks the
+/// pictures; the fallback is the generic document.
+pub fn icon_name(name: &str, is_dir: bool, is_parent: bool) -> &'static str {
+    if is_parent {
+        return "go-up";
+    }
+    if is_dir {
+        return "folder";
+    }
+    match extension_of(name).as_str() {
+        "7z" | "zip" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "cab" | "iso" | "wim"
+        | "001" | "zst" => "package-x-generic",
+        "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "bmp" | "ico" => "image-x-generic",
+        "mp3" | "wav" | "flac" | "ogg" | "m4a" | "opus" => "audio-x-generic",
+        "mp4" | "mkv" | "webm" | "avi" | "mov" | "m4v" => "video-x-generic",
+        "pdf" => "application-pdf",
+        "html" | "htm" => "text-html",
+        "sh" | "py" | "rs" | "c" | "h" | "cpp" | "js" | "ts" | "go" | "java" | "rb" => {
+            "text-x-script"
+        }
+        _ => "text-x-generic",
+    }
+}
+
 /// Formats nanoseconds since the epoch in the picked precision.
 pub fn format_timestamp(nanos: i64) -> String {
     format_at_level(nanos, timestamp_level(), timestamp_utc())

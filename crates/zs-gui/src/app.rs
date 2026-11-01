@@ -36,6 +36,15 @@ pub enum SelectOp {
     ByType(bool),
 }
 
+/// What the Options dialog can change.
+#[derive(Debug, Clone)]
+pub enum OptionsUpdate {
+    Editor(String),
+    WorkDir(String),
+    Language(String),
+    ShowParent(bool),
+}
+
 /// What an operation is waiting for when a password is asked.
 #[derive(Debug, Clone)]
 enum Pending {
@@ -75,6 +84,8 @@ struct Panel {
     /// Sort key: 0 name, 1 type, 2 date, 3 size, 4 unsorted.
     sort_key: u8,
     sort_ascending: bool,
+    /// View mode: 0 large icons, 1 small icons, 2 list, 3 details.
+    view_mode: u8,
     /// Folder monitor behind View ▸ Auto Refresh; None when it is off.
     monitor: Option<gtk4::gio::FileMonitor>,
 }
@@ -121,6 +132,8 @@ pub enum Msg {
     SetToolbarButtonsText(bool),
     /// Sort by a menu/keyboard key (4 = unsorted).
     SortMenu(u8),
+    /// View ▸ the icon modes: 0 large, 1 small, 2 list, 3 details.
+    SetViewMode(u8),
     /// The user clicked a column header: the new key and direction.
     ColumnSorted(u8, bool),
     /// One of the Edit menu selection commands.
@@ -167,6 +180,10 @@ pub enum Msg {
         title: String,
         content: String,
     },
+    /// One field of the Options dialog changed.
+    OptionsChanged(OptionsUpdate),
+    /// Write the settings file.
+    SaveConfig,
 
     OpenSelected,
     AskPassword(Box<PasswordRequest>),
@@ -183,7 +200,11 @@ struct PanelWidgets {
     container: gtk::Box,
     path_edit: gtk::Entry,
     history_list: gtk::ListBox,
+    /// Details and list modes; the icon modes live in `grid`.
     view: gtk::ColumnView,
+    grid: gtk::GridView,
+    /// Switches between the list and the icon views.
+    stack: gtk::Stack,
     store: gio::ListStore,
     selection: gtk::MultiSelection,
     name_column: gtk::ColumnViewColumn,
@@ -251,6 +272,14 @@ pub struct AppModel {
     auto_refresh: bool,
     /// A selection command waiting for `update_view` to run it.
     pending_select: std::cell::RefCell<Option<SelectOp>>,
+    /// The editor F4 opens files with; empty = the default application.
+    editor: String,
+    /// Where 7-Zip keeps the temporary files of an update.
+    work_dir: String,
+    /// The interface language of the settings; applied at the next start.
+    language: String,
+    /// Options ▸ Settings ▸ Show ".." in the lists.
+    show_parent: bool,
     /// Recent folders, newest first, shared by both panels.
     history: Vec<String>,
     /// The ten Favorites slots (Alt+0..9), in `favorites`.
@@ -379,6 +408,42 @@ impl AppModel {
         self.history.retain(|entry| entry != &text);
         self.history.insert(0, text);
         self.history.truncate(20);
+    }
+
+    /// Writes the settings file: everything the window remembers.
+    fn save_config(&self) {
+        let folder = |panel: &Panel| match &panel.archive {
+            Some(archive) => archive.display().to_string(),
+            None => panel.folder.display().to_string(),
+        };
+        crate::config::Config {
+            left_folder: folder(&self.left),
+            right_folder: folder(&self.right),
+            active: match self.active {
+                Side::Left => 0,
+                Side::Right => 1,
+            },
+            two_panels: self.two_panels,
+            toolbar_archive: self.show_archive_toolbar,
+            toolbar_standard: self.show_standard_toolbar,
+            toolbar_large: self.large_buttons,
+            toolbar_text: self.show_button_text,
+            view_mode_left: self.left.view_mode,
+            view_mode_right: self.right.view_mode,
+            sort_left: self.left.sort_key,
+            sort_right: self.right.sort_key,
+            sort_asc_left: self.left.sort_ascending,
+            sort_asc_right: self.right.sort_ascending,
+            timestamp_level: crate::file_item::timestamp_level(),
+            timestamp_utc: crate::file_item::timestamp_utc(),
+            auto_refresh: self.auto_refresh,
+            flat: self.flat,
+            show_parent: self.show_parent,
+            editor: self.editor.clone(),
+            work_dir: self.work_dir.clone(),
+            language: self.language.clone(),
+        }
+        .save();
     }
 
     /// Whether the active panel can go to its parent.
@@ -700,15 +765,56 @@ impl Component for AppModel {
             flat: false,
             auto_refresh: false,
             pending_select: std::cell::RefCell::new(None),
+            editor: String::new(),
+            work_dir: String::new(),
+            language: String::new(),
+            show_parent: true,
             history: Vec::new(),
             bookmarks: load_bookmarks(),
             focus_request: std::cell::RefCell::new(None),
         };
-        model.left.folder = jobs::home();
-        model.right.folder = jobs::home();
-        // The default sort is the name, ascending (7zFM starts that way).
-        model.left.sort_ascending = true;
-        model.right.sort_ascending = true;
+        // The settings win over the environment and the built-in
+        // defaults; the panels start where they were left.
+        let config = crate::config::Config::load();
+        if !config.language.is_empty() {
+            crate::i18n::set_language(&config.language);
+        }
+        model.left.folder = if config.left_folder.is_empty() {
+            jobs::home()
+        } else {
+            PathBuf::from(&config.left_folder)
+        };
+        model.right.folder = if config.right_folder.is_empty() {
+            jobs::home()
+        } else {
+            PathBuf::from(&config.right_folder)
+        };
+        model.active = if config.active == 1 {
+            Side::Right
+        } else {
+            Side::Left
+        };
+        model.two_panels = config.two_panels;
+        model.show_archive_toolbar = config.toolbar_archive;
+        model.show_standard_toolbar = config.toolbar_standard;
+        model.large_buttons = config.toolbar_large;
+        model.show_button_text = config.toolbar_text;
+        model.flat = config.flat;
+        model.auto_refresh = config.auto_refresh;
+        model.editor = config.editor.clone();
+        model.work_dir = config.work_dir.clone();
+        model.language = config.language.clone();
+        model.show_parent = config.show_parent;
+        // The default sort is the name, ascending, in the details view
+        // (7zFM starts that way).
+        model.left.sort_key = config.sort_left;
+        model.right.sort_key = config.sort_right;
+        model.left.sort_ascending = config.sort_asc_left;
+        model.right.sort_ascending = config.sort_asc_right;
+        model.left.view_mode = config.view_mode_left;
+        model.right.view_mode = config.view_mode_right;
+        crate::file_item::set_timestamp_level(config.timestamp_level);
+        crate::file_item::set_timestamp_utc(config.timestamp_utc);
 
         let widgets = build(&root, &sender);
         sender.input(Msg::Refresh(Side::Left));
@@ -871,6 +977,10 @@ impl Component for AppModel {
                 panel.sort_ascending = true;
             }
 
+            Msg::SetViewMode(mode) => {
+                self.panel_mut(self.active).view_mode = mode;
+            }
+
             Msg::ColumnSorted(key, ascending) => {
                 let panel = self.panel_mut(self.active);
                 panel.sort_key = key;
@@ -986,6 +1096,15 @@ impl Component for AppModel {
                 Command::Properties => sender.input(Msg::ShowProperties),
                 Command::View => sender.input(Msg::ViewItem),
                 Command::Edit => sender.input(Msg::EditItem),
+                Command::Options => {
+                    let state = dialogs::OptionsState {
+                        editor: self.editor.clone(),
+                        work_dir: self.work_dir.clone(),
+                        language: self.language.clone(),
+                        show_parent: self.show_parent,
+                    };
+                    dialogs::show_options(root, state, sender.clone());
+                }
                 Command::Delete => sender.input(Msg::DeleteSelected(false)),
                 Command::Add => sender.input(Msg::CompressSelected),
                 Command::Extract => sender.input(Msg::ExtractSelected),
@@ -996,6 +1115,7 @@ impl Component for AppModel {
                 Command::About => show_about(root, true),
                 Command::TwoPanels => sender.input(Msg::SetTwoPanels(!self.two_panels)),
                 Command::Sort(key) => sender.input(Msg::SortMenu(key)),
+                Command::ViewMode(mode) => sender.input(Msg::SetViewMode(mode)),
                 Command::Flat => sender.input(Msg::SetFlat(!self.flat)),
                 Command::AutoRefresh => sender.input(Msg::SetAutoRefresh(!self.auto_refresh)),
                 Command::Timestamp(level) => sender.input(Msg::SetTimestampLevel(level)),
@@ -1451,7 +1571,20 @@ impl Component for AppModel {
                     ));
                     return;
                 }
-                let uri = gtk4::gio::File::for_path(panel.folder.join(name)).uri();
+                let path = panel.folder.join(name);
+                // The editor of the settings wins; without one the file
+                // goes to the default application.
+                if !self.editor.trim().is_empty() {
+                    match std::process::Command::new(self.editor.trim())
+                        .arg(&path)
+                        .spawn()
+                    {
+                        Ok(_) => self.set_status(t("Opened in the editor")),
+                        Err(error) => self.set_status(error.to_string()),
+                    }
+                    return;
+                }
+                let uri = gtk4::gio::File::for_path(path).uri();
                 match gtk4::gio::AppInfo::launch_default_for_uri(
                     &uri,
                     None::<&gtk4::gio::AppLaunchContext>,
@@ -1464,6 +1597,19 @@ impl Component for AppModel {
             Msg::Viewed { title, content } => {
                 dialogs::show_viewer(root, &title, &content);
             }
+
+            Msg::OptionsChanged(update) => match update {
+                OptionsUpdate::Editor(editor) => self.editor = editor,
+                OptionsUpdate::WorkDir(work_dir) => self.work_dir = work_dir,
+                OptionsUpdate::Language(language) => self.language = language,
+                OptionsUpdate::ShowParent(show) => {
+                    self.show_parent = show;
+                    self.left.version += 1;
+                    self.right.version += 1;
+                }
+            },
+
+            Msg::SaveConfig => self.save_config(),
 
             Msg::CreateFolder(name) => {
                 let Some(engine) = self.engine.clone() else {
@@ -1661,11 +1807,14 @@ impl Component for AppModel {
     }
 
     fn update_view(&self, widgets: &mut Self::Widgets, _sender: ComponentSender<Self>) {
-        fill_panel(&self.left, &self.history, &widgets.left);
-        fill_panel(&self.right, &self.history, &widgets.right);
+        fill_panel(&self.left, &self.history, &widgets.left, self.show_parent);
+        fill_panel(&self.right, &self.history, &widgets.right, self.show_parent);
 
-        // Each panel keeps its own sort; the model is applied here so a
-        // menu command and a column click end up in the same state.
+        // Each panel keeps its own sort and view mode; the model is
+        // applied here so a menu command and a column click end up in the
+        // same state.
+        apply_view_mode(&widgets.left, self.left.view_mode);
+        apply_view_mode(&widgets.right, self.right.view_mode);
         apply_sort(&widgets.left, self.left.sort_key, self.left.sort_ascending);
         apply_sort(
             &widgets.right,
@@ -1736,7 +1885,12 @@ impl Component for AppModel {
                     panel_widgets(widgets, side).path_edit.grab_focus();
                 }
                 FocusTarget::List(side) => {
-                    panel_widgets(widgets, side).view.grab_focus();
+                    let panel = panel_widgets(widgets, side);
+                    if panel.stack.visible_child_name().as_deref() == Some("icons") {
+                        panel.grid.grab_focus();
+                    } else {
+                        panel.view.grab_focus();
+                    }
                 }
             }
         }
@@ -1776,10 +1930,9 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
             Command::Flat => Some(model.flat.to_variant()),
             Command::AutoRefresh => Some(model.auto_refresh.to_variant()),
             Command::Sort(_) => Some(model.active().sort_key.to_variant()),
+            Command::ViewMode(_) => Some(model.active().view_mode.to_variant()),
             Command::Timestamp(_) => Some(crate::file_item::timestamp_level().to_variant()),
             Command::TimestampUtc => Some(crate::file_item::timestamp_utc().to_variant()),
-            // Details is the only view mode until the icon views land.
-            Command::ViewMode(_) => Some(3u8.to_variant()),
             _ => None,
         };
         if let Some(state) = state {
@@ -1826,6 +1979,69 @@ impl AppModel {
 // helpers
 // ---------------------------------------------------------------------------
 
+/// One cell of the icon views: the icon with the name under it when the
+/// buttons are large, beside it when they are small.
+fn grid_factory(large: bool) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(move |_, item| {
+        let image = gtk::Image::new();
+        image.set_pixel_size(if large { 48 } else { 16 });
+
+        let label = gtk::Label::new(None);
+        label.set_ellipsize(pango::EllipsizeMode::End);
+        if large {
+            label.set_lines(2);
+            label.set_wrap(true);
+        }
+
+        let outer = gtk::Box::new(
+            if large {
+                gtk4::Orientation::Vertical
+            } else {
+                gtk4::Orientation::Horizontal
+            },
+            if large { 4 } else { 6 },
+        );
+        if large {
+            outer.set_halign(gtk4::Align::Center);
+        }
+        outer.set_margin_top(6);
+        outer.set_margin_bottom(6);
+        outer.set_margin_start(6);
+        outer.set_margin_end(6);
+        outer.append(&image);
+        outer.append(&label);
+
+        if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+            item.set_child(Some(&outer));
+        }
+    });
+    factory.connect_bind(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let (Some(entry), Some(outer)) = (
+            item.item().and_downcast::<FileItem>(),
+            item.child().and_downcast::<gtk::Box>(),
+        ) else {
+            return;
+        };
+        let (Some(image), Some(label)) = (
+            outer.first_child().and_downcast::<gtk::Image>(),
+            outer.last_child().and_downcast::<gtk::Label>(),
+        ) else {
+            return;
+        };
+        image.set_icon_name(Some(crate::file_item::icon_name(
+            &entry.name(),
+            entry.is_dir(),
+            entry.is_parent(),
+        )));
+        label.set_text(&entry.name());
+    });
+    factory
+}
+
 /// The sort of one column: folders first, then the key, and the name as
 /// the tie-breaker of every key - the order 7zFM keeps.
 fn column_sorter(key: u8) -> gtk::CustomSorter {
@@ -1860,6 +2076,26 @@ fn column_sorter(key: u8) -> gtk::CustomSorter {
             Ordering::Greater => gtk4::Ordering::Larger,
         }
     })
+}
+
+/// Switches between the list and the icon views.  The list mode shows
+/// only the name column; the icon modes swap the factory to change the
+/// icon size.
+fn apply_view_mode(widgets: &PanelWidgets, mode: u8) {
+    let icons = mode < 2;
+    let visible = if icons { "icons" } else { "details" };
+    if widgets.stack.visible_child_name().as_deref() != Some(visible) {
+        widgets.stack.set_visible_child_name(visible);
+    }
+    if icons {
+        // The factory owns the cell layout; a new one is cheap and keeps
+        // the size decision in one place.
+        widgets.grid.set_factory(Some(&grid_factory(mode == 0)));
+    }
+    widgets.name_column.set_visible(true);
+    widgets.size_column.set_visible(!icons && mode == 3);
+    widgets.extension_column.set_visible(!icons && mode == 3);
+    widgets.time_column.set_visible(!icons && mode == 3);
 }
 
 /// Applies the sort of the model to the view once.
@@ -1954,7 +2190,7 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
 
 /// Fills one panel: the path bar, the history popover, the list and the
 /// four status fields.
-fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets) {
+fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets, show_parent: bool) {
     let text = panel.path_text();
     if !widgets.editing.get() && widgets.path_edit.text() != text {
         widgets.writing.set(true);
@@ -1985,7 +2221,9 @@ fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets) {
     if widgets.shown.get() != panel.version {
         widgets.shown.set(panel.version);
         widgets.store.remove_all();
-        widgets.store.append(&FileItem::parent_row());
+        if show_parent {
+            widgets.store.append(&FileItem::parent_row());
+        }
         for entry in &panel.rows {
             widgets.store.append(&entry.to_item());
         }
@@ -2443,6 +2681,16 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
 
     root.set_child(Some(&outer));
 
+    // The settings are written when the window goes away; the Quit
+    // command closes the window, so both paths end up here.
+    {
+        let sender = sender.clone();
+        root.connect_close_request(move |_| {
+            sender.input(Msg::SaveConfig);
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+
     AppWidgets {
         window: root.clone(),
         left,
@@ -2579,11 +2827,28 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     view.append_column(&time_column);
     sorting.set_sorter(view.sorter().as_ref());
 
+    // The icon modes share the model and the selection with the list:
+    // switching the view keeps what is selected.
+    let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory(true)));
+    grid.set_min_columns(1);
+    grid.set_max_columns(16);
+
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_child(Some(&view));
     scroll.set_hexpand(true);
     scroll.set_vexpand(true);
-    container.append(&scroll);
+
+    let grid_scroll = gtk::ScrolledWindow::new();
+    grid_scroll.set_child(Some(&grid));
+    grid_scroll.set_hexpand(true);
+    grid_scroll.set_vexpand(true);
+
+    let stack = gtk::Stack::new();
+    stack.add_named(&scroll, Some("details"));
+    stack.add_named(&grid_scroll, Some("icons"));
+    stack.set_hexpand(true);
+    stack.set_vexpand(true);
+    container.append(&stack);
 
     // ---- status bar (four fields, like 7zFM) ---------------------------
     let status_box = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -2717,6 +2982,16 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
                 }
             });
         }
+        {
+            // The icon views activate the same way the list does.
+            let sender = sender.clone();
+            let store = store.clone();
+            grid.connect_activate(move |_, position| {
+                if let Some(item) = store.item(position).and_downcast::<FileItem>() {
+                    sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
+                }
+            });
+        }
 
         let last_click = std::rc::Rc::new(std::cell::RefCell::new(
             Option::<(std::time::Instant, f64, f64)>::None,
@@ -2750,13 +3025,18 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     {
         // List keys.  They live on the list rather than in the application
         // accelerators so that typing in the path bar is never intercepted.
-        let sender = sender.clone();
-        let selection = selection.clone();
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _, state| {
-            handle_list_key(&sender, side, &selection, key, state)
-        });
-        view.add_controller(keys);
+        for view in [
+            view.clone().upcast::<gtk::Widget>(),
+            grid.clone().upcast::<gtk::Widget>(),
+        ] {
+            let sender = sender.clone();
+            let selection = selection.clone();
+            let keys = gtk::EventControllerKey::new();
+            keys.connect_key_pressed(move |_, key, _, state| {
+                handle_list_key(&sender, side, &selection, key, state)
+            });
+            view.add_controller(keys);
+        }
     }
     {
         // Track which panel the user is working in.
@@ -2765,7 +3045,10 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         focus.connect_enter(move |_| sender.input(Msg::SetActive(side)));
         path_edit.add_controller(focus);
     }
-    {
+    for view in [
+        view.clone().upcast::<gtk::Widget>(),
+        grid.clone().upcast::<gtk::Widget>(),
+    ] {
         let sender = sender.clone();
         let focus = gtk::EventControllerFocus::new();
         focus.connect_enter(move |_| sender.input(Msg::SetActive(side)));
@@ -2777,6 +3060,8 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         path_edit,
         history_list,
         view,
+        grid,
+        stack,
         store,
         selection,
         name_column,

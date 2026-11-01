@@ -107,6 +107,7 @@ impl Command {
                 | Command::Edit
                 | Command::Link
                 | Command::Sort(_)
+                | Command::ViewMode(_)
                 | Command::Flat
                 | Command::AutoRefresh
                 | Command::Timestamp(_)
@@ -118,6 +119,7 @@ impl Command {
                 | Command::DeselectMask
                 | Command::SelectByType
                 | Command::DeselectByType
+                | Command::Options
                 | Command::TwoPanels
                 | Command::ToolbarArchive
                 | Command::ToolbarStandard

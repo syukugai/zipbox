@@ -172,6 +172,32 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     // P3: sorting, selection, flat view, auto refresh, timestamps.
     ("Mask:", "掩码:"),
     ("UTC", "UTC"),
+    // P3 tail: the Options dialog.
+    ("System", "系统"),
+    ("Settings", "设置"),
+    ("Opened in the editor", "已在编辑器中打开"),
+    (
+        "Archive files are opened with 7zipShell when it is the default program for them.",
+        "当 7zipShell 是压缩包的默认程序时，双击即可打开。",
+    ),
+    (
+        "Set the default program in the file manager, or with xdg-mime.",
+        "可在文件管理器或用 xdg-mime 设置默认程序。",
+    ),
+    (
+        "The file manager context menus (Extract Here, Add to archive, ...) come with a later version.",
+        "文件管理器右键菜单（解压到当前目录、添加到压缩包等）将在后续版本提供。",
+    ),
+    (
+        "Work folder: 7-Zip keeps the temporary files of an update here.",
+        "工作目录：7-Zip 更新压缩包时在此存放临时文件。",
+    ),
+    (
+        "Editor:  the program F4 opens a file with. Empty = the default application.",
+        "编辑器：F4 用该程序打开文件。留空则用系统默认程序。",
+    ),
+    ("Show \"..\" in the lists", "在列表中显示“..”"),
+    ("Language (applies on the next start):", "界面语言（下次启动生效）："),
 ];
 
 /// Picks the language once, from `ZS_LANG` or the locale.
@@ -200,6 +226,13 @@ pub fn language() -> &'static str {
 /// True when the interface should be shown in Simplified Chinese.
 fn is_chinese() -> bool {
     language().to_ascii_lowercase().starts_with("zh")
+}
+
+/// Pins the interface language, overriding the environment.  Called
+/// once at start-up when the settings name a language; the first call
+/// wins, so it must run before any text is built.
+pub fn set_language(language: &str) {
+    let _ = LANGUAGE.set(language.to_string());
 }
 
 /// The translation of `source`, or `source` itself when there is none.

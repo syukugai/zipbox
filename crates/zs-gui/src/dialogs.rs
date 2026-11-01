@@ -11,6 +11,15 @@ use relm4::ComponentSender;
 use crate::app::{AppModel, Msg};
 use crate::i18n::t;
 
+/// The values the Options dialog edits.
+#[derive(Debug, Clone, Default)]
+pub struct OptionsState {
+    pub editor: String,
+    pub work_dir: String,
+    pub language: String,
+    pub show_parent: bool,
+}
+
 /// One label/value row of the Properties dialog.
 pub type PropertyRow = (String, String);
 
@@ -505,4 +514,206 @@ pub fn show_viewer(parent: &gtk4::ApplicationWindow, title: &str, content: &str)
     dialog.set_child(Some(&outer));
     escape_closes(&dialog);
     dialog.present();
+}
+
+/// Options (Tools ▸ Options): the six pages of the Windows dialog.
+/// System and 7-Zip describe the integration, Folders and Editor edit
+/// paths, Settings has the list switches, Language picks the interface
+/// language (it applies on the next start).
+pub fn show_options(
+    parent: &gtk4::ApplicationWindow,
+    state: OptionsState,
+    sender: ComponentSender<AppModel>,
+) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Options..."))
+        .default_width(640)
+        .default_height(420)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    outer.set_margin_top(12);
+    outer.set_margin_bottom(12);
+    outer.set_margin_start(12);
+    outer.set_margin_end(12);
+
+    // The page list on the left, the pages on the right.
+    let pages = gtk4::Stack::new();
+    pages.set_hexpand(true);
+    pages.set_vexpand(true);
+
+    let names = [
+        ("system", t("System")),
+        ("sevenzip", "7-Zip".to_string()),
+        ("folders", t("Folders")),
+        ("editor", t("Editor")),
+        ("settings", t("Settings")),
+        ("language", t("Language")),
+    ];
+    let sidebar = gtk4::ListBox::new();
+    sidebar.set_selection_mode(gtk4::SelectionMode::Single);
+    sidebar.set_width_request(120);
+    for (id, label) in &names {
+        let row = gtk4::ListBoxRow::new();
+        let text = gtk4::Label::new(Some(label));
+        text.set_xalign(0.0);
+        text.set_margin_top(6);
+        text.set_margin_bottom(6);
+        text.set_margin_start(8);
+        row.set_child(Some(&text));
+        row.set_widget_name(id);
+        sidebar.append(&row);
+        pages.add_named(&page_for(id, &state, &sender, &dialog), Some(id));
+    }
+
+    {
+        let pages = pages.clone();
+        sidebar.connect_row_selected(move |_, row| {
+            if let Some(row) = row {
+                pages.set_visible_child_name(row.widget_name().as_str());
+            }
+        });
+    }
+
+    outer.append(&sidebar);
+    outer.append(&gtk4::Separator::new(gtk4::Orientation::Vertical));
+    outer.append(&pages);
+    dialog.set_child(Some(&outer));
+    escape_closes(&dialog);
+    dialog.present();
+}
+
+/// One page of the Options dialog.  The path pages edit their value
+/// directly through the sender, so closing the dialog with OK is not
+/// required - the value is taken as it is typed and saved at exit.
+fn page_for(
+    id: &str,
+    state: &OptionsState,
+    sender: &ComponentSender<AppModel>,
+    dialog: &gtk4::Window,
+) -> gtk4::Widget {
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(8);
+    outer.set_margin_bottom(8);
+    outer.set_margin_start(8);
+    outer.set_margin_end(8);
+
+    let text = |what: &str| {
+        let label = gtk4::Label::new(Some(what));
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+        label
+    };
+
+    match id {
+        "system" => {
+            outer.append(&text(&t(
+                "Archive files are opened with 7zipShell when it is the default program for them.",
+            )));
+            outer.append(&text(&t(
+                "Set the default program in the file manager, or with xdg-mime.",
+            )));
+        }
+        "sevenzip" => {
+            outer.append(&text(&t(
+                "The file manager context menus (Extract Here, Add to archive, ...) come with a later version.",
+            )));
+        }
+        "folders" => {
+            outer.append(&text(&t(
+                "Work folder: 7-Zip keeps the temporary files of an update here.",
+            )));
+            outer.append(&path_row(&state.work_dir, "work", sender, dialog));
+        }
+        "editor" => {
+            outer.append(&text(&t(
+                "Editor:  the program F4 opens a file with. Empty = the default application.",
+            )));
+            outer.append(&path_row(&state.editor, "editor", sender, dialog));
+        }
+        "settings" => {
+            let check = gtk4::CheckButton::with_label(&t("Show \"..\" in the lists"));
+            check.set_active(state.show_parent);
+            let sender = sender.clone();
+            check.connect_toggled(move |button| {
+                sender.input(Msg::OptionsChanged(crate::app::OptionsUpdate::ShowParent(
+                    button.is_active(),
+                )));
+            });
+            outer.append(&check);
+        }
+        _ => {
+            // Language
+            outer.append(&text(&t("Language (applies on the next start):")));
+            let choices = gtk4::DropDown::from_strings(&["English", "中文"]);
+            choices.set_selected(if state.language.starts_with("zh") {
+                1
+            } else {
+                0
+            });
+            let sender = sender.clone();
+            choices.connect_selected_notify(move |drop| {
+                let language = if drop.selected() == 1 { "zh_CN" } else { "en" };
+                sender.input(Msg::OptionsChanged(crate::app::OptionsUpdate::Language(
+                    language.to_string(),
+                )));
+            });
+            outer.append(&choices);
+        }
+    }
+
+    outer.upcast()
+}
+
+/// An editable path with a Browse button; changes go to the model as
+/// they happen.
+fn path_row(
+    value: &str,
+    which: &'static str,
+    sender: &ComponentSender<AppModel>,
+    dialog: &gtk4::Window,
+) -> gtk4::Widget {
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    let entry = gtk4::Entry::new();
+    entry.set_text(value);
+    entry.set_hexpand(true);
+    let browse = gtk4::Button::with_label("...");
+    browse.set_tooltip_text(Some(&t("Browse...")));
+    row.append(&entry);
+    row.append(&browse);
+
+    {
+        let sender = sender.clone();
+        entry.connect_changed(move |entry| {
+            let value = entry.text().to_string();
+            sender.input(Msg::OptionsChanged(match which {
+                "editor" => crate::app::OptionsUpdate::Editor(value),
+                _ => crate::app::OptionsUpdate::WorkDir(value),
+            }));
+        });
+    }
+    {
+        let entry = entry.clone();
+        let dialog = dialog.clone();
+        browse.connect_clicked(move |_| {
+            let chooser = gtk4::FileDialog::new();
+            let entry = entry.clone();
+            let dialog = dialog.clone();
+            chooser.select_folder(
+                Some(&dialog),
+                None::<&gtk4::gio::Cancellable>,
+                move |result| {
+                    if let Ok(folder) = result {
+                        if let Some(path) = folder.path() {
+                            entry.set_text(&path.display().to_string());
+                        }
+                    }
+                },
+            );
+        });
+    }
+
+    row.upcast()
 }
