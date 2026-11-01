@@ -12,7 +12,10 @@ pub enum EngineError {
     StartFailed(String),
     /// The archive needs a password: listing or extracting failed and the
     /// output says the data or the header is encrypted.
-    PasswordRequired,
+    /// The archive needs a password, or not the one that was tried.  The
+    /// payload is what the engine said about it: the record of the
+    /// extraction window shows it to the user.
+    PasswordRequired(String),
     /// The archive is damaged, missing, or of an unsupported type.
     OpenFailed(String),
     /// The command finished with a non-zero exit code.
@@ -32,7 +35,7 @@ impl fmt::Display for EngineError {
                 write!(f, "7-Zip engine not found (7zz / 7z)")
             }
             EngineError::StartFailed(msg) => write!(f, "cannot start 7-Zip: {msg}"),
-            EngineError::PasswordRequired => write!(f, "password required"),
+            EngineError::PasswordRequired(text) => write!(f, "password required: {text}"),
             EngineError::OpenFailed(msg) => write!(f, "cannot open archive: {msg}"),
             EngineError::CommandFailed { exit_code, stderr } => {
                 write!(f, "7-Zip failed with code {exit_code}: {stderr}")
@@ -55,7 +58,7 @@ impl EngineError {
     /// extraction does.
     pub fn is_password_related(&self) -> bool {
         match self {
-            EngineError::PasswordRequired => true,
+            EngineError::PasswordRequired(_) => true,
             EngineError::CommandFailed { stderr, .. } => {
                 let lower = stderr.to_ascii_lowercase();
                 lower.contains("password") || lower.contains("encrypted")

@@ -363,7 +363,7 @@ fn push_common_tail(args: &mut Vec<OsString>, working_dir: &Option<PathBuf>, arc
     args.push("-y".into());
     args.push("-bsp1".into()); // progress to stdout
     args.push("-bso1".into()); // status to stdout
-    args.push("-bse1".into()); // errors to stdout
+    args.push("-bse2".into()); // errors to stderr, where callers read them
     args.push("--".into());
     args.push(archive.as_os_str().to_os_string());
 }
@@ -398,7 +398,7 @@ mod tests {
         assert!(line.contains(" -t7z "), "{line}");
         assert!(line.contains(" -mx=5 "), "{line}");
         assert!(line.contains(" -ms=on "), "{line}");
-        assert!(line.contains(" -y -bsp1 -bso1 -bse1 -- out.7z"), "{line}");
+        assert!(line.contains(" -y -bsp1 -bso1 -bse2 -- out.7z"), "{line}");
     }
 
     #[test]

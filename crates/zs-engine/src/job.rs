@@ -16,7 +16,7 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
 use crate::args::{CompressRequest, ExtractRequest, ListRequest, SimpleRequest};
@@ -25,9 +25,29 @@ use crate::error::EngineError;
 use crate::progress::{Event, Progress, ProgressParser};
 use crate::slt::SltParser;
 
-/// A shared "stop" flag for a running operation.
+/// The shared state of a running operation: it can be stopped, and the
+/// process behind it can be paused.
+#[derive(Debug, Default)]
+struct TokenState {
+    cancelled: AtomicBool,
+    paused: AtomicBool,
+    /// The process to stop or freeze; 0 before it starts.
+    child: AtomicI32,
+    /// What the process was last told to do about the pause.
+    signalled: AtomicBool,
+}
+
+/// The handle of a running operation: stop it, pause it, resume it.
 #[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
+pub struct CancelToken(Arc<TokenState>);
+
+extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
+/// Linux: freezing and thawing a process.
+const SIGSTOP: i32 = 19;
+const SIGCONT: i32 = 18;
 
 impl CancelToken {
     pub fn new() -> Self {
@@ -35,11 +55,47 @@ impl CancelToken {
     }
 
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        self.0.cancelled.store(true, Ordering::SeqCst);
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.0.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// Freezes the work where it stands; [`resume`] continues it.
+    pub fn pause(&self) {
+        self.0.paused.store(true, Ordering::SeqCst);
+    }
+
+    pub fn resume(&self) {
+        self.0.paused.store(false, Ordering::SeqCst);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.0.paused.load(Ordering::SeqCst)
+    }
+
+    /// Remembers the process behind the work, so that pause and cancel
+    /// can reach it.
+    pub(crate) fn set_child(&self, pid: u32) {
+        self.0.child.store(pid as i32, Ordering::SeqCst);
+    }
+
+    /// Brings the process in line with the pause flag.  The read loop
+    /// calls it often: pausing is a signal, not a state 7-Zip knows.
+    pub(crate) fn sync_child(&self) {
+        let pid = self.0.child.load(Ordering::SeqCst);
+        if pid <= 0 {
+            return;
+        }
+        let paused = self.0.paused.load(Ordering::SeqCst);
+        if paused == self.0.signalled.load(Ordering::SeqCst) {
+            return;
+        }
+        self.0.signalled.store(paused, Ordering::SeqCst);
+        unsafe {
+            kill(pid, if paused { SIGSTOP } else { SIGCONT });
+        }
     }
 }
 
@@ -275,6 +331,7 @@ impl Engine {
         let mut child = command
             .spawn()
             .map_err(|error| EngineError::StartFailed(error.to_string()))?;
+        cancel.set_child(child.id());
 
         // Drain stderr on its own thread: a pipe has a limited buffer and
         // reading only stdout deadlocks on a chatty failure.
@@ -311,6 +368,7 @@ impl Engine {
         });
 
         loop {
+            cancel.sync_child();
             if cancel.is_cancelled() {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -353,7 +411,14 @@ fn ensure_success(output: &CommandOutput) -> Result<(), EngineError> {
     let combined = format!("{}\n{}", output.stdout, output.stderr);
     let lower = combined.to_ascii_lowercase();
     if lower.contains("password") || lower.contains("encrypted") {
-        return Err(EngineError::PasswordRequired);
+        // What the engine said about it goes along: the extraction
+        // window puts it in its record of failures.
+        let detail = if output.stderr.trim().is_empty() {
+            output.stdout.trim().to_string()
+        } else {
+            output.stderr.trim().to_string()
+        };
+        return Err(EngineError::PasswordRequired(detail));
     }
     if lower.contains("no such file") || lower.contains("cannot open") {
         return Err(EngineError::OpenFailed(combined.trim().to_string()));
@@ -381,5 +446,44 @@ impl EngineError {
     /// Helper for callers that only care whether the engine is there.
     pub fn is_not_found(&self) -> bool {
         matches!(self, EngineError::EngineNotFound)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CancelToken;
+
+    #[test]
+    fn token_starts_live() {
+        let token = CancelToken::new();
+        assert!(!token.is_cancelled());
+        assert!(!token.is_paused());
+    }
+
+    #[test]
+    fn token_stops_the_work() {
+        let token = CancelToken::new();
+        token.cancel();
+        assert!(token.is_cancelled());
+    }
+
+    #[test]
+    fn token_pauses_and_resumes() {
+        let token = CancelToken::new();
+        token.pause();
+        assert!(token.is_paused());
+        token.resume();
+        assert!(!token.is_paused());
+    }
+
+    #[test]
+    fn token_syncs_no_process_without_one() {
+        // With no child set there is nothing to signal: it must be a
+        // quiet no-op, not a crash.
+        let token = CancelToken::new();
+        token.pause();
+        token.sync_child();
+        token.resume();
+        token.sync_child();
     }
 }
