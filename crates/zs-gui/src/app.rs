@@ -75,6 +75,8 @@ pub enum Msg {
     SetActive(Side),
 
     ExtractSelected,
+    /// The Extract dialog was accepted.
+    ExtractChosen(Box<crate::extract_dialog::ExtractChoice>),
     CompressSelected,
     DeleteSelected,
     CreateFolder(String),
@@ -423,7 +425,7 @@ impl Component for AppModel {
             Msg::SetActive(side) => self.active = side,
 
             Msg::ExtractSelected => {
-                let Some(engine) = self.engine.clone() else {
+                let Some(_engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
                 };
@@ -442,6 +444,16 @@ impl Component for AppModel {
                 request.password = panel.password.clone();
                 request.overwrite = OverwriteMode::AutoRenameExisting;
 
+                crate::extract_dialog::show_extract_dialog(root, request, sender.clone());
+            }
+
+            Msg::ExtractChosen(choice) => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let request = choice.request.clone();
+                let target = request.output_dir.clone();
                 self.pending = Pending::Extract {
                     request: request.clone(),
                     target: target.clone(),

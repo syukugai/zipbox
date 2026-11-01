@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 mod app;
 mod cli;
+mod extract_dialog;
 mod file_item;
 mod i18n;
 mod jobs;

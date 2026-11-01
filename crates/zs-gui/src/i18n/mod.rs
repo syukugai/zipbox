@@ -66,6 +66,17 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Extracted %1 item(s) to %2", "已提取 %1 个项目到 %2"),
     ("Wrote %1", "已写入 %1"),
     ("Extracted ", "已提取 "),
+    ("Extract to:", "解压到:"),
+    ("Browse...", "浏览..."),
+    ("If the file exists:", "如果文件已存在:"),
+    ("Overwrite", "覆盖"),
+    ("Skip", "跳过"),
+    ("Auto rename", "自动重命名"),
+    ("Auto rename existing", "自动重命名现有的"),
+    ("Path mode:", "路径模式:"),
+    ("Restore full paths", "还原完整路径"),
+    ("Password:", "密码:"),
+    ("Extract", "解压"),
 ];
 
 /// Picks the language once, from `ZS_LANG` or the locale.
