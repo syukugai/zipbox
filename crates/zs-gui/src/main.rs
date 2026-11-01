@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 
 mod app;
+mod cli;
 mod file_item;
 mod i18n;
 mod jobs;
@@ -20,6 +21,12 @@ fn main() {
         eprintln!("7zipShell: cannot open the display: {error}");
         eprintln!("7zipShell: set DISPLAY (or WAYLAND_DISPLAY) and try again.");
         std::process::exit(1);
+    }
+
+    // File manager menus pass an action: run it and exit, with no window.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(action) = cli::parse(&args) {
+        std::process::exit(cli::run(action));
     }
 
     // A path on the command line opens it at start-up, like 7zFM does.
