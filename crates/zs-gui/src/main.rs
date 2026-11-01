@@ -21,18 +21,21 @@ mod password;
 use relm4::prelude::*;
 
 fn main() {
+    // File manager menus pass an action: run it and exit, with no
+    // window and no display.  This comes before the toolkit starts, so
+    // a command line action never touches the graphics stack (and never
+    // reports its warnings as part of the result).
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(action) = cli::parse(&args) {
+        std::process::exit(cli::run(action));
+    }
+
     // RelmApp::run panics when GTK cannot reach a display; say what is
     // wrong instead of dumping a backtrace.
     if let Err(error) = gtk4::init() {
         eprintln!("7zipShell: cannot open the display: {error}");
         eprintln!("7zipShell: set DISPLAY (or WAYLAND_DISPLAY) and try again.");
         std::process::exit(1);
-    }
-
-    // File manager menus pass an action: run it and exit, with no window.
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(action) = cli::parse(&args) {
-        std::process::exit(cli::run(action));
     }
 
     // A path on the command line opens it at start-up, like 7zFM does.

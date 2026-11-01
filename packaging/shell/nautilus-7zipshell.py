@@ -134,6 +134,9 @@ def is_archive(path):
 
 
 class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
+    # The GType name is derived from the module name otherwise, and
+    # "7zipshell.py" starts with a digit, which GType refuses.
+    __gtype_name__ = "ZsNautilusMenuExtension"
     def get_file_items(self, *args):
         # Nautilus 4 calls get_file_items(files); older versions call
         # get_file_items(window, files).
@@ -223,7 +226,15 @@ class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
 
     def _item(self, name, label, callback):
         item = Nautilus.MenuItem(name=f"7zipshell::{name}", label=label, tip=label)
-        item.connect("activate", lambda _item: callback())
+
+        def on_activate(_item):
+            import traceback
+            try:
+                callback()
+            except Exception:
+                traceback.print_exc()
+
+        item.connect("activate", on_activate)
         return item
 
     def _run(self, binary, args):
