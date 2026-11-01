@@ -1054,6 +1054,18 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
             });
         }
 
+        // The view's own activation: this is what GTK fires on a double
+        // click or Enter, and it gives the position of the row.
+        {
+            let sender = sender.clone();
+            let store = store.clone();
+            view.connect_activate(move |_, position| {
+                if let Some(item) = store.item(position).and_downcast::<FileItem>() {
+                    sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
+                }
+            });
+        }
+
         let last_click = std::rc::Rc::new(std::cell::RefCell::new(
             Option::<(std::time::Instant, f64, f64)>::None,
         ));
