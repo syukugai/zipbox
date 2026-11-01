@@ -124,6 +124,257 @@ fn paths(rest: &[String]) -> Vec<PathBuf> {
 }
 
 /// Runs an action to completion.  The return value becomes the exit code.
+/// Centers a window on the screen, after it has been presented.
+///
+/// GTK4 left window placement to the window manager, and the window
+/// manager puts an ordinary window wherever it likes.  The X11 window is
+/// moved by hand instead: the symbols are looked up at run time, so a
+/// build for Wayland simply keeps the default placement.
+fn center(window: &gtk4::Window) {
+    use gtk4::prelude::*;
+
+    // Let the window map and lay out before it is measured and moved.
+    while gtk4::glib::MainContext::default().iteration(false) {}
+
+    let display = <gtk4::Window as gtk4::prelude::WidgetExt>::display(window);
+    let geometry = display
+        .monitors()
+        .item(0)
+        .and_downcast::<gtk4::gdk::Monitor>()
+        .map(|monitor| monitor.geometry());
+    let Some(geometry) = geometry else {
+        return;
+    };
+
+    {
+        type GetXid = extern "C" fn(*mut std::ffi::c_void) -> std::ffi::c_ulong;
+        type GetXdisplay = extern "C" fn(*mut std::ffi::c_void) -> *mut std::ffi::c_void;
+        type MoveWindow = extern "C" fn(
+            *mut std::ffi::c_void,
+            std::ffi::c_ulong,
+            std::ffi::c_int,
+            std::ffi::c_int,
+        );
+        type Flush = extern "C" fn(*mut std::ffi::c_void) -> std::ffi::c_int;
+        type GetGeometry = extern "C" fn(
+            *mut std::ffi::c_void,
+            std::ffi::c_ulong,
+            *mut std::ffi::c_ulong,
+            *mut std::ffi::c_int,
+            *mut std::ffi::c_int,
+            *mut u32,
+            *mut u32,
+            *mut u32,
+            *mut u32,
+        ) -> std::ffi::c_int;
+        extern "C" {
+            fn dlsym(
+                handle: *mut std::ffi::c_void,
+                symbol: *const std::ffi::c_char,
+            ) -> *mut std::ffi::c_void;
+        }
+
+        fn find<T>(name: &std::ffi::CStr) -> Option<T> {
+            let pointer = unsafe { dlsym(std::ptr::null_mut(), name.as_ptr()) };
+            if pointer.is_null() {
+                return None;
+            }
+            Some(unsafe { std::mem::transmute_copy(&pointer) })
+        }
+
+        let (Some(get_xid), Some(get_xdisplay), Some(move_window), Some(flush), Some(get_geometry)) = (
+            find::<GetXid>(c"gdk_x11_surface_get_xid"),
+            find::<GetXdisplay>(c"gdk_x11_display_get_xdisplay"),
+            find::<MoveWindow>(c"XMoveWindow"),
+            find::<Flush>(c"XFlush"),
+            find::<GetGeometry>(c"XGetGeometry"),
+        ) else {
+            return;
+        };
+
+        let Some(surface) = window.surface() else {
+            return;
+        };
+        let surface_ptr: *mut gtk4::gdk::ffi::GdkSurface = gtk4::glib::translate::ToGlibPtr::<
+            *mut gtk4::gdk::ffi::GdkSurface,
+        >::to_glib_none(&surface)
+        .0;
+        let xid = get_xid(surface_ptr.cast());
+        let display_ptr: *mut gtk4::gdk::ffi::GdkDisplay = gtk4::glib::translate::ToGlibPtr::<
+            *mut gtk4::gdk::ffi::GdkDisplay,
+        >::to_glib_none(&display)
+        .0;
+        let xdisplay = get_xdisplay(display_ptr.cast());
+        if xid == 0 || xdisplay.is_null() {
+            return;
+        }
+
+        // The real size of the mapped window, straight from X.
+        let mut root = 0;
+        let mut wx = 0;
+        let mut wy = 0;
+        let mut width = 0;
+        let mut height = 0;
+        let mut border = 0;
+        let mut depth = 0;
+        get_geometry(
+            xdisplay,
+            xid,
+            &mut root,
+            &mut wx,
+            &mut wy,
+            &mut width,
+            &mut height,
+            &mut border,
+            &mut depth,
+        );
+
+        let x = geometry.x() + (geometry.width() - width as i32) / 2;
+        let y = geometry.y() + (geometry.height() - height as i32) / 2;
+        move_window(xdisplay, xid, x, y);
+        flush(xdisplay);
+    }
+}
+
+/// The progress window of an extraction: the bar, the file it is on,
+/// how long it has been running and what is left of it, and a Cancel
+/// button.  The engine runs on this thread; the window is kept alive by
+/// pumping the events from the progress callback.
+struct ProgressUi {
+    window: gtk4::Window,
+    bar: gtk4::ProgressBar,
+    file: gtk4::Label,
+    clock: gtk4::Label,
+    started: std::time::Instant,
+    cancelled: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl ProgressUi {
+    fn new(title: &str) -> ProgressUi {
+        use gtk4::prelude::*;
+
+        let window = gtk4::Window::builder()
+            .title(title)
+            .default_width(480)
+            .resizable(false)
+            .build();
+
+        let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        outer.set_margin_top(12);
+        outer.set_margin_bottom(12);
+        outer.set_margin_start(12);
+        outer.set_margin_end(12);
+
+        let bar = gtk4::ProgressBar::new();
+        bar.set_show_text(true);
+        outer.append(&bar);
+
+        let file = gtk4::Label::new(None);
+        file.set_xalign(0.0);
+        file.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+        outer.append(&file);
+
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let clock = gtk4::Label::new(None);
+        clock.set_xalign(0.0);
+        clock.set_hexpand(true);
+        let cancel = gtk4::Button::with_label(&crate::i18n::t("Cancel"));
+        row.append(&clock);
+        row.append(&cancel);
+        outer.append(&row);
+
+        window.set_child(Some(&outer));
+
+        let cancelled = std::rc::Rc::new(std::cell::Cell::new(false));
+        {
+            let cancelled = cancelled.clone();
+            let window = window.clone();
+            cancel.connect_clicked(move |_| {
+                cancelled.set(true);
+                window.close();
+            });
+        }
+        window.present();
+        center(&window);
+
+        ProgressUi {
+            window,
+            bar,
+            file,
+            clock,
+            started: std::time::Instant::now(),
+            cancelled,
+        }
+    }
+
+    /// Shows a progress report and keeps the window answering.
+    fn update(&self, percent: i32, file: &str) {
+        self.bar.set_fraction(percent.clamp(0, 100) as f64 / 100.0);
+        self.file.set_text(file);
+        let elapsed = self.started.elapsed().as_secs();
+        let estimate = if percent > 0 {
+            Some(elapsed.saturating_mul(100) / percent as u64)
+        } else {
+            None
+        };
+        self.clock.set_text(&match estimate {
+            Some(left) => crate::i18n::format(
+                "%1 elapsed, about %2 left",
+                &[&clock_text(elapsed), &clock_text(left)],
+            ),
+            None => crate::i18n::format("%1 elapsed", &[&clock_text(elapsed)]),
+        });
+        while gtk4::glib::MainContext::default().iteration(false) {}
+    }
+
+    fn close(&self) {
+        use gtk4::prelude::GtkWindowExt as _;
+        self.window.close();
+        while gtk4::glib::MainContext::default().iteration(false) {}
+    }
+}
+
+/// `mm:ss` for the progress window.
+fn clock_text(seconds: u64) -> String {
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// Brings the file manager to the front with `paths` selected, the way
+/// `nautilus --select` does it.  Without the command the folder itself
+/// is opened instead.
+fn select_in_file_manager(paths: &[PathBuf]) {
+    let Some(folder) = paths.first().and_then(|p| p.parent()) else {
+        return;
+    };
+    // The file names are passed relative to the folder, which is what
+    // the file manager's --select expects to find them.
+    let names: Vec<&std::ffi::OsStr> = paths
+        .iter()
+        .filter_map(|p| p.strip_prefix(folder).ok())
+        .map(|p| p.as_os_str())
+        .collect();
+    if !names.is_empty() {
+        let mut args: Vec<&std::ffi::OsStr> = vec![std::ffi::OsStr::new("--select")];
+        args.extend(names);
+        let started = std::process::Command::new("nautilus")
+            .current_dir(folder)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        if started.is_ok() {
+            return;
+        }
+    }
+    let _ = std::process::Command::new("xdg-open")
+        .arg(folder)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
 /// What an attempt produced: a message, or that a password is needed.
 enum Attempt {
     Done(String),
@@ -157,6 +408,11 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
         _ => {}
     }
 
+    // Menu mode shows windows for the progress, the password and the
+    // result, so the toolkit has to be up; without a display it falls
+    // back to the plain command line behaviour.
+    let menu_ui = menu_ui && gtk4::init().is_ok();
+
     let engine = match Engine::detect() {
         Ok(engine) => engine,
         Err(error) => {
@@ -177,9 +433,18 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
     let mut password = password.to_string();
     let mut asked = false;
     loop {
-        match perform(&engine, &action, &password) {
+        match perform(&engine, &action, &password, menu_ui) {
             Attempt::Done(text) => {
-                finish(&text, false, menu_ui);
+                // A working extraction is shown by the file manager
+                // raising itself with the files selected; a dialog that
+                // only says "done" would have nothing to add.
+                let extracts = matches!(
+                    action,
+                    Action::ExtractHere(_) | Action::ExtractToName(_) | Action::ExtractDialog(_)
+                );
+                if !(menu_ui && extracts) {
+                    finish(&text, false, menu_ui);
+                }
                 return 0;
             }
             Attempt::Failed(text) => {
@@ -234,7 +499,7 @@ fn finish(text: &str, error: bool, menu_ui: bool) {
 }
 
 /// Runs one action once; the password loop in [`run`] retries.
-fn perform(engine: &Engine, action: &Action, password: &str) -> Attempt {
+fn perform(engine: &Engine, action: &Action, password: &str, menu_ui: bool) -> Attempt {
     let mut out = String::new();
     macro_rules! push {
         ($text:expr) => {{
@@ -250,7 +515,7 @@ fn perform(engine: &Engine, action: &Action, password: &str) -> Attempt {
                     .parent()
                     .map(Path::to_path_buf)
                     .unwrap_or_else(|| PathBuf::from("."));
-                match extract_into(engine, archive, &target, password) {
+                match extract_into(engine, archive, &target, password, menu_ui) {
                     Attempt::Done(text) => push!(text),
                     other => return other,
                 }
@@ -270,7 +535,7 @@ fn perform(engine: &Engine, action: &Action, password: &str) -> Attempt {
                         )
                     })
                     .unwrap_or_else(|| PathBuf::from("extracted"));
-                match extract_into(engine, archive, &target, password) {
+                match extract_into(engine, archive, &target, password, menu_ui) {
                     Attempt::Done(text) => push!(text),
                     other => return other,
                 }
@@ -331,7 +596,13 @@ fn perform(engine: &Engine, action: &Action, password: &str) -> Attempt {
 
 /// Extracts one archive into `target`, keeping the folder structure and
 /// overwriting silently - the same as 7-Zip's own shell extension.
-fn extract_into(engine: &Engine, archive: &Path, target: &Path, password: &str) -> Attempt {
+fn extract_into(
+    engine: &Engine,
+    archive: &Path,
+    target: &Path,
+    password: &str,
+    menu_ui: bool,
+) -> Attempt {
     if !archive.is_file() {
         return Attempt::Failed(format!("7zipShell: no such file: {}", archive.display()));
     }
@@ -348,9 +619,51 @@ fn extract_into(engine: &Engine, archive: &Path, target: &Path, password: &str) 
     request.password = password.to_string();
 
     let line = format!("{} -> {}", archive.display(), target.display());
-    match engine.extract(&request, &mut |_update| (), &Default::default()) {
+    if !menu_ui {
+        return match engine.extract(&request, &mut |_update| (), &Default::default()) {
+            Ok(report) if report.output.exit_code == 0 => Attempt::Done(format!("{line}\n  done")),
+            Ok(report) => match classify(&report.output.stderr) {
+                Attempt::NeedsPassword => Attempt::NeedsPassword,
+                _ => Attempt::Failed(format!("{line}\n{}", report.output.stderr.trim())),
+            },
+            Err(error) => match classify(&error.to_string()) {
+                Attempt::NeedsPassword => Attempt::NeedsPassword,
+                _ => Attempt::Failed(format!("{line}\n{error}")),
+            },
+        };
+    }
+
+    // Menu mode: the extraction runs behind a progress window, and what
+    // it writes is remembered so the file manager can be raised with the
+    // files selected when it is done.
+    let ui = ProgressUi::new(&t("Extracting..."));
+    let cancel = zs_engine::job::CancelToken::new();
+    let mut written: Vec<PathBuf> = Vec::new();
+    let result = {
+        let mut on_progress = |progress: &zs_engine::progress::Progress| {
+            let name = progress.file.split('/').next().unwrap_or("");
+            if !name.is_empty() {
+                let path = target.join(name);
+                if !written.contains(&path) {
+                    written.push(path);
+                }
+            }
+            ui.update(progress.percent, &progress.file);
+            if ui.cancelled.get() {
+                cancel.cancel();
+            }
+        };
+        engine.extract(&request, &mut on_progress, &cancel)
+    };
+    ui.close();
+
+    if ui.cancelled.get() {
+        return Attempt::Done(t("Cancelled"));
+    }
+    match result {
         Ok(report) => {
             if report.output.exit_code == 0 {
+                select_in_file_manager(&written);
                 Attempt::Done(format!("{line}\n  done"))
             } else {
                 match classify(&report.output.stderr) {
@@ -635,6 +948,8 @@ fn ask_password(message: &str) -> Option<String> {
         .resizable(false)
         .build();
 
+    window.set_default_size(420, -1);
+
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     outer.set_margin_top(14);
     outer.set_margin_bottom(14);
@@ -699,6 +1014,7 @@ fn ask_password(message: &str) -> Option<String> {
 
     window.present();
     entry.grab_focus();
+    center(&window);
     loop_handle.run();
     let taken = std::mem::take(&mut *answer.borrow_mut());
     taken
@@ -723,6 +1039,8 @@ fn show_message(text: &str, error: bool) {
         .default_width(520)
         .resizable(false)
         .build();
+
+    window.set_default_size(520, -1);
 
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     outer.set_margin_top(14);
@@ -757,5 +1075,6 @@ fn show_message(text: &str, error: bool) {
     }
 
     window.present();
+    center(&window);
     loop_handle.run();
 }
