@@ -32,4 +32,6 @@ pub struct PasswordResponse {
     pub password: String,
     /// False when the user cancelled.
     pub accepted: bool,
+    /// Keep this password for the rest of the session.
+    pub remember: bool,
 }

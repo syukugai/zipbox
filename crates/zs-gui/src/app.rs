@@ -121,6 +121,10 @@ pub struct AppModel {
     status: String,
     /// Last progress report, shown by the status bar while a job runs.
     progress: Option<(i32, String)>,
+    /// A password the user asked to keep for the rest of the session.
+    /// Used for the next archive that needs one, so a batch of archives
+    /// with the same password asks only once.
+    remembered_password: Option<String>,
 }
 
 /// Sends engine results back to the component from a worker thread.
@@ -287,6 +291,7 @@ impl Component for AppModel {
             dark: false,
             status: t("Ready"),
             progress: None,
+            remembered_password: None,
         };
         model.left.folder = jobs::home();
         model.right.folder = jobs::home();
@@ -624,7 +629,7 @@ impl Component for AppModel {
 
             Msg::AskPassword(request) => {
                 let request = *request;
-                self.pending = match &request {
+                let pending = match &request {
                     PasswordRequest::Open { side, path } => Pending::Open(*side, path.clone()),
                     PasswordRequest::List {
                         side,
@@ -641,6 +646,19 @@ impl Component for AppModel {
                     },
                     PasswordRequest::Compress { request } => Pending::Compress(request.clone()),
                 };
+                // A password the user asked to keep is reused without
+                // asking again, so a batch of archives with the same
+                // password asks only once.
+                if let Some(password) = self.remembered_password.clone() {
+                    self.pending = pending;
+                    sender.input(Msg::PasswordAnswered(PasswordResponse {
+                        password,
+                        accepted: true,
+                        remember: true,
+                    }));
+                    return;
+                }
+                self.pending = pending;
                 show_password_dialog(root, request, sender.clone());
             }
 
@@ -651,6 +669,9 @@ impl Component for AppModel {
                     return;
                 }
                 let password = response.password;
+                if response.remember {
+                    self.remembered_password = Some(password.clone());
+                }
                 match std::mem::replace(&mut self.pending, Pending::Nothing) {
                     Pending::Open(side, path) => {
                         self.panel_mut(side).password = password;
@@ -824,6 +845,12 @@ fn show_password_dialog(
     entry.set_activates_default(true);
     outer.append(&entry);
 
+    // Reuse this password for the rest of the session, so a batch of
+    // archives with the same password asks only once.
+    let remember = gtk::CheckButton::with_label(&t("Remember this password"));
+    remember.set_active(true);
+    outer.append(&remember);
+
     let buttons = gtk::Box::new(gtk4::Orientation::Horizontal, 6);
     buttons.set_halign(gtk4::Align::End);
     let cancel = gtk::Button::with_label(&t("Cancel"));
@@ -838,10 +865,12 @@ fn show_password_dialog(
         let dialog = dialog.clone();
         let sender = sender.clone();
         let entry = entry.clone();
+        let remember = remember.clone();
         ok.connect_clicked(move |_| {
             sender.input(Msg::PasswordAnswered(PasswordResponse {
                 password: entry.text().to_string(),
                 accepted: true,
+                remember: remember.is_active(),
             }));
             dialog.close();
         });
@@ -853,6 +882,7 @@ fn show_password_dialog(
             sender.input(Msg::PasswordAnswered(PasswordResponse {
                 password: String::new(),
                 accepted: false,
+                remember: false,
             }));
             dialog.close();
         });
@@ -865,12 +895,14 @@ fn show_password_dialog(
         let dialog_for_cb = dialog.clone();
         let sender = sender.clone();
         let entry_for_cb = entry.clone();
+        let remember_for_cb = remember.clone();
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _code, _state| match key {
             gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter => {
                 sender.input(Msg::PasswordAnswered(PasswordResponse {
                     password: entry_for_cb.text().to_string(),
                     accepted: true,
+                    remember: remember_for_cb.is_active(),
                 }));
                 dialog_for_cb.close();
                 gtk4::glib::Propagation::Stop
@@ -879,6 +911,7 @@ fn show_password_dialog(
                 sender.input(Msg::PasswordAnswered(PasswordResponse {
                     password: String::new(),
                     accepted: false,
+                    remember: false,
                 }));
                 dialog_for_cb.close();
                 gtk4::glib::Propagation::Stop
@@ -894,10 +927,12 @@ fn show_password_dialog(
         let dialog_for_cb = dialog.clone();
         let sender = sender.clone();
         let entry_for_cb = entry.clone();
+        let remember_for_cb = remember.clone();
         entry.connect_activate(move |_| {
             sender.input(Msg::PasswordAnswered(PasswordResponse {
                 password: entry_for_cb.text().to_string(),
                 accepted: true,
+                remember: remember_for_cb.is_active(),
             }));
             dialog_for_cb.close();
         });
