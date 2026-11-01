@@ -3,6 +3,8 @@
 //! The compression engine is the official 7-Zip command line tool; this
 //! binary is the interface around it.
 
+use std::path::PathBuf;
+
 mod app;
 mod file_item;
 mod i18n;
@@ -20,6 +22,9 @@ fn main() {
         std::process::exit(1);
     }
 
+    // A path on the command line opens it at start-up, like 7zFM does.
+    let initial = std::env::args().nth(1).map(PathBuf::from);
+
     let app = RelmApp::new("com.github.syukugai.SevenZipShell");
-    app.run::<app::AppModel>(());
+    app.run::<app::AppModel>(initial);
 }

@@ -80,6 +80,8 @@ pub enum Msg {
     CreateFolder(String),
     TestArchive,
 
+    OpenFileDialog,
+    OpenWith(PathBuf),
     AskPassword(Box<PasswordRequest>),
     PasswordAnswered(PasswordResponse),
 
@@ -257,7 +259,7 @@ impl AppModel {
 impl Component for AppModel {
     type Input = Msg;
     type Output = ();
-    type Init = ();
+    type Init = Option<PathBuf>;
     type CommandOutput = ();
     type Root = gtk::ApplicationWindow;
     type Widgets = AppWidgets;
@@ -267,7 +269,7 @@ impl Component for AppModel {
     }
 
     fn init(
-        _init: Self::Init,
+        initial: Self::Init,
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
@@ -287,6 +289,15 @@ impl Component for AppModel {
         let widgets = build(&root, &sender);
         sender.input(Msg::Refresh(Side::Left));
         sender.input(Msg::Refresh(Side::Right));
+
+        // Open whatever the command line named.
+        if let Some(path) = initial {
+            if path.is_dir() {
+                sender.input(Msg::Navigate(Side::Left, path));
+            } else if path.exists() {
+                sender.input(Msg::OpenArchive(Side::Left, path));
+            }
+        }
 
         ComponentParts { model, widgets }
     }
@@ -547,6 +558,29 @@ impl Component for AppModel {
                 self.set_status(t("Testing the archive..."));
             }
 
+            Msg::OpenFileDialog => {
+                let sender = sender.clone();
+                let dialog = gtk::FileDialog::new();
+                dialog.set_title(&t("Open archive"));
+                dialog.open(Some(root), None::<&gtk::gio::Cancellable>, move |result| {
+                    if let Ok(file) = result {
+                        if let Some(path) = file.path() {
+                            sender.input(Msg::OpenWith(path));
+                        }
+                    }
+                });
+            }
+
+            Msg::OpenWith(path) => {
+                if path.is_dir() {
+                    sender.input(Msg::Navigate(Side::Left, path));
+                } else if path.exists() {
+                    sender.input(Msg::OpenArchive(Side::Left, path));
+                } else {
+                    self.set_status(t("No such folder"));
+                }
+            }
+
             Msg::AskPassword(request) => {
                 let request = *request;
                 self.pending = match &request {
@@ -727,7 +761,7 @@ fn show_password_dialog(
     let dialog = gtk::Window::builder()
         .transient_for(parent)
         .modal(true)
-        .title(&t("Password required"))
+        .title(t("Password required"))
         .default_width(380)
         .build();
 
@@ -810,6 +844,9 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
         header.pack_start(button);
     }
 
+    let open = gtk::Button::with_label(&t("Open..."));
+    header.pack_end(&open);
+
     let theme = gtk::Button::with_label(&t("Theme"));
     header.pack_end(&theme);
 
@@ -862,16 +899,22 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     on_click!(del, Msg::DeleteSelected);
     on_click!(test, Msg::TestArchive);
     on_click!(theme, Msg::ToggleTheme);
+    on_click!(open, Msg::OpenFileDialog);
 
     // Keyboard shortcuts.
     {
         let sender = sender.clone();
         let key = gtk::EventControllerKey::new();
-        key.connect_key_pressed(move |_, keyval, _, _| {
-            use gtk4::gdk::Key;
+        key.connect_key_pressed(move |_, keyval, state, _| {
+            use gtk4::gdk::{Key, ModifierType};
+            let ctrl = ModifierType::from_bits_truncate(state).contains(ModifierType::CONTROL_MASK);
             match keyval {
                 Key::BackSpace => {
                     sender.input(Msg::GoUp(Side::Left));
+                    gtk4::glib::Propagation::Stop
+                }
+                Key::O if ctrl => {
+                    sender.input(Msg::OpenFileDialog);
                     gtk4::glib::Propagation::Stop
                 }
                 Key::F5 => {
