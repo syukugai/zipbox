@@ -193,10 +193,11 @@ impl AppModel {
         engine: Engine,
         sender: &ComponentSender<Self>,
     ) {
-        let Some((mut request, target)) = queue.pop() else {
+        let Some((mut request, target)) = queue.first().cloned() else {
             self.pending = Pending::Nothing;
             return;
         };
+        queue.remove(0);
         request.password = self.remembered_password.clone().unwrap_or_default();
         self.pending = Pending::ExtractBatch { remaining: queue };
         jobs::extract(notifier(sender), engine, request, target);
@@ -289,17 +290,16 @@ impl AppModel {
                             PasswordRequest::Extract { request, target }
                         }
                         Pending::Compress(request) => PasswordRequest::Compress { request },
-                        Pending::ExtractBatch { remaining } => {
-                            // Take the first archive off the queue and
-                            // ask for its password; the rest follow with
-                            // the same one.
-                            let (request, target) = match remaining.into_iter().next() {
-                                Some(first) => first,
+                        Pending::ExtractBatch { mut remaining } => {
+                            // Ask for the password of the first archive
+                            // in the queue.  The queue is kept as it is:
+                            // once the password is known it is reused for
+                            // every archive that follows.
+                            let (request, target) = match remaining.first() {
+                                Some((request, target)) => (request.clone(), target.clone()),
                                 None => return,
                             };
-                            self.pending = Pending::ExtractBatch {
-                                remaining: Vec::new(),
-                            };
+                            self.pending = Pending::ExtractBatch { remaining };
                             PasswordRequest::Extract { request, target }
                         }
                         Pending::Nothing => return,
@@ -548,7 +548,6 @@ impl Component for AppModel {
                     request.password = self.remembered_password.clone().unwrap_or_default();
                     queue.push((request, target));
                 }
-                queue.reverse();
                 self.extract_next_in_batch(queue, engine, &sender);
             }
 
@@ -804,16 +803,16 @@ impl Component for AppModel {
                             jobs::extract(notifier(&sender), engine, request, target);
                         }
                     }
-                    Pending::ExtractBatch { remaining } => {
-                        // Retry the first archive with the password the
-                        // user gave; the rest of the queue follows with
-                        // the same one through remembered_password.
+                    Pending::ExtractBatch { mut remaining } => {
+                        // The password applies to every archive in the
+                        // queue: they were selected together and the user
+                        // gave one password for all of them.
                         self.remembered_password = Some(password.clone());
-                        let queue = remaining;
-                        // The first one was taken off when the password
-                        // was asked for; put it back.
+                        for (request, _) in &mut remaining {
+                            request.password = password.clone();
+                        }
                         if let Some(engine) = self.engine.clone() {
-                            self.extract_next_in_batch(queue, engine, &sender);
+                            self.extract_next_in_batch(remaining, engine, &sender);
                         }
                     }
                     Pending::Compress(mut request) => {
