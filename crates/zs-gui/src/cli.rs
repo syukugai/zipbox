@@ -31,8 +31,14 @@ pub enum Action {
     CrcCheck(Vec<PathBuf>),
     /// Asks for a password in a window of its own and prints it.  The
     /// file manager menus use it: their own dialogs are easy to miss
-    /// behind other windows.
-    AskPassword,
+    /// behind other windows.  The text is shown above the entry.
+    AskPassword(String),
+    /// Shows a message in a window of its own: the result of a menu
+    /// action, which has no window to report in.
+    Report {
+        error: bool,
+        text: String,
+    },
     /// The file manager's "Add to archive" - compresses each path into
     /// an archive of its own.
     Add {
@@ -92,7 +98,15 @@ fn parse_action(args: &[String]) -> Option<Action> {
             })
         }
         "--crc-check" => Some(Action::CrcCheck(paths(rest))),
-        "--ask-password" => Some(Action::AskPassword),
+        "--ask-password" => Some(Action::AskPassword(rest.join(" "))),
+        "--report" => {
+            let error = rest.first().map(|s| s == "--error").unwrap_or(false);
+            let start = if error { 1 } else { 0 };
+            Some(Action::Report {
+                error,
+                text: rest.get(start..).unwrap_or(&[]).join(" "),
+            })
+        }
         _ => None,
     }
 }
@@ -103,15 +117,22 @@ fn paths(rest: &[String]) -> Vec<PathBuf> {
 
 /// Runs an action to completion.  The return value becomes the exit code.
 pub fn run(action: Action, password: &str) -> i32 {
-    // The password prompt needs no engine and prints to stdout.
-    if matches!(action, Action::AskPassword) {
-        return match ask_password() {
-            Some(answer) => {
-                println!("{answer}");
-                0
-            }
-            None => 1,
-        };
+    // The dialogs need no engine; the prompt prints to stdout.
+    match action {
+        Action::AskPassword(message) => {
+            return match ask_password(&message) {
+                Some(answer) => {
+                    println!("{answer}");
+                    0
+                }
+                None => 1,
+            };
+        }
+        Action::Report { error, text } => {
+            show_message(&text, error);
+            return 0;
+        }
+        _ => {}
     }
 
     let engine = match Engine::detect() {
@@ -199,7 +220,7 @@ pub fn run(action: Action, password: &str) -> i32 {
             }
         }
         // Handled before the engine is needed.
-        Action::AskPassword => {}
+        Action::AskPassword(_) | Action::Report { .. } => {}
     }
 
     if failed {
@@ -520,16 +541,17 @@ fn crc_check(engine: &Engine, path: &Path) -> bool {
 /// The file manager menus call this instead of a system dialog tool:
 /// the window is a proper application window, so the window manager
 /// brings it to the front instead of leaving it behind whatever else is
-/// on screen.  The answer goes to stdout; an empty answer or a closed
-/// window means the user cancelled.
-fn ask_password() -> Option<String> {
+/// on screen.  `message` is shown above the entry - a wrong password on
+/// the previous try says so here.  The answer goes to stdout; an empty
+/// answer or a closed window means the user cancelled.
+fn ask_password(message: &str) -> Option<String> {
     use gtk4::prelude::*;
 
     gtk4::init().ok()?;
 
     let window = gtk4::Window::builder()
         .title("7zipShell")
-        .default_width(380)
+        .default_width(420)
         .resizable(false)
         .build();
 
@@ -539,8 +561,14 @@ fn ask_password() -> Option<String> {
     outer.set_margin_start(14);
     outer.set_margin_end(14);
 
-    let label = gtk4::Label::new(Some(&crate::i18n::t("Enter the password")));
+    let text = if message.trim().is_empty() {
+        crate::i18n::t("Enter the password")
+    } else {
+        message.to_string()
+    };
+    let label = gtk4::Label::new(Some(&text));
     label.set_xalign(0.0);
+    label.set_wrap(true);
     outer.append(&label);
 
     let entry = gtk4::PasswordEntry::new();
@@ -594,4 +622,60 @@ fn ask_password() -> Option<String> {
     loop_handle.run();
     let taken = std::mem::take(&mut *answer.borrow_mut());
     taken
+}
+
+/// The result of a menu action, in a window of its own.
+fn show_message(text: &str, error: bool) {
+    use gtk4::prelude::*;
+
+    if gtk4::init().is_err() {
+        eprintln!("7zipShell: {text}");
+        return;
+    }
+
+    let title = if error {
+        crate::i18n::t("7zipShell failed")
+    } else {
+        "7zipShell".to_string()
+    };
+    let window = gtk4::Window::builder()
+        .title(&title)
+        .default_width(520)
+        .resizable(false)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(14);
+    outer.set_margin_bottom(14);
+    outer.set_margin_start(14);
+    outer.set_margin_end(14);
+
+    let label = gtk4::Label::new(Some(text));
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    label.set_selectable(true);
+    outer.append(&label);
+
+    let ok = gtk4::Button::with_label(&crate::i18n::t("OK"));
+    ok.set_halign(gtk4::Align::End);
+    ok.add_css_class("suggested-action");
+    outer.append(&ok);
+    window.set_child(Some(&outer));
+    window.set_default_widget(Some(&ok));
+
+    let loop_handle = gtk4::glib::MainLoop::new(None, false);
+    {
+        let loop_handle = loop_handle.clone();
+        ok.connect_clicked(move |_| loop_handle.quit());
+    }
+    {
+        let loop_handle = loop_handle.clone();
+        window.connect_close_request(move |_| {
+            loop_handle.quit();
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+
+    window.present();
+    loop_handle.run();
 }

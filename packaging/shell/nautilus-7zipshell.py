@@ -87,14 +87,34 @@ def log(message):
         pass
 
 
-def report(title, body, error=False):
+def report(title, body, error=False, binary=None):
     """Shows the result of an action.
 
     A dialog is used rather than a notification: a notification is easy
-    to miss, and then the click looks like it did nothing at all.
+    to miss, and then the click looks like it did nothing at all.  The
+    dialog of the binary itself comes first: it is an application
+    window, which the window manager raises, while a system dialog tool
+    can be left behind other windows.
     """
     body = body.strip() or T("Done", "完成")
     log(f"{title}: {body}")
+
+    if binary:
+        args = [binary, "--report"]
+        if error:
+            args.append("--error")
+        args.append(body)
+        try:
+            subprocess.run(
+                args,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3600,
+            )
+            return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
     zenity = find_zenity()
     if zenity:
@@ -117,18 +137,20 @@ def report(title, body, error=False):
     # No zenity: the log is the only report there is.
 
 
-def ask_password(title, binary):
+def ask_password(title, binary, message):
     """Prompts for the password of an encrypted archive.
 
     The prompt of the binary itself comes first: it is a proper
     application window, which the window manager brings to the front,
     while a system dialog tool can end up behind other windows and
-    surface only much later.  Returns None when the user cancels.
+    surface only much later.  `message` is shown above the entry - it
+    says "wrong password" on a retry.  Returns None when the user
+    cancels.
     """
     log("asking for a password")
     try:
         done = subprocess.run(
-            [binary, "--ask-password"],
+            [binary, "--ask-password", message],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -196,22 +218,35 @@ def launch(binary, args, title, report_result=True):
             # An encrypted archive asks for a password, and keeps asking
             # until one works or the user cancels - the way the Windows
             # extension behaves.
+            message = T("Enter the password", "请输入密码")
             while code != 0 and "needs a password" in output:
-                password = ask_password(title, binary)
+                password = ask_password(title, binary, message)
                 if password is None:
-                    report(title, output, error=True)
+                    report(title, output, error=True, binary=binary)
                     return
                 output, code = run_once(binary, ["--password", password] + args)
+                # A retry that still asks means the password was wrong.
+                message = T("Wrong password - try again", "密码错误，请重试")
 
             if not report_result:
                 return
             if code == 0:
-                report(title, output)
+                report(title, output, binary=binary)
             else:
-                report(T("7zipShell failed", "7zipShell 出错"), output[-600:], error=True)
+                report(
+                    T("7zipShell failed", "7zipShell 出错"),
+                    output[-600:],
+                    error=True,
+                    binary=binary,
+                )
         except Exception as error:  # never lose a click without a word
             log(f"exception: {error!r}")
-            report(T("7zipShell failed", "7zipShell 出错"), repr(error), error=True)
+            report(
+                T("7zipShell failed", "7zipShell 出错"),
+                repr(error),
+                error=True,
+                binary=binary,
+            )
 
     threading.Thread(target=work, daemon=True).start()
 
