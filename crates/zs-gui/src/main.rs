@@ -34,5 +34,9 @@ fn main() {
     app.allow_multiple_instances(true);
     // Nothing is handed to GApplication as a file to open: the path goes
     // to the component through `init` instead.
-    app.with_args(Vec::new()).run::<app::AppModel>(initial);
+    // Pass just the program name as argv: GApplication would otherwise
+    // read the real arguments and treat a file name as an "open" request,
+    // which suppresses the activate handler that shows the window.
+    app.with_args(vec!["7zipShell".to_string()])
+        .run::<app::AppModel>(initial);
 }
