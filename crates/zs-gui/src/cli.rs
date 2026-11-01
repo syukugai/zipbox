@@ -12,8 +12,22 @@ use zs_engine::{EngineError, ExtractRequest, OverwriteMode, SimpleRequest};
 /// The actions the file manager menus use.  Anything else starts the GUI.
 pub enum Action {
     ExtractHere(Vec<PathBuf>),
+    /// The file manager's "Extract to..." - same as Extract Here for
+    /// now, since the dialog would need a GUI.
+    ExtractDialog(Vec<PathBuf>),
     Test(Vec<PathBuf>),
-    Crc { method: String, paths: Vec<PathBuf> },
+    Crc {
+        method: String,
+        paths: Vec<PathBuf>,
+    },
+    /// The file manager's "Add to archive" - compresses each path into
+    /// an archive of its own.
+    Add {
+        archive: PathBuf,
+        paths: Vec<PathBuf>,
+    },
+    /// Open a path in the GUI.
+    Open(PathBuf),
 }
 
 /// Reads the first argument as an action name.  Returns `None` when the
@@ -22,7 +36,18 @@ pub fn parse(args: &[String]) -> Option<Action> {
     let (first, rest) = args.split_first()?;
     match first.as_str() {
         "--extract-here" | "-e" => Some(Action::ExtractHere(paths(rest))),
+        "--extract-dialog" => Some(Action::ExtractDialog(paths(rest))),
         "--test" | "-t" => Some(Action::Test(paths(rest))),
+        "--add-dialog" | "--add-quick" => {
+            // The archive name comes from the first path.
+            let (first, rest) = rest.split_first()?;
+            let archive = PathBuf::from(first);
+            Some(Action::Add {
+                archive,
+                paths: paths(rest),
+            })
+        }
+        "--open" => Some(Action::Open(PathBuf::from(rest.first()?))),
         "--crc" | "-h" => {
             let (method, files) = rest.split_first()?;
             Some(Action::Crc {
@@ -57,12 +82,32 @@ pub fn run(action: Action) -> i32 {
                 }
             }
         }
+        Action::ExtractDialog(archives) => {
+            // No GUI dialog from here: extract each archive where it is,
+            // which is what the file manager's "Extract to..." means.
+            for archive in &archives {
+                if !extract_here(&engine, archive) {
+                    failed = true;
+                }
+            }
+        }
         Action::Test(archives) => {
             for archive in &archives {
                 if !test(&engine, archive) {
                     failed = true;
                 }
             }
+        }
+        Action::Add { archive, paths } => {
+            if !add(&engine, &archive, &paths) {
+                failed = true;
+            }
+        }
+        Action::Open(path) => {
+            // Hand the path to the GUI by running it again without the
+            // action: the GUI is a separate process.
+            let gui = std::env::current_exe().unwrap_or_else(|_| "7zipShell".into());
+            let _ = std::process::Command::new(gui).arg(&path).spawn();
         }
         Action::Crc { method, paths } => {
             for path in &paths {
@@ -184,6 +229,37 @@ fn crc(engine: &Engine, method: &str, path: &Path) -> bool {
         }
         Err(error) => {
             report(&error, path);
+            false
+        }
+    }
+}
+
+/// Compresses the given paths into one archive.
+fn add(engine: &Engine, archive: &Path, paths: &[PathBuf]) -> bool {
+    if paths.is_empty() {
+        eprintln!("7zipShell: nothing to compress");
+        return false;
+    }
+    let mut request = zs_engine::CompressRequest::new(archive);
+    request.items = paths
+        .iter()
+        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect();
+    request.working_dir = paths
+        .first()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    println!(
+        "compressing {} item(s) into {}",
+        paths.len(),
+        archive.display()
+    );
+    match engine.compress(&request, &mut |_update| (), &Default::default()) {
+        Ok(_) => {
+            println!("  done");
+            true
+        }
+        Err(error) => {
+            report(&error, archive);
             false
         }
     }
