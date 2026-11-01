@@ -143,11 +143,6 @@ where
             },
             &CancelToken::new(),
         );
-        eprintln!(
-            "DBG extract done: ok={} err={:?}",
-            result.is_ok(),
-            result.as_ref().err()
-        );
         match result {
             Ok(_) => JobResult::Extracted { target, count },
             Err(error) => JobResult::Failed {

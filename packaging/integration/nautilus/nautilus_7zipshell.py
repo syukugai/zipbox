@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 """7zipShell integration for Nautilus (GNOME Files).
 
-Adds a top-level "7zipShell" menu to the file context menu with compression,
-extraction, test and checksum actions.  The heavy lifting is done by the
-7zipShell binary so the extension stays a thin launcher.
+Adds a single "7zipShell" submenu to the file context menu.  Each item runs
+the 7zipShell binary in command line mode and then reports the result in a
+dialog, because a command line action has no window of its own: without the
+dialog a click would look like it did nothing.
 
-Installed to ~/.local/share/nautilus-python/extensions/ by
-packaging/install-file-manager-integration.sh.
+The work runs on a background thread, so a long extraction never blocks the
+file manager.
 """
 
 import os
 import shutil
 import subprocess
+import threading
 
 import gi
 
 gi.require_version("Nautilus", "4.0")
 from gi.repository import GObject, Nautilus  # noqa: E402
 
-# Replaced with the resolved binary path by the installer.
-BINARY = "@BINARY@"
-# Optional private library directory (a development build may need it).
-LIBDIR = "@LIBDIR@"
+BINARY = "/usr/bin/7zipShell"
+LOG = os.path.expanduser("~/.cache/7zipShell/menu.log")
 
 LANG = os.environ.get("LANGUAGE", os.environ.get("LANG", "")).lower()
 ZH = LANG.startswith("zh")
@@ -32,166 +32,160 @@ def T(english, chinese):
 
 
 def find_binary():
-    env = os.environ.get("SEVENZIP_GUI_BIN")
-    candidates = [env, BINARY]
-    which = shutil.which("7zipShell")
-    if which:
-        candidates.append(which)
-    candidates.extend([
-        "/usr/bin/7zipShell",
-        "/usr/local/bin/7zipShell",
-        os.path.expanduser("~/.local/bin/7zipShell"),
-    ])
-    for candidate in candidates:
+    """The packaged binary, or a development build when running from source."""
+    for candidate in (BINARY, shutil.which("7zipShell")):
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
 
 
-def child_environment():
-    env = os.environ.copy()
-    if LIBDIR and os.path.isdir(LIBDIR):
-        old = env.get("LD_LIBRARY_PATH", "")
-        env["LD_LIBRARY_PATH"] = LIBDIR + (":" + old if old else "")
-    return env
-
-
-def launch(binary, args):
+def log(message):
+    """Keep a log of what the menu did, for when a dialog is missed."""
     try:
-        subprocess.Popen(
-            [binary, *args],
-            start_new_session=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=child_environment(),
-        )
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as handle:
+            handle.write(message + "\n")
     except OSError:
         pass
 
 
+def report(title, body, error=False):
+    """Show the result of an action.
+
+    A dialog is used rather than a notification: a notification is easy to
+    miss (and can be switched off), and then the click looks like it did
+    nothing at all.
+    """
+    body = body.strip() or T("Done", "完成")
+    log(f"{title}: {body}")
+
+    zenity = shutil.which("zenity")
+    if zenity:
+        try:
+            subprocess.run(
+                [
+                    zenity,
+                    "--error" if error else "--info",
+                    f"--title={title}",
+                    f"--text={body}",
+                    "--no-wrap",
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return
+        except OSError:
+            pass
+
+    try:
+        subprocess.run(
+            ["notify-send", "--app-name=7zipShell", "--icon=archive", title, body],
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def launch(binary, args):
+    """Run 7zipShell without blocking the file manager, then report."""
+
+    def work():
+        try:
+            result = subprocess.run(
+                [binary, *args],
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+            )
+        except Exception as error:  # noqa: BLE001 - show the user anything
+            report(T("7zipShell failed", "7zipShell 出错"), str(error), error=True)
+            return
+
+        output = "\n".join(
+            part.strip()
+            for part in (result.stdout, result.stderr)
+            if part and part.strip()
+        )
+        if result.returncode == 0:
+            report("7zipShell", output[-600:])
+        else:
+            report(T("7zipShell failed", "7zipShell 出错"), output[-600:], error=True)
+
+    threading.Thread(target=work, daemon=True).start()
+
+
 ARCHIVE_SUFFIXES = {
     "7z", "zip", "rar", "tar", "gz", "tgz", "bz2", "xz", "lzma",
-    "cab", "iso", "wim", "001", "z", "lz", "zst", "arj", "lzh",
+    "cab", "iso", "wim", "zst", "lz4", "arj", "lzh",
 }
 
 
 def is_archive(path):
     name = os.path.basename(path).lower()
-    if name.endswith(".7z.001") or ".part1.rar" in name:
-        return True
-    return name.rsplit(".", 1)[-1] in ARCHIVE_SUFFIXES
+    return "." in name and name.rsplit(".", 1)[1] in ARCHIVE_SUFFIXES
 
 
-class SevenZipShellProvider(GObject.GObject, Nautilus.MenuProvider):
-    # GType names must start with a letter; the module name is not part of
-    # it, but PyGObject derives it when this is missing.
-    __gtype_name__ = "SevenZipShellProvider"
+class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
+    """One menu: extract, compress, test."""
 
-    def _paths(self, files):
-        paths = []
-        for file_info in files:
-            location = file_info.get_location()
-            if not location or location.get_uri_scheme() != "file":
-                continue
-            path = location.get_path()
-            if path:
-                paths.append(path)
-        return paths
-
-    def _menu_item(self, name, label, icon, callback):
-        item = Nautilus.MenuItem(
-            name="7zipShell::%s" % name, label=label, tip=label, icon=icon
-        )
-        item.connect("activate", callback)
-        return item
+    def __init__(self):
+        super().__init__()
+        log(f"provider created id={id(self)}")
 
     def get_file_items(self, *args):
+        if args[-1]:
+            log(f"menu requested for {len(args[-1])} file(s)")
+        # Nautilus 4 calls get_file_items(files), older versions
+        # get_file_items(window, files).
         files = args[-1]
-        paths = self._paths(files)
+        paths = [f.get_location().get_path() for f in files]
+        paths = [p for p in paths if p]
         if not paths:
             return []
+
         binary = find_binary()
         if not binary:
             return []
 
-        archives = [path for path in paths if is_archive(path)]
+        archives = [p for p in paths if is_archive(p)]
+
         submenu = Nautilus.Menu()
 
         if archives:
-            submenu.append_item(self._menu_item(
-                "ExtractHere", T("Extract Here", "解压到当前文件夹"),
-                "archive-extract",
-                lambda _item: launch(binary, ["--extract-here", *archives])))
-            submenu.append_item(self._menu_item(
-                "ExtractTo", T("Extract to...", "解压到..."),
-                "folder-open",
-                lambda _item: launch(binary, ["--extract-dialog", *archives])))
-            submenu.append_item(self._menu_item(
-                "TestArchive", T("Test Archive", "测试压缩包"),
-                "dialog-information",
-                lambda _item: launch(binary, ["--test", *archives])))
+            submenu.append_item(self._item(
+                "extract-here",
+                T("Extract Here", "解压到当前文件夹"),
+                lambda _i: launch(binary, ["--extract-here", *archives])))
+            submenu.append_item(self._item(
+                "extract-to",
+                T("Extract to...", "解压到..."),
+                lambda _i: launch(binary, ["--extract-dialog", *archives])))
 
-        submenu.append_item(self._menu_item(
-            "AddToArchive", T("Add to Archive...", "添加到压缩包..."),
-            "package-x-generic",
-            lambda _item: launch(binary, ["--add-dialog", *paths])))
-        submenu.append_item(self._menu_item(
-            "AddQuick", T("Compress Here", "压缩到当前文件夹"),
-            "document-save",
-            lambda _item: launch(binary, ["--add-quick", *paths])))
+        submenu.append_item(self._item(
+            "compress",
+            T("Compress...", "压缩..."),
+            lambda _i: launch(binary, ["--add-dialog", *paths])))
 
-        crc_menu = Nautilus.Menu()
-        for method, label in (("CRC32", "CRC32"), ("SHA1", "SHA-1"),
-                              ("SHA256", "SHA-256")):
-            crc_menu.append_item(self._menu_item(
-                "CRC" + method, label, "edit-copy",
-                lambda _item, m=method: launch(binary, ["--crc", m, *paths])))
-        crc_item = Nautilus.MenuItem(
-            name="7zipShell::CRC", label=T("CRC SHA", "CRC 校验值"),
-            tip=T("Compute checksums", "计算校验值"), icon="edit-copy")
-        crc_item.set_submenu(crc_menu)
-        submenu.append_item(crc_item)
-
-        submenu.append_item(self._menu_item(
-            "Open", T("Open in 7zipShell", "在 7zipShell 中打开"),
-            "system-file-manager",
-            lambda _item: launch(binary, ["--open", paths[0]])))
+        if archives:
+            submenu.append_item(self._item(
+                "test",
+                T("Test Archive", "测试压缩包"),
+                lambda _i: launch(binary, ["--test", *archives])))
 
         top = Nautilus.MenuItem(
-            name="7zipShell::Menu", label="7zipShell",
-            tip=T("Compress or extract with 7zipShell",
-                  "使用 7zipShell 压缩或解压"),
-            icon="package-x-generic")
+            name="SevenZipShell::top",
+            label="7zipShell",
+            tip=T("Compress or extract with 7zipShell", "用 7zipShell 压缩或解压"),
+        )
         top.set_submenu(submenu)
         return [top]
 
-    def get_background_items(self, *args):
-        current_folder = args[-1]
-        location = current_folder.get_location()
-        if not location or location.get_uri_scheme() != "file":
-            return []
-        path = location.get_path()
-        if not path:
-            return []
-        binary = find_binary()
-        if not binary:
-            return []
-
-        submenu = Nautilus.Menu()
-        submenu.append_item(self._menu_item(
-            "BackgroundAdd", T("Add This Folder to Archive...",
-                               "将此文件夹添加到压缩包..."),
-            "package-x-generic",
-            lambda _item: launch(binary, ["--add-dialog", path])))
-        submenu.append_item(self._menu_item(
-            "BackgroundQuick", T("Compress This Folder Here",
-                                 "在此处压缩此文件夹"),
-            "document-save",
-            lambda _item: launch(binary, ["--add-quick", path])))
-
-        top = Nautilus.MenuItem(
-            name="7zipShell::BackgroundMenu", label="7zipShell",
-            tip=T("Compress this folder", "压缩此文件夹"),
-            icon="package-x-generic")
-        top.set_submenu(submenu)
-        return [top]
+    def _item(self, name, label, callback):
+        item = Nautilus.MenuItem(
+            name=f"SevenZipShell::{name}",
+            label=label,
+        )
+        item.connect("activate", callback)
+        return item

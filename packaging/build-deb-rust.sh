@@ -70,20 +70,12 @@ sed 's|@BINARY@|/usr/bin/7zipShell|g' \
     "$ROOT/packaging/7zipShell.desktop" \
     > "$STAGE/usr/share/applications/7zipShell.desktop"
 
-# File manager integration: a Dolphin service menu and a Nautilus
-# extension, both optional.
-if [ -f "$ROOT/packaging/integration/dolphin/7zipShell.desktop" ]; then
-    mkdir -p "$STAGE/usr/share/kio/servicemenus"
-    sed 's|@BINARY@|/usr/bin/7zipShell|g' \
-        "$ROOT/packaging/integration/dolphin/7zipShell.desktop" \
-        > "$STAGE/usr/share/kio/servicemenus/7zipShell.desktop"
-fi
-if [ -f "$ROOT/packaging/integration/nautilus/nautilus_7zipshell.py" ]; then
-    mkdir -p "$STAGE/usr/share/nautilus-python/extensions"
-    sed -e 's|@BINARY@|/usr/bin/7zipShell|g' -e 's|@LIBDIR@||g' \
-        "$ROOT/packaging/integration/nautilus/nautilus_7zipshell.py" \
-        > "$STAGE/usr/share/nautilus-python/extensions/nautilus_7zipshell.py"
-fi
+# File manager menus are deliberately not installed: the Nautilus python
+# extension and the Dolphin service menu both put a second "7zipShell"
+# entry in the context menu and ran commands whose output went nowhere.
+# Double clicking an archive still opens 7zipShell through the desktop
+# entry above.  The sources stay under packaging/integration/ for when
+# they are wanted again.
 
 gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/7zipshell/README.md.gz"
 install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/7zipshell/copyright"
@@ -113,7 +105,7 @@ Section: utils
 Priority: optional
 Architecture: $ARCH
 Depends: $SHLIBS
-Recommends: python3-nautilus, gir1.2-nautilus-4.0, kio, desktop-file-utils
+Recommends: desktop-file-utils
 Installed-Size: $SIZE
 Maintainer: syukugai <syukugai@hotmail.com>
 Homepage: https://gitee.com/syukugai/7zipShell
