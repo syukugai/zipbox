@@ -275,7 +275,8 @@ impl AppModel {
             JobResult::Failed { error, context } => {
                 if error.is_password_related() {
                     self.set_status(t("Password required"));
-                    let request = match std::mem::replace(&mut self.pending, Pending::Nothing) {
+                    let old_pending = std::mem::replace(&mut self.pending, Pending::Nothing);
+                    let request = match old_pending {
                         Pending::Open(side, path) => PasswordRequest::Open { side, path },
                         Pending::List {
                             side,
