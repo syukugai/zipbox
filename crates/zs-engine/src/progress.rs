@@ -170,9 +170,10 @@ pub fn sanitize_line(raw: &[u8]) -> String {
 }
 
 /// `"  35%  12 + folder\\file.txt"` while adding,
-/// `"  35%   3 - folder\\file.txt"` while extracting.
+/// `"  35%   3 - folder\\file.txt"` while extracting,
+/// `"  16% - 55912.mp4"` on 7-Zip 26.x, which dropped the counter.
 ///
-/// The layout is `<percent>% <counter> [+-] <name>`; the counter and the
+/// The layout is `<percent>% [counter] [+-] <name>`; the counter and the
 /// marker are not part of the name.
 fn parse_progress(line: &str) -> Option<Progress> {
     let trimmed = line.trim_start();
@@ -182,11 +183,16 @@ fn parse_progress(line: &str) -> Option<Progress> {
         return None;
     }
 
-    // The counter is required: without it this is not a progress line.
+    // The counter before the name is optional: older builds printed one
+    // ("8% 1 - name"), 7-Zip 26.x goes straight to the marker.  A first
+    // word that is not a number is part of the name.
     let rest = trimmed[percent_end + 1..].trim_start();
-    let counter_end = rest.find(char::is_whitespace)?;
-    let _counter = rest[..counter_end].parse::<u64>().ok()?;
-    let mut name = rest[counter_end..].trim_start();
+    let mut name = rest;
+    if let Some(counter_end) = rest.find(char::is_whitespace) {
+        if rest[..counter_end].parse::<u64>().is_ok() {
+            name = rest[counter_end..].trim_start();
+        }
+    }
 
     // Optional +/- marker between the counter and the name.
     if let Some(stripped) = name.strip_prefix('+') {
@@ -334,6 +340,43 @@ mod tests {
             Event::Progress(p) => {
                 assert_eq!(p.percent, 5);
                 assert_eq!(p.file, "dir/file.bin");
+            }
+            other => panic!("expected progress, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn progress_without_the_counter_is_parsed() {
+        // 7-Zip 26.x dropped the counter: "16% - name" where older
+        // builds printed "8% 1 - name".  Both must report progress.
+        let events = events_of(&[b"  8% 1 - a/b.txt"]);
+        match &events[0] {
+            Event::Progress(p) => {
+                assert_eq!(p.percent, 8);
+                assert_eq!(p.file, "a/b.txt");
+            }
+            other => panic!("expected progress, got {other:?}"),
+        }
+        let events = events_of(&[b"  16% - 55912.mp4"]);
+        match &events[0] {
+            Event::Progress(p) => {
+                assert_eq!(p.percent, 16);
+                assert_eq!(p.file, "55912.mp4");
+            }
+            other => panic!("expected progress, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn progress_without_counter_survives_the_redraw() {
+        // The real stream of 7-Zip 26.x: one line, repainted in place
+        // with backspaces, never ended by a newline.
+        let raw = b"  0%\x08\x08\x08\x08    \x08\x08\x08\x08 16% - 55912.mp4";
+        let events = events_of(&[raw]);
+        match &events[0] {
+            Event::Progress(p) => {
+                assert_eq!(p.percent, 16);
+                assert_eq!(p.file, "55912.mp4");
             }
             other => panic!("expected progress, got {other:?}"),
         }
