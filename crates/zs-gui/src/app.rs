@@ -10,7 +10,7 @@ use gtk4::pango;
 use gtk4::prelude::*;
 use relm4::prelude::*;
 
-use zs_engine::args::{CompressRequest, ExtractRequest, ListRequest, OverwriteMode};
+use zs_engine::args::{CompressRequest, ExtractRequest, ListRequest, OverwriteMode, SimpleRequest};
 use zs_engine::job::Engine;
 use zs_engine::ArchiveEntry;
 
@@ -49,6 +49,15 @@ pub enum OptionsUpdate {
 /// gesture on the view.  `None` when the last click was not on a row.
 type RowHit = std::rc::Rc<std::cell::Cell<Option<u32>>>;
 
+/// What a cell needs to start a drag: the row it shows, the selection
+/// and the archive the panel has open, if any.
+#[derive(Clone)]
+struct RowDrag {
+    hit: RowHit,
+    selection: gtk::MultiSelection,
+    origin: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>>,
+}
+
 /// One dragged row: a real file, or an entry of an open archive.
 #[derive(Debug, Clone)]
 pub enum DropItem {
@@ -79,6 +88,10 @@ enum Pending {
     /// shared password is asked only once.
     ExtractBatch {
         remaining: Vec<(ExtractRequest, PathBuf)>,
+    },
+    /// Selected archives still to test, run one after another.
+    TestBatch {
+        remaining: Vec<PathBuf>,
     },
 }
 
@@ -174,6 +187,16 @@ pub enum Msg {
     FocusList(Side),
 
     ExtractSelected,
+    /// The quick extract of the shell extension: unpack here, or into a
+    /// folder named after the archive, without a dialog.
+    ExtractQuick {
+        into_own_folder: bool,
+    },
+    /// The quick add of the shell extension: pack the selection into
+    /// "<name>.7z" or "<name>.zip" without a dialog.
+    AddQuick {
+        zip: bool,
+    },
     /// Extract whole archives - one per selected file - into folders
     /// named after each archive.  Used when the user selects archive
     /// files in a folder rather than entries inside one archive.
@@ -252,8 +275,8 @@ struct PanelWidgets {
     /// The view mode the grid was built for, so the factory is not
     /// rebuilt on every message.
     applied_view: std::cell::Cell<u8>,
-    /// The row the right-click landed on.
-    hit: RowHit,
+    /// The drag wiring of the cells.
+    drag: RowDrag,
     count: gtk::Label,
     selected_size: gtk::Label,
     item_size: gtk::Label,
@@ -489,6 +512,28 @@ impl AppModel {
         self.pending = Pending::ExtractBatch { remaining: queue };
         self.cancel = Some(jobs::extract(notifier(sender), engine, request, target));
         self.set_status(t("Extracting..."));
+    }
+
+    /// Starts the next archive of a test run, or stops when the queue is
+    /// empty.
+    fn test_next(
+        &mut self,
+        mut queue: Vec<PathBuf>,
+        engine: Engine,
+        sender: &ComponentSender<Self>,
+    ) {
+        let Some(archive) = queue.first().cloned() else {
+            self.pending = Pending::Nothing;
+            return;
+        };
+        queue.remove(0);
+        self.pending = Pending::TestBatch { remaining: queue };
+        let request = SimpleRequest {
+            archive,
+            ..Default::default()
+        };
+        self.cancel = Some(jobs::simple(notifier(sender), engine, request, "test"));
+        self.set_status(t("Testing the archive..."));
     }
 
     fn set_status(&mut self, text: impl Into<String>) {
@@ -769,13 +814,16 @@ impl AppModel {
 
             JobResult::Extracted { target, count } => {
                 // More archives waiting in a batch?  Run the next one.
+                // The last one falls through, so the panel is listed
+                // again and the extracted files show up.
                 if let Pending::ExtractBatch { remaining } =
                     std::mem::replace(&mut self.pending, Pending::Nothing)
                 {
-                    if let Some(engine) = self.engine.clone() {
-                        let queue = remaining;
-                        self.extract_next_in_batch(queue, engine, sender);
-                        return;
+                    if !remaining.is_empty() {
+                        if let Some(engine) = self.engine.clone() {
+                            self.extract_next_in_batch(remaining, engine, sender);
+                            return;
+                        }
                     }
                 }
                 self.set_status(tr_format(
@@ -798,6 +846,18 @@ impl AppModel {
             }
 
             JobResult::Done { message } => {
+                if let Pending::TestBatch { remaining } =
+                    std::mem::replace(&mut self.pending, Pending::Nothing)
+                {
+                    if !remaining.is_empty() {
+                        if let Some(engine) = self.engine.clone() {
+                            self.test_next(remaining, engine, sender);
+                            return;
+                        }
+                    }
+                    self.set_status(t("The archive was tested"));
+                    return;
+                }
                 self.set_status(message);
                 sender.input(Msg::Refresh(self.active));
             }
@@ -861,6 +921,7 @@ impl AppModel {
                             self.pending = Pending::ExtractBatch { remaining };
                             PasswordRequest::Extract { request, target }
                         }
+                        Pending::TestBatch { .. } => return,
                         Pending::Nothing => return,
                     };
                     sender.input(Msg::AskPassword(Box::new(request)));
@@ -1268,6 +1329,14 @@ impl Component for AppModel {
                 Command::Add => sender.input(Msg::CompressSelected),
                 Command::Extract => sender.input(Msg::ExtractSelected),
                 Command::Test => sender.input(Msg::TestArchive),
+                Command::AddSevenZip => sender.input(Msg::AddQuick { zip: false }),
+                Command::AddZip => sender.input(Msg::AddQuick { zip: true }),
+                Command::ExtractHere => sender.input(Msg::ExtractQuick {
+                    into_own_folder: false,
+                }),
+                Command::ExtractToName => sender.input(Msg::ExtractQuick {
+                    into_own_folder: true,
+                }),
                 Command::Quit => root.close(),
                 Command::Theme => sender.input(Msg::ToggleTheme),
                 Command::Help => show_about(root, false),
@@ -1431,6 +1500,105 @@ impl Component for AppModel {
                 request.overwrite = OverwriteMode::AutoRenameExisting;
 
                 crate::extract_dialog::show_extract_dialog(root, request, sender.clone());
+            }
+
+            Msg::ExtractQuick { into_own_folder } => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let panel = self.active();
+                // Inside an open archive the selection says which entries
+                // to unpack; in a folder the selection names the archives.
+                let (archives, items) = match &panel.archive {
+                    Some(archive) => (vec![archive.clone()], panel.selected.clone()),
+                    None => (
+                        panel
+                            .selected
+                            .iter()
+                            .filter(|name| is_archive_name(name))
+                            .map(|name| panel.folder.join(name))
+                            .filter(|path| path.is_file())
+                            .collect::<Vec<_>>(),
+                        Vec::new(),
+                    ),
+                };
+                if archives.is_empty() {
+                    self.set_status(t("Select something to extract"));
+                    return;
+                }
+                if !panel.password.is_empty() {
+                    self.remembered_password = Some(panel.password.clone());
+                }
+                let queue: Vec<(ExtractRequest, PathBuf)> = archives
+                    .iter()
+                    .map(|archive| {
+                        let parent = archive
+                            .parent()
+                            .map(Path::to_path_buf)
+                            .unwrap_or_else(|| PathBuf::from("."));
+                        let target = if into_own_folder {
+                            archive
+                                .file_stem()
+                                .map(|stem| parent.join(stem.to_string_lossy().to_string()))
+                                .unwrap_or_else(|| parent.clone())
+                        } else {
+                            parent
+                        };
+                        let mut request = ExtractRequest::new(archive, &target);
+                        request.items = items.clone();
+                        request.restore_paths = true;
+                        request.overwrite = OverwriteMode::Overwrite;
+                        (request, target)
+                    })
+                    .collect();
+                self.extract_next_in_batch(queue, engine, &sender);
+            }
+
+            Msg::AddQuick { zip } => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let panel = self.active();
+                if panel.is_archive() {
+                    self.set_status(t("Close the archive first"));
+                    return;
+                }
+                if panel.selected.is_empty() {
+                    self.set_status(t("Select something to compress"));
+                    return;
+                }
+                let files: Vec<PathBuf> = panel
+                    .selected
+                    .iter()
+                    .map(|name| panel.folder.join(name))
+                    .collect();
+                // The name of the archive comes from the first item
+                // without its extension, like the shell extension names it.
+                let base = Path::new(panel.selected[0].trim_end_matches('/'))
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| panel.selected[0].clone());
+                let extension = if zip { "zip" } else { "7z" };
+                let archive = panel.folder.join(format!("{base}.{extension}"));
+                let folder = files
+                    .first()
+                    .and_then(|path| path.parent().map(Path::to_path_buf))
+                    .unwrap_or_else(jobs::home);
+
+                let mut request = CompressRequest::new(&archive);
+                request.format = extension.to_string();
+                request.items = files
+                    .iter()
+                    .filter_map(|path| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .collect();
+                request.working_dir = Some(folder);
+                request.password = self.remembered_password.clone().unwrap_or_default();
+
+                self.pending = Pending::Compress(request.clone());
+                self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
+                self.set_status(t("Compressing..."));
             }
 
             Msg::ExtractArchives(archives) => {
@@ -1963,17 +2131,30 @@ impl Component for AppModel {
                     return;
                 };
                 let panel = self.active();
-                let Some(archive) = panel.archive.clone() else {
-                    self.set_status(t("Open an archive first"));
+                if let Some(archive) = panel.archive.clone() {
+                    let request = SimpleRequest {
+                        archive,
+                        password: panel.password.clone(),
+                        ..Default::default()
+                    };
+                    jobs::simple(notifier(&sender), engine, request, "test");
+                    self.set_status(t("Testing the archive..."));
                     return;
-                };
-                let request = zs_engine::SimpleRequest {
-                    archive,
-                    password: panel.password.clone(),
-                    ..Default::default()
-                };
-                jobs::simple(notifier(&sender), engine, request, "test");
-                self.set_status(t("Testing the archive..."));
+                }
+                // A folder: the selected archives are tested, one after
+                // another, the way the shell extension does it.
+                let queue: Vec<PathBuf> = panel
+                    .selected
+                    .iter()
+                    .filter(|name| is_archive_name(name))
+                    .map(|name| panel.folder.join(name))
+                    .filter(|path| path.is_file())
+                    .collect();
+                if queue.is_empty() {
+                    self.set_status(t("Select something to test"));
+                    return;
+                }
+                self.test_next(queue, engine, &sender);
             }
 
             Msg::OpenSelected => {
@@ -2090,6 +2271,11 @@ impl Component for AppModel {
                         if let Some(engine) = self.engine.clone() {
                             self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                         }
+                    }
+                    Pending::TestBatch { .. } => {
+                        // A test that stopped for a password stays
+                        // stopped: running the rest would ask again
+                        // without the user having asked for it.
                     }
                     Pending::Nothing => {}
                 }
@@ -2295,11 +2481,15 @@ impl AppModel {
             selected.len() == 1 && !selected[0].is_dir
         };
         match command {
-            Command::Add => !panel.is_archive() && !panel.selected.is_empty(),
-            Command::Extract => {
+            Command::Add | Command::AddSevenZip | Command::AddZip => {
+                !panel.is_archive() && !panel.selected.is_empty()
+            }
+            Command::Extract | Command::ExtractHere | Command::ExtractToName => {
                 panel.is_archive() || panel.selected.iter().any(|name| is_archive_name(name))
             }
-            Command::Test => panel.is_archive(),
+            Command::Test => {
+                panel.is_archive() || panel.selected.iter().any(|name| is_archive_name(name))
+            }
             Command::Delete => !panel.selected.is_empty(),
             Command::Rename | Command::View | Command::Edit | Command::Properties => {
                 panel.focused.is_some()
@@ -2322,12 +2512,12 @@ impl AppModel {
 
 /// One cell of the icon views: the icon with the name under it when the
 /// buttons are large, beside it when they are small.
-/// Notes which row a right-click pressed on, for the menu gesture of
-/// the view: the list item is live, so the row it holds is the row the
-/// cell shows at click time.
-fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, hit: &RowHit) {
+/// Wires one cell: a right-click notes the row for the menu, and a drag
+/// starts from the row itself, so the row under the pointer is the one
+/// that is dragged even before the list has selected it.
+fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, drag: &RowDrag) {
     let row = item.clone();
-    let hit = hit.clone();
+    let hit = drag.hit.clone();
     let click = gtk::GestureClick::new();
     click.set_button(3);
     click.connect_pressed(move |_, _, _, _| {
@@ -2339,11 +2529,33 @@ fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, hit: &RowH
         });
     });
     widget.add_controller(click);
+
+    let row = item.clone();
+    let selection = drag.selection.clone();
+    let origin = drag.origin.clone();
+    let source = gtk::DragSource::new();
+    source.set_actions(gtk4::gdk::DragAction::COPY);
+    source.connect_prepare(move |_, _, _| {
+        let position = row.position();
+        let known = (position != u32::MAX).then_some(position);
+        if let Some(position) = known {
+            // A drag of one row that is not part of the selection acts
+            // on that row.
+            if !selection.is_selected(position) {
+                // The row under the pointer becomes the selection: the
+                // rows selected before are not dragged along.
+                selection.unselect_all();
+                selection.select_item(position, false);
+            }
+        }
+        drag_payload(&selection, &origin.borrow(), known)
+    });
+    widget.add_controller(source);
 }
 
-fn grid_factory(large: bool, hit: &RowHit) -> gtk::SignalListItemFactory {
+fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
-    let hit = hit.clone();
+    let drag = drag.clone();
     factory.connect_setup(move |_, item| {
         let image = gtk::Image::new();
         image.set_pixel_size(if large { 48 } else { 16 });
@@ -2375,7 +2587,7 @@ fn grid_factory(large: bool, hit: &RowHit) -> gtk::SignalListItemFactory {
 
         if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
             item.set_child(Some(&outer));
-            remember_row(item, &outer, &hit);
+            remember_row(item, &outer, &drag);
         }
     });
     factory.connect_bind(move |_, item| {
@@ -2458,7 +2670,7 @@ fn apply_view_mode(widgets: &PanelWidgets, mode: u8) {
         // the size decision in one place.
         widgets
             .grid
-            .set_factory(Some(&grid_factory(mode == 0, &widgets.hit)));
+            .set_factory(Some(&grid_factory(mode == 0, &widgets.drag)));
     }
     widgets.name_column.set_visible(true);
     widgets.size_column.set_visible(!icons && mode == 3);
@@ -3231,12 +3443,18 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     // The view sorts through its own sorter; the model below applies it.
     let sorting = gtk::SortListModel::new(Some(store.clone()), None::<gtk::Sorter>);
     let selection = gtk::MultiSelection::new(Some(sorting.clone()));
+    let drag_origin = std::rc::Rc::new(std::cell::RefCell::new(None::<PathBuf>));
+    let drag = RowDrag {
+        hit: hit.clone(),
+        selection: selection.clone(),
+        origin: drag_origin.clone(),
+    };
 
     let view = gtk::ColumnView::new(Some(selection.clone()));
     view.set_hexpand(true);
     view.set_vexpand(true);
 
-    let name_column = text_column(&t("Name"), 0.0, &hit, |item: &FileItem| {
+    let name_column = text_column(&t("Name"), 0.0, &drag, |item: &FileItem| {
         let mut name = item.name();
         if item.is_dir() && name != ".." {
             name.push('/');
@@ -3245,7 +3463,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     });
     name_column.set_sorter(Some(&column_sorter(0)));
 
-    let size_column = text_column(&t("Size"), 1.0, &hit, |item: &FileItem| {
+    let size_column = text_column(&t("Size"), 1.0, &drag, |item: &FileItem| {
         if item.is_dir() {
             String::new()
         } else {
@@ -3254,10 +3472,12 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     });
     size_column.set_sorter(Some(&column_sorter(3)));
 
-    let extension_column = text_column(&t("Type"), 0.0, &hit, |item: &FileItem| item.kind());
+    let extension_column = text_column(&t("Type"), 0.0, &drag, |item: &FileItem| item.kind());
     extension_column.set_sorter(Some(&column_sorter(1)));
 
-    let time_column = text_column(&t("Modified"), 0.0, &hit, |item: &FileItem| item.modified());
+    let time_column = text_column(&t("Modified"), 0.0, &drag, |item: &FileItem| {
+        item.modified()
+    });
     time_column.set_sorter(Some(&column_sorter(2)));
 
     // A click on a header changes the view's sorter; the model keeps up
@@ -3311,7 +3531,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
 
     // The icon modes share the model and the selection with the list:
     // switching the view keeps what is selected.
-    let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory(true, &hit)));
+    let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory(true, &drag)));
     grid.set_min_columns(1);
     grid.set_max_columns(16);
 
@@ -3521,24 +3741,14 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         }
     }
     // ---- drag and drop ------------------------------------------------
-    // Rows drag out as file references: real paths double as
-    // `text/uri-list` for other programs, entries of an open archive go
-    // to the other panel.  Files dropped onto the panel join the folder
-    // or the archive it shows.
-    let drag_origin = std::rc::Rc::new(std::cell::RefCell::new(None::<PathBuf>));
+    // Rows drag out as file references (see `remember_row`): real paths
+    // double as `text/uri-list` for other programs, entries of an open
+    // archive go to the other panel.  Files dropped onto the panel join
+    // the folder or the archive it shows.
     for widget in [
         view.clone().upcast::<gtk::Widget>(),
         grid.clone().upcast::<gtk::Widget>(),
     ] {
-        let source = gtk::DragSource::new();
-        source.set_actions(gtk4::gdk::DragAction::COPY);
-        {
-            let selection = selection.clone();
-            let origin = drag_origin.clone();
-            source.connect_prepare(move |_, _, _| drag_payload(&selection, &origin.borrow()));
-        }
-        widget.add_controller(source);
-
         let drop = gtk::DropTarget::new(
             gtk4::gdk::FileList::static_type(),
             gtk4::gdk::DragAction::COPY,
@@ -3580,7 +3790,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     // The entries act on the selection; a press on a row that is not
     // selected makes that row the selection first, the way the file
     // managers do.  The cells noted the row on the way up.
-    let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu()));
+    let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu(None)));
     context.set_parent(&stack);
     {
         let sender = sender.clone();
@@ -3591,12 +3801,24 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         right.set_button(3);
         right.connect_pressed(move |_, _, x, y| {
             sender.input(Msg::SetActive(side));
+            // The quick verbs carry the name of the row the press landed
+            // on, so they read like the shell extension's entries.
+            let mut name = None;
             if let Some(position) = hit.get() {
                 hit.set(None);
+                if let Some(item) = selection.item(position).and_downcast::<FileItem>() {
+                    if !item.is_parent() {
+                        name = Some(item.name());
+                    }
+                }
                 if !selection.is_selected(position) {
+                    // A right-click on a row outside the selection acts
+                    // on that row alone.
+                    selection.unselect_all();
                     selection.select_item(position, false);
                 }
             }
+            context.set_menu_model(Some(&menu::context_menu(name.as_deref())));
             context.set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 0, 0)));
             context.popup();
         });
@@ -3619,7 +3841,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         time_column,
         applied_sort: std::cell::Cell::new((u8::MAX, true)),
         applied_view: std::cell::Cell::new(u8::MAX),
-        hit: hit.clone(),
+        drag: drag.clone(),
         count,
         selected_size,
         item_size,
@@ -3663,12 +3885,23 @@ fn stage_files(files: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
 fn drag_payload(
     selection: &gtk::MultiSelection,
     origin: &Option<PathBuf>,
+    fallback: Option<u32>,
 ) -> Option<gtk4::gdk::ContentProvider> {
     let bitset = selection.selection();
-    let (mut iter, first) = gtk::BitsetIter::init_first(&bitset)?;
+    let mut positions: Vec<u32> = Vec::new();
+    if let Some((mut iter, first)) = gtk::BitsetIter::init_first(&bitset) {
+        positions.push(first);
+        positions.extend(iter.by_ref());
+    }
+    // The press that starts a drag does not always select the row
+    // before the drag source asks for the payload; the row it landed on
+    // stands in for the selection then.
+    if positions.is_empty() {
+        positions.extend(fallback);
+    }
     let mut files: Vec<gio::File> = Vec::new();
     let mut encoded: Vec<String> = Vec::new();
-    for position in std::iter::once(first).chain(iter.by_ref()) {
+    for position in positions {
         let Some(item) = selection.item(position).and_downcast::<FileItem>() else {
             continue;
         };
@@ -3947,19 +4180,19 @@ fn show_about(parent: &gtk::ApplicationWindow, about: bool) {
 fn text_column(
     title: &str,
     xalign: f32,
-    hit: &RowHit,
+    drag: &RowDrag,
     text: impl Fn(&FileItem) -> String + 'static,
 ) -> gtk::ColumnViewColumn {
     let factory = gtk::SignalListItemFactory::new();
     {
-        let hit = hit.clone();
+        let drag = drag.clone();
         factory.connect_setup(move |_, item| {
             let label = gtk::Label::new(None);
             label.set_xalign(xalign);
             label.set_ellipsize(pango::EllipsizeMode::End);
             if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
                 item.set_child(Some(&label));
-                remember_row(item, &label, &hit);
+                remember_row(item, &label, &drag);
             }
         });
     }

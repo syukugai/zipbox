@@ -75,6 +75,12 @@ pub enum Command {
     Add,
     Extract,
     Test,
+    // The quick verbs of the Windows shell extension: no dialog, the
+    // name comes from the selection.
+    AddSevenZip,
+    AddZip,
+    ExtractHere,
+    ExtractToName,
     // Not from the Windows menu, kept out of it.
     SyncSameFolder,
     SyncSubFolder,
@@ -134,6 +140,10 @@ impl Command {
                 | Command::Add
                 | Command::Extract
                 | Command::Test
+                | Command::AddSevenZip
+                | Command::AddZip
+                | Command::ExtractHere
+                | Command::ExtractToName
                 | Command::SyncSameFolder
                 | Command::SyncSubFolder
                 | Command::Bookmark(_)
@@ -240,6 +250,10 @@ impl Command {
             Command::Add => "add",
             Command::Extract => "extract",
             Command::Test => "test",
+            Command::AddSevenZip => "add-7z",
+            Command::AddZip => "add-zip",
+            Command::ExtractHere => "extract-here",
+            Command::ExtractToName => "extract-to-name",
             Command::SyncSameFolder => "sync-same",
             Command::SyncSubFolder => "sync-sub",
             Command::FocusPath(true) => "focus-left",
@@ -365,6 +379,10 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("add", Command::Add),
     ("extract", Command::Extract),
     ("test", Command::Test),
+    ("add-7z", Command::AddSevenZip),
+    ("add-zip", Command::AddZip),
+    ("extract-here", Command::ExtractHere),
+    ("extract-to-name", Command::ExtractToName),
     ("theme", Command::Theme),
     ("focus-left", Command::FocusPath(true)),
     ("focus-right", Command::FocusPath(false)),
@@ -418,15 +436,42 @@ fn section(menu: &gio::Menu, entries: &[gio::MenuItem]) {
 }
 
 /// The menu that button 3 pops over the file lists: what the menus do
-/// with the selection, at the pointer.
-pub fn context_menu() -> gio::Menu {
+/// with the selection, at the pointer.  `name` is the row the press
+/// landed on; the quick verbs carry its name the way the Windows shell
+/// extension does.
+pub fn context_menu(name: Option<&str>) -> gio::Menu {
     let menu = gio::Menu::new();
+    let stem = name
+        .map(|name| {
+            std::path::Path::new(name)
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_else(|| name.to_string())
+        })
+        .filter(|stem| !stem.is_empty());
+
     // Packing and unpacking come first: they are what the window is for.
+    let add_7z = match &stem {
+        Some(stem) => t("Add to \"%1.7z\"").replace("%1", stem),
+        None => t("Add to .7z"),
+    };
+    let add_zip = match &stem {
+        Some(stem) => t("Add to \"%1.zip\"").replace("%1", stem),
+        None => t("Add to .zip"),
+    };
+    let extract_to = match &stem {
+        Some(stem) => t("Extract to \"%1/\"").replace("%1", stem),
+        None => t("Extract to Folder"),
+    };
     section(
         &menu,
         &[
             item(&t("Add to Archive..."), "add"),
-            item(&t("Extract..."), "extract"),
+            item(&add_7z, "add-7z"),
+            item(&add_zip, "add-zip"),
+            item(&t("Extract Here"), "extract-here"),
+            item(&extract_to, "extract-to-name"),
+            item(&t("Extract files..."), "extract"),
             item(&t("Test Archive"), "test"),
         ],
     );
@@ -493,6 +538,23 @@ pub fn bar() -> gio::Menu {
             item(&t("Open Inside *"), "open-inside-one"),
             item(&t("Open Inside #"), "open-inside-parser"),
             item(&t("Open Outside"), "open-outside"),
+        ],
+    );
+    section(
+        &file,
+        &[
+            item(&t("Add to Archive..."), "add"),
+            item(&t("Add to .7z"), "add-7z"),
+            item(&t("Add to .zip"), "add-zip"),
+        ],
+    );
+    section(
+        &file,
+        &[
+            item(&t("Extract Here"), "extract-here"),
+            item(&t("Extract to Folder"), "extract-to-name"),
+            item(&t("Extract files..."), "extract"),
+            item(&t("Test Archive"), "test"),
         ],
     );
     section(&file, &[item(&t("View"), "view"), item(&t("Edit"), "edit")]);
