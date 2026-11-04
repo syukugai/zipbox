@@ -45,6 +45,10 @@ pub enum OptionsUpdate {
     ShowParent(bool),
 }
 
+/// The row a right-click landed on: the cells remember it for the menu
+/// gesture on the view.  `None` when the last click was not on a row.
+type RowHit = std::rc::Rc<std::cell::Cell<Option<u32>>>;
+
 /// One dragged row: a real file, or an entry of an open archive.
 #[derive(Debug, Clone)]
 pub enum DropItem {
@@ -245,6 +249,11 @@ struct PanelWidgets {
     time_column: gtk::ColumnViewColumn,
     /// The sort the view shows, so the model only re-sorts on a change.
     applied_sort: std::cell::Cell<(u8, bool)>,
+    /// The view mode the grid was built for, so the factory is not
+    /// rebuilt on every message.
+    applied_view: std::cell::Cell<u8>,
+    /// The row the right-click landed on.
+    hit: RowHit,
     count: gtk::Label,
     selected_size: gtk::Label,
     item_size: gtk::Label,
@@ -2313,8 +2322,28 @@ impl AppModel {
 
 /// One cell of the icon views: the icon with the name under it when the
 /// buttons are large, beside it when they are small.
-fn grid_factory(large: bool) -> gtk::SignalListItemFactory {
+/// Notes which row a right-click pressed on, for the menu gesture of
+/// the view: the list item is live, so the row it holds is the row the
+/// cell shows at click time.
+fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, hit: &RowHit) {
+    let row = item.clone();
+    let hit = hit.clone();
+    let click = gtk::GestureClick::new();
+    click.set_button(3);
+    click.connect_pressed(move |_, _, _, _| {
+        let position = row.position();
+        hit.set(if position == u32::MAX {
+            None
+        } else {
+            Some(position)
+        });
+    });
+    widget.add_controller(click);
+}
+
+fn grid_factory(large: bool, hit: &RowHit) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
+    let hit = hit.clone();
     factory.connect_setup(move |_, item| {
         let image = gtk::Image::new();
         image.set_pixel_size(if large { 48 } else { 16 });
@@ -2346,6 +2375,7 @@ fn grid_factory(large: bool) -> gtk::SignalListItemFactory {
 
         if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
             item.set_child(Some(&outer));
+            remember_row(item, &outer, &hit);
         }
     });
     factory.connect_bind(move |_, item| {
@@ -2414,6 +2444,10 @@ fn column_sorter(key: u8) -> gtk::CustomSorter {
 /// only the name column; the icon modes swap the factory to change the
 /// icon size.
 fn apply_view_mode(widgets: &PanelWidgets, mode: u8) {
+    if widgets.applied_view.get() == mode {
+        return;
+    }
+    widgets.applied_view.set(mode);
     let icons = mode < 2;
     let visible = if icons { "icons" } else { "details" };
     if widgets.stack.visible_child_name().as_deref() != Some(visible) {
@@ -2422,7 +2456,9 @@ fn apply_view_mode(widgets: &PanelWidgets, mode: u8) {
     if icons {
         // The factory owns the cell layout; a new one is cheap and keeps
         // the size decision in one place.
-        widgets.grid.set_factory(Some(&grid_factory(mode == 0)));
+        widgets
+            .grid
+            .set_factory(Some(&grid_factory(mode == 0, &widgets.hit)));
     }
     widgets.name_column.set_visible(true);
     widgets.size_column.set_visible(!icons && mode == 3);
@@ -3190,6 +3226,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     container.append(&header);
 
     // ---- file list -----------------------------------------------------
+    let hit = RowHit::default();
     let store = gio::ListStore::new::<FileItem>();
     // The view sorts through its own sorter; the model below applies it.
     let sorting = gtk::SortListModel::new(Some(store.clone()), None::<gtk::Sorter>);
@@ -3199,7 +3236,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     view.set_hexpand(true);
     view.set_vexpand(true);
 
-    let name_column = text_column(&t("Name"), 0.0, |item: &FileItem| {
+    let name_column = text_column(&t("Name"), 0.0, &hit, |item: &FileItem| {
         let mut name = item.name();
         if item.is_dir() && name != ".." {
             name.push('/');
@@ -3208,7 +3245,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     });
     name_column.set_sorter(Some(&column_sorter(0)));
 
-    let size_column = text_column(&t("Size"), 1.0, |item: &FileItem| {
+    let size_column = text_column(&t("Size"), 1.0, &hit, |item: &FileItem| {
         if item.is_dir() {
             String::new()
         } else {
@@ -3217,10 +3254,10 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     });
     size_column.set_sorter(Some(&column_sorter(3)));
 
-    let extension_column = text_column(&t("Type"), 0.0, |item: &FileItem| item.kind());
+    let extension_column = text_column(&t("Type"), 0.0, &hit, |item: &FileItem| item.kind());
     extension_column.set_sorter(Some(&column_sorter(1)));
 
-    let time_column = text_column(&t("Modified"), 0.0, |item: &FileItem| item.modified());
+    let time_column = text_column(&t("Modified"), 0.0, &hit, |item: &FileItem| item.modified());
     time_column.set_sorter(Some(&column_sorter(2)));
 
     // A click on a header changes the view's sorter; the model keeps up
@@ -3274,7 +3311,7 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
 
     // The icon modes share the model and the selection with the list:
     // switching the view keeps what is selected.
-    let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory(true)));
+    let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory(true, &hit)));
     grid.set_min_columns(1);
     grid.set_max_columns(16);
 
@@ -3539,6 +3576,33 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         view.add_controller(focus);
     }
 
+    // ---- right-click menu -------------------------------------------
+    // The entries act on the selection; a press on a row that is not
+    // selected makes that row the selection first, the way the file
+    // managers do.  The cells noted the row on the way up.
+    let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu()));
+    context.set_parent(&stack);
+    {
+        let sender = sender.clone();
+        let hit = hit.clone();
+        let selection = selection.clone();
+        let context = context.clone();
+        let right = gtk::GestureClick::new();
+        right.set_button(3);
+        right.connect_pressed(move |_, _, x, y| {
+            sender.input(Msg::SetActive(side));
+            if let Some(position) = hit.get() {
+                hit.set(None);
+                if !selection.is_selected(position) {
+                    selection.select_item(position, false);
+                }
+            }
+            context.set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 0, 0)));
+            context.popup();
+        });
+        stack.add_controller(right);
+    }
+
     PanelWidgets {
         container,
         path_edit,
@@ -3554,6 +3618,8 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
         size_column,
         time_column,
         applied_sort: std::cell::Cell::new((u8::MAX, true)),
+        applied_view: std::cell::Cell::new(u8::MAX),
+        hit: hit.clone(),
         count,
         selected_size,
         item_size,
@@ -3881,17 +3947,22 @@ fn show_about(parent: &gtk::ApplicationWindow, about: bool) {
 fn text_column(
     title: &str,
     xalign: f32,
+    hit: &RowHit,
     text: impl Fn(&FileItem) -> String + 'static,
 ) -> gtk::ColumnViewColumn {
     let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(move |_, item| {
-        let label = gtk::Label::new(None);
-        label.set_xalign(xalign);
-        label.set_ellipsize(pango::EllipsizeMode::End);
-        if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
-            item.set_child(Some(&label));
-        }
-    });
+    {
+        let hit = hit.clone();
+        factory.connect_setup(move |_, item| {
+            let label = gtk::Label::new(None);
+            label.set_xalign(xalign);
+            label.set_ellipsize(pango::EllipsizeMode::End);
+            if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+                item.set_child(Some(&label));
+                remember_row(item, &label, &hit);
+            }
+        });
+    }
     let text = std::rc::Rc::new(text);
     factory.connect_bind(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {

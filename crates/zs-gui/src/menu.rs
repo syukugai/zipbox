@@ -417,6 +417,42 @@ fn section(menu: &gio::Menu, entries: &[gio::MenuItem]) {
     menu.append_section(None, &group);
 }
 
+/// The menu that button 3 pops over the file lists: what the menus do
+/// with the selection, at the pointer.
+pub fn context_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    section(
+        &menu,
+        &[
+            item(&t("Open"), "open"),
+            item(&t("Open Inside"), "open-inside"),
+            item(&t("Open Outside"), "open-outside"),
+            item(&t("View"), "view"),
+            item(&t("Edit"), "edit"),
+        ],
+    );
+    section(
+        &menu,
+        &[
+            item(&t("Rename"), "rename"),
+            item(&t("Copy To..."), "copy-to"),
+            item(&t("Move To..."), "move-to"),
+            item(&t("Link..."), "link"),
+            item(&t("Delete"), "delete"),
+        ],
+    );
+    section(&menu, &[item(&t("Properties"), "properties")]);
+    section(
+        &menu,
+        &[
+            item(&t("Select All"), "select-all"),
+            item(&t("Invert Selection"), "invert"),
+        ],
+    );
+    section(&menu, &[item(&t("Refresh"), "refresh")]);
+    menu
+}
+
 /// The six menus of the bar.
 pub fn bar() -> gio::Menu {
     let bar = gio::Menu::new();
