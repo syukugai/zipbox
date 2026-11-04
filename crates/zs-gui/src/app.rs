@@ -3895,16 +3895,29 @@ fn build_panel(
     // The entries act on the selection; a press on a row that is not
     // selected makes that row the selection first, the way the file
     // managers do.  The cells noted the row on the way up.
+    // The popover hangs on the panel box, not on the list stack: a
+    // popover parented to the GtkStack trips GTK's disposal into an
+    // endless walk of the children - closing the window left the
+    // process spinning at full CPU instead of exiting.
     let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu(None)));
-    context.set_parent(&stack);
+    context.set_parent(&container);
     {
         let sender = sender.clone();
         let hit = hit.clone();
         let selection = selection.clone();
-        let context = context.clone();
+        // A weak handle on purpose: the closure of a controller must
+        // not hold the popover strongly - the window disposal then
+        // walks in circles and the process spins after the close
+        // instead of exiting.
+        let context = context.downgrade();
+        let for_rect = stack.clone();
+        let for_parent = container.clone();
         let right = gtk::GestureClick::new();
         right.set_button(3);
         right.connect_pressed(move |_, _, x, y| {
+            let Some(context) = context.upgrade() else {
+                return;
+            };
             sender.input(Msg::SetActive(side));
             // The quick verbs carry the name of the row the press landed
             // on, so they read like the shell extension's entries.
@@ -3924,7 +3937,13 @@ fn build_panel(
                 }
             }
             context.set_menu_model(Some(&menu::context_menu(name.as_deref())));
-            context.set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 0, 0)));
+            // The popover hangs on the panel box; the press point is in
+            // the list below it.
+            let (x, y) = for_rect
+                .compute_point(&for_parent, &gtk4::graphene::Point::new(x as f32, y as f32))
+                .map(|point| (point.x() as i32, point.y() as i32))
+                .unwrap_or((x as i32, y as i32));
+            context.set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x, y, 0, 0)));
             context.popup();
         });
         stack.add_controller(right);
