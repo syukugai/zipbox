@@ -56,6 +56,10 @@ struct RowDrag {
     hit: RowHit,
     selection: gtk::MultiSelection,
     origin: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>>,
+    /// The password of the open archive, for staging its entries when
+    /// they are dragged to another program.
+    password: std::rc::Rc<std::cell::RefCell<String>>,
+    engine: Option<Engine>,
 }
 
 /// One dragged row: a real file, or an entry of an open archive.
@@ -509,7 +513,12 @@ impl AppModel {
             return;
         };
         queue.remove(0);
-        request.password = self.remembered_password.clone().unwrap_or_default();
+        // The request may already carry the password of the archive the
+        // rows came from; only what a drop assembled without one falls
+        // back to what the user chose to remember.
+        if request.password.is_empty() {
+            request.password = self.remembered_password.clone().unwrap_or_default();
+        }
         self.pending = Pending::ExtractBatch { remaining: queue };
         self.cancel = Some(jobs::extract(notifier(sender), engine, request, target));
         self.set_status(t("Extracting..."));
@@ -972,12 +981,16 @@ impl Component for AppModel {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        // A drag of archive entries unpacks them for the drop target;
+        // what a run which ended abruptly left behind is removed here.
+        clean_stale_drags();
+        let engine = Engine::detect().ok();
         let mut model = AppModel {
             left: Panel::default(),
             right: Panel::default(),
             active: Side::Left,
             pending: Pending::Nothing,
-            engine: Engine::detect().ok(),
+            engine: engine.clone(),
             dark: false,
             status: t("Ready"),
             progress: None,
@@ -1045,7 +1058,7 @@ impl Component for AppModel {
         crate::file_item::set_timestamp_level(config.timestamp_level);
         crate::file_item::set_timestamp_utc(config.timestamp_utc);
 
-        let widgets = build(&root, &sender);
+        let widgets = build(&root, &sender, engine);
         sender.input(Msg::Refresh(Side::Left));
         sender.input(Msg::Refresh(Side::Right));
 
@@ -2079,6 +2092,16 @@ impl Component for AppModel {
                             request.items = list;
                             request.restore_paths = true;
                             request.overwrite = OverwriteMode::Overwrite;
+                            // The entries come from an archive a panel is
+                            // showing: unpack them with its password.
+                            request.password =
+                                if self.left.archive.as_deref() == Some(archive.as_path()) {
+                                    self.left.password.clone()
+                                } else if self.right.archive.as_deref() == Some(archive.as_path()) {
+                                    self.right.password.clone()
+                                } else {
+                                    String::new()
+                                };
                             (request, folder.clone())
                         })
                         .collect();
@@ -2575,6 +2598,8 @@ fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, drag: &Row
     let row = item.clone();
     let selection = drag.selection.clone();
     let origin = drag.origin.clone();
+    let password = drag.password.clone();
+    let engine = drag.engine.clone();
     let source = gtk::DragSource::new();
     source.set_actions(gtk4::gdk::DragAction::COPY);
     source.connect_prepare(move |_, _, _| {
@@ -2590,7 +2615,13 @@ fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, drag: &Row
                 selection.select_item(position, false);
             }
         }
-        drag_payload(&selection, &origin.borrow(), known)
+        drag_payload(
+            &selection,
+            &origin.borrow(),
+            known,
+            engine.as_ref(),
+            &password.borrow(),
+        )
     });
     widget.add_controller(source);
 }
@@ -2813,8 +2844,10 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
 /// Fills one panel: the path bar, the history popover, the list and the
 /// four status fields.
 fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets, show_parent: bool) {
-    // A drag from this panel carries entries of this archive.
+    // A drag from this panel carries entries of this archive, unpacked
+    // with the password it was opened with.
     *widgets.drag_origin.borrow_mut() = panel.archive.clone();
+    *widgets.drag.password.borrow_mut() = panel.password.clone();
 
     let text = panel.path_text();
     if !widgets.editing.get() && widgets.path_edit.text() != text {
@@ -3223,7 +3256,11 @@ fn add_action(
     action
 }
 
-fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> AppWidgets {
+fn build(
+    root: &gtk::ApplicationWindow,
+    sender: &ComponentSender<AppModel>,
+    engine: Option<Engine>,
+) -> AppWidgets {
     root.set_title(Some("7zipShell"));
     root.set_default_size(1180, 720);
 
@@ -3325,8 +3362,8 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     let split = gtk::Paned::new(gtk4::Orientation::Horizontal);
     split.set_vexpand(true);
 
-    let left = build_panel(sender, Side::Left);
-    let right = build_panel(sender, Side::Right);
+    let left = build_panel(sender, Side::Left, engine.clone());
+    let right = build_panel(sender, Side::Right, engine);
     split.set_start_child(Some(&left.container));
     split.set_end_child(Some(&right.container));
     split.set_position(590);
@@ -3432,7 +3469,11 @@ fn build(root: &gtk::ApplicationWindow, sender: &ComponentSender<AppModel>) -> A
     }
 }
 
-fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
+fn build_panel(
+    sender: &ComponentSender<AppModel>,
+    side: Side,
+    engine: Option<Engine>,
+) -> PanelWidgets {
     let container = gtk::Box::new(gtk4::Orientation::Vertical, 0);
 
     // ---- path bar + history -------------------------------------------
@@ -3488,10 +3529,13 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
     let sorting = gtk::SortListModel::new(Some(store.clone()), None::<gtk::Sorter>);
     let selection = gtk::MultiSelection::new(Some(sorting.clone()));
     let drag_origin = std::rc::Rc::new(std::cell::RefCell::new(None::<PathBuf>));
+    let drag_password = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     let drag = RowDrag {
         hit: hit.clone(),
         selection: selection.clone(),
         origin: drag_origin.clone(),
+        password: drag_password.clone(),
+        engine,
     };
 
     let view = gtk::ColumnView::new(Some(selection.clone()));
@@ -3797,9 +3841,12 @@ fn build_panel(sender: &ComponentSender<AppModel>, side: Side) -> PanelWidgets {
             gtk4::gdk::FileList::static_type(),
             gtk4::gdk::DragAction::COPY,
         );
+        // The rows of this program come first: a drag between the panels
+        // keeps its meaning as rows, while a drag from another program
+        // only offers files.
         drop.set_types(&[
-            gtk4::gdk::FileList::static_type(),
             gtk::StringList::static_type(),
+            gtk4::gdk::FileList::static_type(),
         ]);
         {
             let sender = sender.clone();
@@ -3923,13 +3970,117 @@ fn stage_files(files: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
     Some((staging, names))
 }
 
+/// Where the unpacked copies of dragged archive entries live.
+fn drag_staging_root() -> PathBuf {
+    std::env::temp_dir().join("7zipshell-drag")
+}
+
+/// Removes staged drags that a run which ended abruptly left behind.
+fn clean_stale_drags() {
+    let Ok(entries) = std::fs::read_dir(drag_staging_root()) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|when| now.duration_since(when).ok())
+            .map(|age| age.as_secs() > 24 * 60 * 60)
+            .unwrap_or(false);
+        if stale {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Unpacks `entries` of `archive` into a fresh temporary folder and
+/// returns the paths to hand to the drop target: a folder stands for
+/// everything below it, so a file is not sent twice.  The folder is
+/// removed after the copy has had time to finish.
+fn stage_entries(
+    engine: &Engine,
+    archive: &Path,
+    entries: &[String],
+    password: &str,
+) -> Option<Vec<PathBuf>> {
+    let mut safe: Vec<&String> = entries
+        .iter()
+        .filter(|entry| {
+            !entry.is_empty()
+                && Path::new(entry).components().all(|part| {
+                    matches!(
+                        part,
+                        std::path::Component::Normal(_) | std::path::Component::CurDir
+                    )
+                })
+        })
+        .collect();
+    if safe.is_empty() {
+        return None;
+    }
+    safe.sort();
+
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_nanos())
+        .unwrap_or(0);
+    let staging = drag_staging_root().join(format!("{}-{unique}", std::process::id()));
+    std::fs::create_dir_all(&staging).ok()?;
+
+    let mut request = ExtractRequest::new(archive, &staging);
+    request.items = safe.iter().map(|entry| entry.to_string()).collect();
+    request.restore_paths = true;
+    request.overwrite = OverwriteMode::Overwrite;
+    request.password = password.to_string();
+    if engine
+        .extract(&request, &mut |_| {}, &Default::default())
+        .is_err()
+    {
+        let _ = std::fs::remove_dir_all(&staging);
+        return None;
+    }
+
+    let mut tops: Vec<PathBuf> = Vec::new();
+    let mut kept: Vec<&String> = Vec::new();
+    for entry in safe {
+        if kept
+            .iter()
+            .any(|parent| entry.starts_with(&format!("{parent}/")))
+        {
+            continue;
+        }
+        let path = staging.join(entry);
+        if path.exists() {
+            kept.push(entry);
+            tops.push(path);
+        }
+    }
+    if tops.is_empty() {
+        let _ = std::fs::remove_dir_all(&staging);
+        return None;
+    }
+    // The file manager copies after the drag has ended: leave the files
+    // in place for a while, then clean up.
+    let expired = staging.clone();
+    gtk4::glib::timeout_add_seconds_local(180, move || {
+        let _ = std::fs::remove_dir_all(&expired);
+        gtk4::glib::ControlFlow::Break
+    });
+    Some(tops)
+}
+
 /// The rows under a drag, as file references.  Real paths double as
-/// `text/uri-list` for other programs; entries of an open archive are
-/// for the other panel of this program.
+/// `text/uri-list` for other programs.  Entries of an open archive are
+/// unpacked into a temporary folder first, so the file manager receives
+/// real files and copies - that is, extracts - them to the drop target.
 fn drag_payload(
     selection: &gtk::MultiSelection,
     origin: &Option<PathBuf>,
     fallback: Option<u32>,
+    engine: Option<&Engine>,
+    password: &str,
 ) -> Option<gtk4::gdk::ContentProvider> {
     let bitset = selection.selection();
     let mut positions: Vec<u32> = Vec::new();
@@ -3945,6 +4096,7 @@ fn drag_payload(
     }
     let mut files: Vec<gio::File> = Vec::new();
     let mut encoded: Vec<String> = Vec::new();
+    let mut entries: Vec<String> = Vec::new();
     for position in positions {
         let Some(item) = selection.item(position).and_downcast::<FileItem>() else {
             continue;
@@ -3956,6 +4108,7 @@ fn drag_payload(
         match origin {
             Some(archive) => {
                 encoded.push(format!("archive\n{}\n{path}", archive.display()));
+                entries.push(path);
             }
             None => {
                 encoded.push(format!("file\n{path}"));
@@ -3969,6 +4122,13 @@ fn drag_payload(
     let strings: Vec<&str> = encoded.iter().map(String::as_str).collect();
     let internal =
         gtk4::gdk::ContentProvider::for_value(&gtk::StringList::new(&strings).to_value());
+    // An archive entry has no file of its own: give the other programs
+    // the copies unpacked for this drag.
+    if let (Some(archive), Some(engine)) = (origin, engine) {
+        if let Some(staged) = stage_entries(engine, archive, &entries, password) {
+            files.extend(staged.into_iter().map(gio::File::for_path));
+        }
+    }
     if files.is_empty() {
         return Some(internal);
     }
