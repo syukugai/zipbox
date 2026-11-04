@@ -40,10 +40,13 @@ pub enum Action {
         error: bool,
         text: String,
     },
-    /// The file manager's "Add to archive" - compresses each path into
-    /// an archive of its own.
-    Add {
-        archive: PathBuf,
+    /// The file manager's "Add to archive...": the dialog of the
+    /// program over the paths, and the compression it confirms.
+    AddDialog(Vec<PathBuf>),
+    /// The quick "Add to archive.7z" / ".zip" of the file manager menu:
+    /// no dialog, the paths go into an archive named after the first.
+    AddQuick {
+        format: String,
         paths: Vec<PathBuf>,
     },
     /// Open a path in the GUI.
@@ -82,12 +85,12 @@ fn parse_action(args: &[String]) -> Option<Action> {
         "--extract-dialog" => Some(Action::ExtractDialog(paths(rest))),
         "--extract-to-name" => Some(Action::ExtractToName(paths(rest))),
         "--test" | "-t" => Some(Action::Test(paths(rest))),
-        "--add-dialog" | "--add-quick" => {
-            // The archive name comes from the first path.
-            let (first, rest) = rest.split_first()?;
-            let archive = PathBuf::from(first);
-            Some(Action::Add {
-                archive,
+        "--add-dialog" => Some(Action::AddDialog(paths(rest))),
+        "--add-quick" => {
+            // The format comes first ("7z", "zip"), then the paths.
+            let (format, rest) = rest.split_first()?;
+            Some(Action::AddQuick {
+                format: format.clone(),
                 paths: paths(rest),
             })
         }
@@ -727,6 +730,11 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
             show_message(&text, error);
             return 0;
         }
+        // "Add to archive...": the dialog asks for everything, and the
+        // compression runs once it is confirmed.
+        Action::AddDialog(paths) => {
+            return add_dialog(&paths, menu_ui);
+        }
         _ => {}
     }
 
@@ -906,10 +914,17 @@ fn perform(
                 }
             }
         }
-        Action::Add { archive, paths } => match add(engine, archive, paths) {
-            Attempt::Done(text) => push!(text),
-            other => return other,
-        },
+        Action::AddQuick { format, paths } => {
+            let Some(request) = add_request(format, paths) else {
+                return Attempt::Failed("7zipShell: nothing to add".to_string());
+            };
+            match compress_add(engine, &request) {
+                Attempt::Done(text) => push!(text),
+                other => return other,
+            }
+        }
+        // Handled in `run` before the engine is started.
+        Action::AddDialog(_) => return Attempt::Failed("7zipShell: nothing to do".to_string()),
         Action::Crc { method, paths } => {
             for path in paths {
                 match crc(engine, method, path) {
@@ -1207,27 +1222,116 @@ fn classify(text: &str) -> Attempt {
     }
 }
 
-/// Adds the paths to an archive of their own.
-fn add(engine: &Engine, archive: &Path, paths: &[PathBuf]) -> Attempt {
-    if paths.is_empty() {
-        return Attempt::Failed("7zipShell: nothing to add".to_string());
-    }
-    let mut request = zs_engine::CompressRequest::new(archive);
+/// The request behind an add: the paths packed relative to the deepest
+/// folder they share, the archive next to the first and named after it
+/// the way the Windows shell menu names its quick archives.
+fn add_request(format: &str, paths: &[PathBuf]) -> Option<zs_engine::CompressRequest> {
+    let first = paths.first()?;
+    let stem = first
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| first.to_string_lossy().into_owned());
+    let folder = common_parent(paths)?;
+    let mut request = zs_engine::CompressRequest::new(folder.join(format!("{stem}.{format}")));
     request.items = paths
         .iter()
-        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .filter_map(|path| {
+            path.strip_prefix(&folder)
+                .ok()
+                .map(|relative| relative.to_string_lossy().into_owned())
+        })
         .collect();
-    request.working_dir = paths
-        .first()
-        .and_then(|p| p.parent().map(Path::to_path_buf));
+    request.working_dir = Some(folder);
+    Some(request)
+}
+
+/// The deepest folder all the paths are in.
+fn common_parent(paths: &[PathBuf]) -> Option<PathBuf> {
+    let mut common = paths.first()?.parent()?.to_path_buf();
+    for path in &paths[1..] {
+        let parent = path.parent().unwrap_or(path);
+        while !parent.starts_with(&common) {
+            common = common.parent()?.to_path_buf();
+        }
+    }
+    Some(common)
+}
+
+/// Runs one confirmed add.
+fn compress_add(engine: &Engine, request: &zs_engine::CompressRequest) -> Attempt {
     let line = format!(
         "compressing {} item(s) into {}",
-        paths.len(),
-        archive.display()
+        request.items.len(),
+        request.archive.display()
     );
-    match engine.compress(&request, &mut |_update| (), &Default::default()) {
+    match engine.compress(request, &mut |_update| (), &Default::default()) {
         Ok(_) => Attempt::Done(format!("{line}\n  done")),
         Err(error) => Attempt::Failed(format!("{line}\n{error}")),
+    }
+}
+
+/// "Add to archive...": the dialog of the program over the paths, then
+/// the compression it was confirmed with.  Cancelled, nothing happens.
+fn add_dialog(paths: &[PathBuf], menu_ui: bool) -> i32 {
+    let Some(request) = add_request("7z", paths) else {
+        finish("7zipShell: nothing to add", true, menu_ui);
+        return 1;
+    };
+    if gtk4::init().is_err() {
+        eprintln!("7zipShell: cannot open the display");
+        return 1;
+    }
+
+    let chosen: std::rc::Rc<std::cell::RefCell<Option<zs_engine::CompressRequest>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let loop_handle = gtk4::glib::MainLoop::new(None, false);
+    let dialog = crate::compress_dialog::show_compress_dialog(
+        None,
+        request,
+        std::rc::Rc::new({
+            let chosen = chosen.clone();
+            move |request| {
+                *chosen.borrow_mut() = Some(request);
+            }
+        }),
+    );
+    {
+        let loop_handle = loop_handle.clone();
+        dialog.connect_close_request(move |_| {
+            loop_handle.quit();
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+    center(&dialog);
+    loop_handle.run();
+
+    // The dialog closes the moment it has served its purpose.
+    dialog.set_visible(false);
+    dialog.close();
+    while gtk4::glib::MainContext::default().iteration(false) {}
+
+    let Some(request) = chosen.borrow_mut().take() else {
+        return 0;
+    };
+    let engine = match Engine::detect() {
+        Ok(engine) => engine,
+        Err(error) => {
+            finish(&error.to_string(), true, menu_ui);
+            return 1;
+        }
+    };
+    match compress_add(&engine, &request) {
+        Attempt::Done(text) => {
+            finish(&text, false, menu_ui);
+            0
+        }
+        Attempt::Failed(text) => {
+            finish(&text, true, menu_ui);
+            1
+        }
+        // A compression never asks for a password: the dialog has its
+        // own field for one.
+        Attempt::NeedsPassword => 1,
     }
 }
 

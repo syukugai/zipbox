@@ -5,11 +5,9 @@
 //! optional volume size.  Enter accepts, Escape cancels.
 
 use gtk4::prelude::*;
-use relm4::ComponentSender;
 
 use zs_engine::CompressRequest;
 
-use crate::app::Msg;
 use crate::i18n::t;
 
 /// What the Compress dialog returns.
@@ -20,17 +18,23 @@ pub struct CompressChoice {
 
 /// Opens the Compress dialog.  `request` carries the archive name and
 /// the items already chosen; the dialog lets the user set the rest.
+/// What the user confirms goes to `on_ok` - the window of the program
+/// turns it into a job, the command line of a file manager menu runs it
+/// itself.  The dialog is returned so a caller without a window of its
+/// own can watch it close.
 pub fn show_compress_dialog(
-    parent: &gtk4::ApplicationWindow,
+    parent: Option<&gtk4::Window>,
     request: CompressRequest,
-    sender: ComponentSender<crate::app::AppModel>,
-) {
+    on_ok: std::rc::Rc<dyn Fn(CompressRequest)>,
+) -> gtk4::Window {
     let dialog = gtk4::Window::builder()
-        .transient_for(parent)
-        .modal(true)
         .title(t("Compress"))
         .default_width(480)
         .build();
+    if let Some(parent) = parent {
+        dialog.set_transient_for(Some(parent));
+        dialog.set_modal(true);
+    }
 
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     outer.set_margin_top(12);
@@ -353,11 +357,11 @@ pub fn show_compress_dialog(
 
     {
         let dialog_for_cb = dialog.clone();
-        let sender_for_cb = sender.clone();
+        let on_ok = on_ok.clone();
         let collect = collect.clone();
         ok.connect_clicked(move |_| {
             let request = collect();
-            sender_for_cb.input(Msg::CompressChosen(Box::new(CompressChoice { request })));
+            on_ok(request);
             dialog_for_cb.close();
         });
     }
@@ -373,13 +377,12 @@ pub fn show_compress_dialog(
     // wherever the focus is.
     {
         let dialog_for_cb = dialog.clone();
-        let sender_for_cb = sender.clone();
         let collect = collect.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _code, _state| match key {
             gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter => {
                 let request = collect();
-                sender_for_cb.input(Msg::CompressChosen(Box::new(CompressChoice { request })));
+                on_ok(request);
                 dialog_for_cb.close();
                 gtk4::glib::Propagation::Stop
             }
@@ -393,6 +396,7 @@ pub fn show_compress_dialog(
     }
 
     dialog.present();
+    dialog
 }
 
 /// The Compress Options sub-dialog: the Time and NTFS groups that make

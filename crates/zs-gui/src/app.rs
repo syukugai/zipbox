@@ -1719,7 +1719,12 @@ impl Component for AppModel {
                     .iter()
                     .map(|name| panel.folder.join(name))
                     .collect();
-                let base = panel.selected[0].trim_end_matches('/').to_string();
+                // The name the Windows shell menu picks: the stem of
+                // the first selected row, without its extension.
+                let base = std::path::Path::new(&panel.selected[0])
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| panel.selected[0].trim_end_matches('/').to_string());
                 let archive = panel.folder.join(format!("{base}.7z"));
 
                 let folder = files
@@ -1734,7 +1739,16 @@ impl Component for AppModel {
                     .collect();
                 request.working_dir = Some(folder);
 
-                crate::compress_dialog::show_compress_dialog(root, request, sender.clone());
+                let sender = sender.clone();
+                crate::compress_dialog::show_compress_dialog(
+                    Some(root.upcast_ref()),
+                    request,
+                    std::rc::Rc::new(move |request| {
+                        sender.input(Msg::CompressChosen(Box::new(
+                            crate::compress_dialog::CompressChoice { request },
+                        )));
+                    }),
+                );
             }
 
             Msg::CompressChosen(choice) => {
