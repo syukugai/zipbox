@@ -730,6 +730,19 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
             show_message(&text, error);
             return 0;
         }
+        // Hand the path to the GUI by running it again without the
+        // action: the GUI is a separate process, and the window it
+        // opens is the feedback - no message box next to it.
+        Action::Open(path) => {
+            let gui = std::env::current_exe().unwrap_or_else(|_| "7zipShell".into());
+            match std::process::Command::new(gui).arg(&path).spawn() {
+                Ok(_) => return 0,
+                Err(error) => {
+                    finish(&format!("7zipShell: {error}"), true, menu_ui);
+                    return 1;
+                }
+            }
+        }
         // "Add to archive...": the dialog asks for everything, and the
         // compression runs once it is confirmed.
         Action::AddDialog(paths) => {

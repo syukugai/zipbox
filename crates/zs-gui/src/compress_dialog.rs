@@ -271,6 +271,53 @@ pub fn show_compress_dialog(
     password_row.append(&password);
     outer.append(&password_row);
 
+    // A password set means "this archive asks for it before it shows
+    // anything": the names go under the password too, the way the check
+    // box follows what is typed in the Windows dialog - until the user
+    // moves the box by hand.
+    let names_touched = std::rc::Rc::new(std::cell::Cell::new(false));
+    let applying = std::rc::Rc::new(std::cell::Cell::new(false));
+    {
+        let names_touched = names_touched.clone();
+        let applying = applying.clone();
+        encrypt_names.connect_toggled(move |_| {
+            if !applying.get() {
+                names_touched.set(true);
+            }
+        });
+    }
+    encrypt_names.set_sensitive(format.selected() == 0);
+    {
+        let encrypt_names = encrypt_names.clone();
+        let names_touched = names_touched.clone();
+        let applying = applying.clone();
+        let format = format.clone();
+        password.connect_changed(move |entry| {
+            if names_touched.get() || format.selected() != 0 {
+                return;
+            }
+            applying.set(true);
+            encrypt_names.set_active(!entry.text().is_empty());
+            applying.set(false);
+        });
+    }
+    {
+        // Only the 7z format can hide its names.
+        let encrypt_names = encrypt_names.clone();
+        let names_touched = names_touched.clone();
+        let applying = applying.clone();
+        let password = password.clone();
+        format.connect_selected_notify(move |drop| {
+            let is_seven_zip = drop.selected() == 0;
+            encrypt_names.set_sensitive(is_seven_zip);
+            if is_seven_zip && !names_touched.get() && !password.text().is_empty() {
+                applying.set(true);
+                encrypt_names.set_active(true);
+                applying.set(false);
+            }
+        });
+    }
+
     // ---- volumes ------------------------------------------------------
     let volume_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     let volume_label = gtk4::Label::new(Some(&t("Split to volumes:")));
