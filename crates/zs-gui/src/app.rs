@@ -1130,9 +1130,11 @@ impl Component for AppModel {
             Msg::SelectOp(op) => *self.pending_select.borrow_mut() = Some(op),
 
             Msg::SetFlat(flat) => {
+                // The mode is one for the window: both panels list the
+                // same way, so both are listed again.
                 self.flat = flat;
-                let side = self.active;
-                self.reload(side, &sender);
+                self.reload(Side::Left, &sender);
+                self.reload(Side::Right, &sender);
             }
 
             Msg::SetShowHidden(show) => {
