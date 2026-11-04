@@ -24,6 +24,8 @@ pub enum PasswordRequest {
     },
     /// Writing an archive.
     Compress { request: CompressRequest },
+    /// Testing an archive: encrypted entries need the password too.
+    Test { path: PathBuf },
 }
 
 /// The answer the dialog gives back.

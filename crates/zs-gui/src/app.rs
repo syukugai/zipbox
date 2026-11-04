@@ -89,8 +89,9 @@ enum Pending {
     ExtractBatch {
         remaining: Vec<(ExtractRequest, PathBuf)>,
     },
-    /// Selected archives still to test, run one after another.
+    /// Archives still to test: the one running and those after it.
     TestBatch {
+        current: PathBuf,
         remaining: Vec<PathBuf>,
     },
 }
@@ -527,7 +528,10 @@ impl AppModel {
             return;
         };
         queue.remove(0);
-        self.pending = Pending::TestBatch { remaining: queue };
+        self.pending = Pending::TestBatch {
+            current: archive.clone(),
+            remaining: queue,
+        };
         let request = SimpleRequest {
             archive,
             ..Default::default()
@@ -846,7 +850,7 @@ impl AppModel {
             }
 
             JobResult::Done { message } => {
-                if let Pending::TestBatch { remaining } =
+                if let Pending::TestBatch { remaining, .. } =
                     std::mem::replace(&mut self.pending, Pending::Nothing)
                 {
                     if !remaining.is_empty() {
@@ -893,6 +897,11 @@ impl AppModel {
                 }
                 if error.is_password_related() {
                     self.set_status(t("Password required"));
+                    // The password that was just tried did not open this
+                    // archive.  Keeping it for the session would retry it
+                    // silently on every attempt: the prompt would never
+                    // come back.
+                    self.remembered_password = None;
                     let old_pending = std::mem::replace(&mut self.pending, Pending::Nothing);
                     let request = match old_pending {
                         Pending::Open(side, path) => PasswordRequest::Open { side, path },
@@ -921,7 +930,17 @@ impl AppModel {
                             self.pending = Pending::ExtractBatch { remaining };
                             PasswordRequest::Extract { request, target }
                         }
-                        Pending::TestBatch { .. } => return,
+                        Pending::TestBatch {
+                            current, remaining, ..
+                        } => {
+                            // Test the archive again once the password is
+                            // known; the rest of the queue waits.
+                            self.pending = Pending::TestBatch {
+                                current: current.clone(),
+                                remaining,
+                            };
+                            PasswordRequest::Test { path: current }
+                        }
                         Pending::Nothing => return,
                     };
                     sender.input(Msg::AskPassword(Box::new(request)));
@@ -2191,6 +2210,18 @@ impl Component for AppModel {
                         target: target.clone(),
                     },
                     PasswordRequest::Compress { request } => Pending::Compress(request.clone()),
+                    PasswordRequest::Test { path } => {
+                        // A test run that stopped for the password keeps
+                        // its queue; a prompt from anywhere else starts a
+                        // single test.
+                        match std::mem::replace(&mut self.pending, Pending::Nothing) {
+                            queue @ Pending::TestBatch { .. } => queue,
+                            _ => Pending::TestBatch {
+                                current: path.clone(),
+                                remaining: Vec::new(),
+                            },
+                        }
+                    }
                 };
                 // A password the user asked to keep is reused without
                 // asking again, so a batch of archives with the same
@@ -2272,10 +2303,21 @@ impl Component for AppModel {
                             self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                         }
                     }
-                    Pending::TestBatch { .. } => {
-                        // A test that stopped for a password stays
-                        // stopped: running the rest would ask again
-                        // without the user having asked for it.
+                    Pending::TestBatch { current, remaining } => {
+                        self.pending = Pending::TestBatch {
+                            current: current.clone(),
+                            remaining,
+                        };
+                        if let Some(engine) = self.engine.clone() {
+                            let request = SimpleRequest {
+                                archive: current,
+                                password,
+                                ..Default::default()
+                            };
+                            self.cancel =
+                                Some(jobs::simple(notifier(&sender), engine, request, "test"));
+                            self.set_status(t("Testing the archive..."));
+                        }
                     }
                     Pending::Nothing => {}
                 }
@@ -2892,7 +2934,9 @@ fn is_archive_name(name: &str) -> bool {
 
 fn describe(what: &PasswordRequest) -> String {
     match what {
-        PasswordRequest::Open { path, .. } | PasswordRequest::List { path, .. } => {
+        PasswordRequest::Open { path, .. }
+        | PasswordRequest::List { path, .. }
+        | PasswordRequest::Test { path } => {
             tr_format("Enter the password for %1", &[&path.display().to_string()])
         }
         PasswordRequest::Extract { target, .. } => tr_format(
