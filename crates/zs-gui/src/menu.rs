@@ -421,6 +421,15 @@ fn section(menu: &gio::Menu, entries: &[gio::MenuItem]) {
 /// with the selection, at the pointer.
 pub fn context_menu() -> gio::Menu {
     let menu = gio::Menu::new();
+    // Packing and unpacking come first: they are what the window is for.
+    section(
+        &menu,
+        &[
+            item(&t("Add to Archive..."), "add"),
+            item(&t("Extract..."), "extract"),
+            item(&t("Test Archive"), "test"),
+        ],
+    );
     section(
         &menu,
         &[
