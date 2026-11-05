@@ -210,9 +210,27 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "编辑器：F4 用该程序打开文件。留空则用系统默认程序。",
     ),
     ("Show \"..\" in the lists", "在列表中显示“..”"),
+    ("Apply", "应用"),
+    ("Version", "版本"),
+    ("Program", "程序"),
+    ("Program file", "程序文件"),
+    ("unknown", "未知"),
     (
-        "Language (takes effect when this window closes):",
-        "界面语言（关闭本窗口后生效）：",
+        "All archive operations of the program run through this engine.",
+        "程序的所有压缩包操作都通过该引擎完成。",
+    ),
+    (
+        "Empty = the system temporary folder.",
+        "留空则使用系统临时文件夹。",
+    ),
+    (
+        "Auto Refresh reloads a folder when it changes on disk.",
+        "自动刷新会在文件夹内容变化时重新载入列表。",
+    ),
+    ("Settings applied", "设置已应用"),
+    (
+        "Language (takes effect after OK or Apply; the program restarts):",
+        "界面语言（按“确定”或“应用”后生效，程序将重启）：",
     ),
     (
         "The language changes when the program restarts",

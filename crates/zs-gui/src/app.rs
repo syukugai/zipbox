@@ -36,15 +36,6 @@ pub enum SelectOp {
     ByType(bool),
 }
 
-/// What the Options dialog can change.
-#[derive(Debug, Clone)]
-pub enum OptionsUpdate {
-    Editor(String),
-    WorkDir(String),
-    Language(String),
-    ShowParent(bool),
-}
-
 /// The row a right-click landed on: the cells remember it for the menu
 /// gesture on the view.  `None` when the last click was not on a row.
 type RowHit = std::rc::Rc<std::cell::Cell<Option<u32>>>;
@@ -233,10 +224,9 @@ pub enum Msg {
         title: String,
         content: String,
     },
-    /// One field of the Options dialog changed.
-    OptionsChanged(OptionsUpdate),
-    /// The Options dialog closed: a new language takes effect now.
-    OptionsClosed,
+    /// The Options dialog was applied (OK or Apply): the whole settings
+    /// draft arrives at once.
+    OptionsApplied(Box<dialogs::OptionsState>),
     /// Rows dropped onto a panel.
     Dropped {
         side: Side,
@@ -404,6 +394,7 @@ impl AppModel {
             };
             let mut request = ListRequest::new(&archive);
             request.password = self.panel(side).password.clone();
+            request.work_dir = self.work_dir_path();
             self.pending = Pending::List {
                 side,
                 path: archive.clone(),
@@ -565,6 +556,7 @@ impl AppModel {
         };
         let request = SimpleRequest {
             archive,
+            work_dir: self.work_dir_path(),
             ..Default::default()
         };
         self.cancel = Some(jobs::simple(notifier(sender), engine, request, "test"));
@@ -623,6 +615,17 @@ impl AppModel {
         .save();
     }
 
+    /// The Work folder of the Options, as the engine wants it: an empty
+    /// setting means "let 7-Zip use the system temporary folder".
+    fn work_dir_path(&self) -> Option<PathBuf> {
+        let value = self.work_dir.trim();
+        if value.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(value))
+        }
+    }
+
     /// Whether the active panel can go to its parent.
     fn can_go_up(&self) -> bool {
         let panel = self.active();
@@ -656,6 +659,8 @@ impl AppModel {
                     return;
                 };
                 let password = panel.password.clone();
+                let work_dir = self.work_dir_path();
+                let delete_work_dir = work_dir.clone();
                 self.cancel = Some(jobs::spawn(notifier(sender), move |_progress, cancel| {
                     let request = zs_engine::ExtractRequest {
                         archive: archive.clone(),
@@ -664,6 +669,7 @@ impl AppModel {
                         overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
                         restore_paths: true,
                         password: password.clone(),
+                        work_dir: work_dir.clone(),
                         ..Default::default()
                     };
                     if let Err(error) = engine.extract(&request, &mut |_| {}, cancel) {
@@ -679,6 +685,7 @@ impl AppModel {
                             archive,
                             items: names.clone(),
                             password,
+                            work_dir: delete_work_dir,
                             ..Default::default()
                         };
                         if let Err(error) = engine.delete(&request) {
@@ -1142,6 +1149,7 @@ impl Component for AppModel {
                 self.active = side;
                 let mut request = ListRequest::new(&path);
                 request.password = self.panel(side).password.clone();
+                request.work_dir = self.work_dir_path();
                 self.pending = Pending::List {
                     side,
                     path: path.clone(),
@@ -1390,11 +1398,21 @@ impl Component for AppModel {
                 Command::View => sender.input(Msg::ViewItem),
                 Command::Edit => sender.input(Msg::EditItem),
                 Command::Options => {
+                    let (engine_path, engine_version) = match &self.engine {
+                        Some(engine) => (
+                            engine.path().display().to_string(),
+                            engine.version().unwrap_or_else(|_| t("unknown")),
+                        ),
+                        None => (String::new(), String::new()),
+                    };
                     let state = dialogs::OptionsState {
                         editor: self.editor.clone(),
                         work_dir: self.work_dir.clone(),
                         language: self.language.clone(),
                         show_parent: self.show_parent,
+                        auto_refresh: self.auto_refresh,
+                        engine_path,
+                        engine_version,
                     };
                     dialogs::show_options(root, state, sender.clone());
                 }
@@ -1545,6 +1563,7 @@ impl Component for AppModel {
                                 .unwrap_or_else(|| panel.folder.join("extracted"));
                             let mut request = ExtractRequest::new(&archive, &target);
                             request.password = panel.password.clone();
+                            request.work_dir = self.work_dir_path();
                             crate::extract_dialog::show_extract_dialog(
                                 root,
                                 request,
@@ -1571,6 +1590,7 @@ impl Component for AppModel {
                 request.items = panel.selected.clone();
                 request.password = panel.password.clone();
                 request.overwrite = OverwriteMode::AutoRenameExisting;
+                request.work_dir = self.work_dir_path();
 
                 crate::extract_dialog::show_extract_dialog(root, request, sender.clone());
             }
@@ -1603,6 +1623,7 @@ impl Component for AppModel {
                 if !panel.password.is_empty() {
                     self.remembered_password = Some(panel.password.clone());
                 }
+                let work_dir = self.work_dir_path();
                 let queue: Vec<(ExtractRequest, PathBuf)> = archives
                     .iter()
                     .map(|archive| {
@@ -1622,6 +1643,7 @@ impl Component for AppModel {
                         request.items = items.clone();
                         request.restore_paths = true;
                         request.overwrite = OverwriteMode::Overwrite;
+                        request.work_dir = work_dir.clone();
                         (request, target)
                     })
                     .collect();
@@ -1667,6 +1689,7 @@ impl Component for AppModel {
                     .filter_map(|path| path.file_name().map(|n| n.to_string_lossy().into_owned()))
                     .collect();
                 request.working_dir = Some(folder);
+                request.work_dir = self.work_dir_path();
                 request.password = self.remembered_password.clone().unwrap_or_default();
 
                 self.pending = Pending::Compress(request.clone());
@@ -1683,6 +1706,7 @@ impl Component for AppModel {
                 // a time.  Running them all at once would ask for the
                 // password once per archive: the first request is still
                 // waiting for one when the rest go out.
+                let work_dir = self.work_dir_path();
                 let mut queue: Vec<(ExtractRequest, PathBuf)> = Vec::new();
                 for archive in &archives {
                     let target = archive
@@ -1698,6 +1722,7 @@ impl Component for AppModel {
                     request.restore_paths = true;
                     request.overwrite = OverwriteMode::AutoRenameExisting;
                     request.password = self.remembered_password.clone().unwrap_or_default();
+                    request.work_dir = work_dir.clone();
                     queue.push((request, target));
                 }
                 self.extract_next_in_batch(queue, engine, &sender);
@@ -1779,6 +1804,7 @@ impl Component for AppModel {
                     .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                     .collect();
                 request.working_dir = Some(folder);
+                request.work_dir = self.work_dir_path();
 
                 let sender = sender.clone();
                 crate::compress_dialog::show_compress_dialog(
@@ -1816,6 +1842,7 @@ impl Component for AppModel {
                             archive,
                             items: panel.selected.clone(),
                             password: panel.password.clone(),
+                            work_dir: self.work_dir_path(),
                             ..Default::default()
                         };
                         jobs::simple(notifier(&sender), engine, request, "delete");
@@ -1872,6 +1899,7 @@ impl Component for AppModel {
                             items: vec![old],
                             renames: vec![new_item],
                             password: panel.password.clone(),
+                            work_dir: self.work_dir_path(),
                             ..Default::default()
                         };
                         jobs::simple(notifier(&sender), engine, request, "rename");
@@ -1962,6 +1990,7 @@ impl Component for AppModel {
                             return;
                         };
                         let password = panel.password.clone();
+                        let work_dir = self.work_dir_path();
                         self.cancel =
                             Some(jobs::spawn(notifier(&sender), move |_progress, cancel| {
                                 let temp = match std::env::temp_dir()
@@ -1984,6 +2013,7 @@ impl Component for AppModel {
                                     overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
                                     restore_paths: true,
                                     password,
+                                    work_dir,
                                     ..Default::default()
                                 };
                                 if let Err(error) = engine.extract(&request, &mut |_| {}, cancel) {
@@ -2064,34 +2094,41 @@ impl Component for AppModel {
                 dialogs::show_viewer(root, &title, &content);
             }
 
-            Msg::OptionsChanged(update) => match update {
-                OptionsUpdate::Editor(editor) => self.editor = editor,
-                OptionsUpdate::WorkDir(work_dir) => self.work_dir = work_dir,
-                OptionsUpdate::Language(language) => {
-                    self.language = language;
-                    // Down on disk at once: the choice must survive even
-                    // if the program never reaches its quit handler.
-                    self.save_config();
-                }
-                OptionsUpdate::ShowParent(show) => {
-                    self.show_parent = show;
+            Msg::OptionsApplied(state) => {
+                let state = *state;
+                let auto_changed = self.auto_refresh != state.auto_refresh;
+                let language_changed =
+                    !crate::i18n::same_language(&state.language, crate::i18n::language());
+                self.editor = state.editor;
+                self.work_dir = state.work_dir;
+                self.language = state.language;
+                if self.show_parent != state.show_parent {
+                    self.show_parent = state.show_parent;
                     self.left.version += 1;
                     self.right.version += 1;
                 }
-            },
-
-            Msg::OptionsClosed => {
-                // The language is baked into every window as it is
-                // built: a different one means new windows.  A run of
-                // 7-Zip keeps going - its own windows are untouched -
-                // so the restart waits for it.
-                if !crate::i18n::same_language(&self.language, crate::i18n::language()) {
+                self.auto_refresh = state.auto_refresh;
+                // Down on disk at once: Apply must survive even if the
+                // program never reaches its quit handler.
+                self.save_config();
+                if auto_changed {
+                    // Reloading is also what attaches or drops the
+                    // folder monitors of View ▸ Auto Refresh.
+                    self.reload(Side::Left, &sender);
+                    self.reload(Side::Right, &sender);
+                }
+                if language_changed {
+                    // The language is baked into every window as it is
+                    // built: a different one means new windows.  A run
+                    // of 7-Zip keeps going - its own windows are
+                    // untouched - so the restart waits for it.
                     if self.cancel.is_some() {
                         self.set_status(t("The language changes when the program restarts"));
                     } else {
-                        self.save_config();
                         relaunch();
                     }
+                } else {
+                    self.set_status(t("Settings applied"));
                 }
             }
 
@@ -2130,6 +2167,7 @@ impl Component for AppModel {
                     request.append = true;
                     request.items = names;
                     request.working_dir = Some(working_dir);
+                    request.work_dir = self.work_dir_path();
                     request.password = self.panel(side).password.clone();
                     self.pending = Pending::Compress(request.clone());
                     self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
@@ -2149,6 +2187,7 @@ impl Component for AppModel {
                         self.set_status(t("7-Zip engine not found"));
                         return;
                     };
+                    let work_dir = self.work_dir_path();
                     let queue = entries
                         .into_iter()
                         .map(|(archive, list)| {
@@ -2156,6 +2195,7 @@ impl Component for AppModel {
                             request.items = list;
                             request.restore_paths = true;
                             request.overwrite = OverwriteMode::Overwrite;
+                            request.work_dir = work_dir.clone();
                             // The entries come from an archive a panel is
                             // showing: unpack them with its password.
                             request.password =
@@ -2226,6 +2266,7 @@ impl Component for AppModel {
                 request.working_dir = Some(staging);
                 request.level = 0;
                 request.password = panel.password.clone();
+                request.work_dir = self.work_dir_path();
                 self.pending = Pending::Compress(request.clone());
                 self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                 self.set_status(t("Creating a folder..."));
@@ -2241,6 +2282,7 @@ impl Component for AppModel {
                     let request = SimpleRequest {
                         archive,
                         password: panel.password.clone(),
+                        work_dir: self.work_dir_path(),
                         ..Default::default()
                     };
                     jobs::simple(notifier(&sender), engine, request, "test");
@@ -2399,6 +2441,7 @@ impl Component for AppModel {
                             let request = SimpleRequest {
                                 archive: current,
                                 password,
+                                work_dir: self.work_dir_path(),
                                 ..Default::default()
                             };
                             self.cancel =

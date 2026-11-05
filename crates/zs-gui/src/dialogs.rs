@@ -11,13 +11,18 @@ use relm4::ComponentSender;
 use crate::app::{AppModel, Msg};
 use crate::i18n::t;
 
-/// The values the Options dialog edits.
+/// The values the Options dialog edits.  The dialog works on a copy:
+/// only OK or Apply hands it back to the model.
 #[derive(Debug, Clone, Default)]
 pub struct OptionsState {
     pub editor: String,
     pub work_dir: String,
     pub language: String,
     pub show_parent: bool,
+    pub auto_refresh: bool,
+    /// The engine the program found at start-up, for the 7-Zip page.
+    pub engine_path: String,
+    pub engine_version: String,
 }
 
 /// One label/value row of the Properties dialog.
@@ -517,10 +522,10 @@ pub fn show_viewer(parent: &gtk4::ApplicationWindow, title: &str, content: &str)
 }
 
 /// Options (Tools ▸ Options): the six pages of the Windows dialog.
-/// System and 7-Zip describe the integration, Folders and Editor edit
-/// paths, Settings has the list switches, Language picks the interface
-/// language (the program speaks it in new windows when this dialog
-/// closes).
+///
+/// The controls edit a draft.  Cancel closes the window and discards
+/// it; Apply hands the draft to the model and writes the settings file
+/// at once; OK does the same and closes.
 pub fn show_options(
     parent: &gtk4::ApplicationWindow,
     state: OptionsState,
@@ -531,14 +536,19 @@ pub fn show_options(
         .modal(true)
         .title(t("Options..."))
         .default_width(640)
-        .default_height(420)
+        .default_height(440)
         .build();
 
-    let outer = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let draft = std::rc::Rc::new(std::cell::RefCell::new(state));
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     outer.set_margin_top(12);
     outer.set_margin_bottom(12);
     outer.set_margin_start(12);
     outer.set_margin_end(12);
+
+    let body = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    body.set_vexpand(true);
 
     // The page list on the left, the pages on the right.
     let pages = gtk4::Stack::new();
@@ -566,7 +576,7 @@ pub fn show_options(
         row.set_child(Some(&text));
         row.set_widget_name(id);
         sidebar.append(&row);
-        pages.add_named(&page_for(id, &state, &sender, &dialog), Some(id));
+        pages.add_named(&page_for(id, &draft, &dialog), Some(id));
     }
 
     {
@@ -577,31 +587,59 @@ pub fn show_options(
             }
         });
     }
+    if let Some(row) = sidebar.row_at_index(0) {
+        sidebar.select_row(Some(&row));
+    }
 
-    outer.append(&sidebar);
-    outer.append(&gtk4::Separator::new(gtk4::Orientation::Vertical));
-    outer.append(&pages);
-    dialog.set_child(Some(&outer));
-    escape_closes(&dialog);
+    body.append(&sidebar);
+    body.append(&gtk4::Separator::new(gtk4::Orientation::Vertical));
+    body.append(&pages);
+    outer.append(&body);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+
+    let cancel = gtk4::Button::with_label(&t("Cancel"));
     {
-        // The language lives in the windows themselves, so the program
-        // hears of a change only when this dialog closes.
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| dialog.close());
+    }
+    let apply = gtk4::Button::with_label(&t("Apply"));
+    {
+        let draft = draft.clone();
         let sender = sender.clone();
-        dialog.connect_close_request(move |_| {
-            sender.input(Msg::OptionsClosed);
-            gtk4::glib::Propagation::Proceed
+        apply.connect_clicked(move |_| {
+            sender.input(Msg::OptionsApplied(Box::new(draft.borrow().clone())));
         });
     }
+    let ok = gtk4::Button::with_label(&t("OK"));
+    {
+        let draft = draft.clone();
+        let sender = sender.clone();
+        let dialog = dialog.clone();
+        ok.connect_clicked(move |_| {
+            sender.input(Msg::OptionsApplied(Box::new(draft.borrow().clone())));
+            dialog.close();
+        });
+    }
+
+    buttons.append(&cancel);
+    buttons.append(&apply);
+    buttons.append(&ok);
+    outer.append(&buttons);
+
+    dialog.set_child(Some(&outer));
+    // Esc and the window's own close button are a Cancel: the draft is
+    // dropped and the model already has the old values.
+    escape_closes(&dialog);
     dialog.present();
 }
 
-/// One page of the Options dialog.  The path pages edit their value
-/// directly through the sender, so closing the dialog with OK is not
-/// required - the value is taken as it is typed and saved at exit.
+/// One page of the Options dialog.  Every control edits the shared
+/// draft; nothing reaches the model until the dialog is applied.
 fn page_for(
     id: &str,
-    state: &OptionsState,
-    sender: &ComponentSender<AppModel>,
+    draft: &std::rc::Rc<std::cell::RefCell<OptionsState>>,
     dialog: &gtk4::Window,
 ) -> gtk4::Widget {
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
@@ -617,8 +655,16 @@ fn page_for(
         label
     };
 
+    let state = draft.borrow().clone();
     match id {
         "system" => {
+            let exe = std::env::current_exe()
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|_| t("unknown"));
+            outer.append(&value_row(&t("Program"), "7zipShell"));
+            outer.append(&value_row(&t("Version"), env!("CARGO_PKG_VERSION")));
+            outer.append(&value_row(&t("Program file"), &exe));
+            outer.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
             outer.append(&text(&t(
                 "Archive files are opened with 7zipShell when it is the default program for them.",
             )));
@@ -627,51 +673,95 @@ fn page_for(
             )));
         }
         "sevenzip" => {
+            let path = if state.engine_path.trim().is_empty() {
+                t("7-Zip engine not found")
+            } else {
+                state.engine_path.clone()
+            };
+            let version = if state.engine_version.trim().is_empty() {
+                t("unknown")
+            } else {
+                state.engine_version.clone()
+            };
+            outer.append(&value_row(&t("Program file"), &path));
+            outer.append(&value_row(&t("Version"), &version));
+            outer.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
             outer.append(&text(&t(
-                "The file manager context menus (Extract Here, Add to archive, ...) come with a later version.",
+                "All archive operations of the program run through this engine.",
             )));
         }
         "folders" => {
             outer.append(&text(&t(
                 "Work folder: 7-Zip keeps the temporary files of an update here.",
             )));
-            outer.append(&path_row(&state.work_dir, "work", sender, dialog));
+            outer.append(&text(&t("Empty = the system temporary folder.")));
+            let draft = draft.clone();
+            outer.append(&path_row(
+                &state.work_dir,
+                true,
+                move |value| draft.borrow_mut().work_dir = value,
+                dialog,
+            ));
         }
         "editor" => {
             outer.append(&text(&t(
                 "Editor:  the program F4 opens a file with. Empty = the default application.",
             )));
-            outer.append(&path_row(&state.editor, "editor", sender, dialog));
+            let draft = draft.clone();
+            outer.append(&path_row(
+                &state.editor,
+                false,
+                move |value| draft.borrow_mut().editor = value,
+                dialog,
+            ));
         }
         "settings" => {
             let check = gtk4::CheckButton::with_label(&t("Show \"..\" in the lists"));
             check.set_active(state.show_parent);
-            let sender = sender.clone();
-            check.connect_toggled(move |button| {
-                sender.input(Msg::OptionsChanged(crate::app::OptionsUpdate::ShowParent(
-                    button.is_active(),
-                )));
-            });
+            {
+                let draft = draft.clone();
+                check.connect_toggled(move |button| {
+                    draft.borrow_mut().show_parent = button.is_active();
+                });
+            }
             outer.append(&check);
+
+            let auto = gtk4::CheckButton::with_label(&t("Auto Refresh"));
+            auto.set_active(state.auto_refresh);
+            {
+                let draft = draft.clone();
+                auto.connect_toggled(move |button| {
+                    draft.borrow_mut().auto_refresh = button.is_active();
+                });
+            }
+            outer.append(&auto);
+            outer.append(&text(&t(
+                "Auto Refresh reloads a folder when it changes on disk.",
+            )));
         }
         _ => {
             // Language
             outer.append(&text(&t(
-                "Language (takes effect when this window closes):",
+                "Language (takes effect after OK or Apply; the program restarts):",
             )));
             let choices = gtk4::DropDown::from_strings(&["English", "中文"]);
-            choices.set_selected(if state.language.starts_with("zh") {
+            let current = if state.language.is_empty() {
+                crate::i18n::language().to_string()
+            } else {
+                state.language.clone()
+            };
+            choices.set_selected(if crate::i18n::same_language(&current, "zh_CN") {
                 1
             } else {
                 0
             });
-            let sender = sender.clone();
-            choices.connect_selected_notify(move |drop| {
-                let language = if drop.selected() == 1 { "zh_CN" } else { "en" };
-                sender.input(Msg::OptionsChanged(crate::app::OptionsUpdate::Language(
-                    language.to_string(),
-                )));
-            });
+            {
+                let draft = draft.clone();
+                choices.connect_selected_notify(move |drop| {
+                    let language = if drop.selected() == 1 { "zh_CN" } else { "en" };
+                    draft.borrow_mut().language = language.to_string();
+                });
+            }
             outer.append(&choices);
         }
     }
@@ -679,12 +769,29 @@ fn page_for(
     outer.upcast()
 }
 
-/// An editable path with a Browse button; changes go to the model as
+/// One name/value row of the information pages.
+fn value_row(name: &str, value: &str) -> gtk4::Widget {
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+    let name = gtk4::Label::new(Some(name));
+    name.set_xalign(0.0);
+    name.set_width_chars(14);
+    name.add_css_class("dim-label");
+    let value = gtk4::Label::new(Some(value));
+    value.set_xalign(0.0);
+    value.set_selectable(true);
+    value.set_wrap(true);
+    value.set_hexpand(true);
+    row.append(&name);
+    row.append(&value);
+    row.upcast()
+}
+
+/// An editable path with a Browse button; changes go to the draft as
 /// they happen.
 fn path_row(
     value: &str,
-    which: &'static str,
-    sender: &ComponentSender<AppModel>,
+    choose_folder: bool,
+    on_change: impl Fn(String) + 'static,
     dialog: &gtk4::Window,
 ) -> gtk4::Widget {
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
@@ -697,14 +804,8 @@ fn path_row(
     row.append(&browse);
 
     {
-        let sender = sender.clone();
-        entry.connect_changed(move |entry| {
-            let value = entry.text().to_string();
-            sender.input(Msg::OptionsChanged(match which {
-                "editor" => crate::app::OptionsUpdate::Editor(value),
-                _ => crate::app::OptionsUpdate::WorkDir(value),
-            }));
-        });
+        let on_change = std::rc::Rc::new(on_change);
+        entry.connect_changed(move |entry| on_change(entry.text().to_string()));
     }
     {
         let entry = entry.clone();
@@ -713,17 +814,18 @@ fn path_row(
             let chooser = gtk4::FileDialog::new();
             let entry = entry.clone();
             let dialog = dialog.clone();
-            chooser.select_folder(
-                Some(&dialog),
-                None::<&gtk4::gio::Cancellable>,
-                move |result| {
-                    if let Ok(folder) = result {
-                        if let Some(path) = folder.path() {
-                            entry.set_text(&path.display().to_string());
-                        }
+            let chosen = move |result: Result<gtk4::gio::File, gtk4::glib::Error>| {
+                if let Ok(file) = result {
+                    if let Some(path) = file.path() {
+                        entry.set_text(&path.display().to_string());
                     }
-                },
-            );
+                }
+            };
+            if choose_folder {
+                chooser.select_folder(Some(&dialog), None::<&gtk4::gio::Cancellable>, chosen);
+            } else {
+                chooser.open(Some(&dialog), None::<&gtk4::gio::Cancellable>, chosen);
+            }
         });
     }
 
