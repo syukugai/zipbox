@@ -141,15 +141,16 @@ pub fn extension_of(name: &str) -> String {
 
 /// The icon of a row: what the file manager shows next to the name.
 /// The names are the freedesktop icon names, so the theme picks the
-/// pictures; the fallback is the generic document.
-pub fn icon_name(name: &str, is_dir: bool, is_parent: bool) -> &'static str {
+/// pictures; the fallback is the generic document.  The ".." row is not
+/// a real folder, so it has no icon at all.
+pub fn icon_name(name: &str, is_dir: bool, is_parent: bool) -> Option<&'static str> {
     if is_parent {
-        return "go-up";
+        return None;
     }
     if is_dir {
-        return "folder";
+        return Some("folder");
     }
-    match extension_of(name).as_str() {
+    Some(match extension_of(name).as_str() {
         "7z" | "zip" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "cab" | "iso" | "wim"
         | "001" | "zst" => "package-x-generic",
         "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "bmp" | "ico" => "image-x-generic",
@@ -161,7 +162,7 @@ pub fn icon_name(name: &str, is_dir: bool, is_parent: bool) -> &'static str {
             "text-x-script"
         }
         _ => "text-x-generic",
-    }
+    })
 }
 
 /// Formats nanoseconds since the epoch in the picked precision.

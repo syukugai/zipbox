@@ -2786,11 +2786,11 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
         ) else {
             return;
         };
-        image.set_icon_name(Some(crate::file_item::icon_name(
+        image.set_icon_name(crate::file_item::icon_name(
             &entry.name(),
             entry.is_dir(),
             entry.is_parent(),
-        )));
+        ));
         label.set_text(&entry.name());
     });
     factory
