@@ -3185,6 +3185,7 @@ fn toolbar_icon(action: &str) -> &'static str {
         "add" => "document-new-symbolic",
         "extract" => "document-open-symbolic",
         "test" => "emblem-ok-symbolic",
+        "refresh" => "view-refresh-symbolic",
         "copy-to" => "edit-copy-symbolic",
         "move-to" => "go-next-symbolic",
         "delete" => "edit-delete-symbolic",

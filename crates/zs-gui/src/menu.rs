@@ -397,6 +397,7 @@ pub const ARCHIVE_BUTTONS: &[(&str, &str)] =
     &[("add", "Add"), ("extract", "Extract"), ("test", "Test")];
 
 pub const STANDARD_BUTTONS: &[(&str, &str)] = &[
+    ("refresh", "Refresh"),
     ("copy-to", "Copy"),
     ("move-to", "Move"),
     ("delete", "Delete"),
