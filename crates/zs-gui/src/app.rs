@@ -447,6 +447,28 @@ impl AppModel {
         self.attach_monitor(side, folder, sender);
     }
 
+    /// Relists every panel whose view one of the changed paths belongs
+    /// to.  A folder panel follows its own folder, a flat view follows
+    /// anything below it and an archive panel follows the archive file
+    /// itself, so an operation in the window shows its result at once
+    /// without touching a panel the operation did not affect.
+    fn refresh_changed(&self, changed: &[PathBuf], sender: &ComponentSender<Self>) {
+        for side in [Side::Left, Side::Right] {
+            let panel = self.panel(side);
+            let affected = match &panel.archive {
+                Some(archive) => changed.iter().any(|path| path == archive),
+                None => changed.iter().any(|path| {
+                    path == &panel.folder
+                        || (self.flat
+                            && (path.starts_with(&panel.folder) || panel.folder.starts_with(path)))
+                }),
+            };
+            if affected {
+                sender.input(Msg::Refresh(side));
+            }
+        }
+    }
+
     /// Watches the panel's folder when View ▸ Auto Refresh is on, so a
     /// change made outside the window shows up without a manual reload.
     fn attach_monitor(&mut self, side: Side, folder: PathBuf, sender: &ComponentSender<Self>) {
@@ -650,7 +672,9 @@ impl AppModel {
                             context: t("Copy"),
                         };
                     }
+                    let mut changed = vec![target.clone()];
                     if moving {
+                        changed.extend(crate::jobs::archive_changed(&archive));
                         let request = zs_engine::SimpleRequest {
                             archive,
                             items: names.clone(),
@@ -669,6 +693,7 @@ impl AppModel {
                             "Extracted %1 item(s) to %2",
                             &[&names.len().to_string(), &target.display().to_string()],
                         ),
+                        changed,
                     }
                 }));
                 self.set_status(if moving {
@@ -681,7 +706,13 @@ impl AppModel {
                 let folder = panel.folder.clone();
                 let paths: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
                 let verb = if moving { t("Move") } else { t("Copy") };
-                jobs::local(notifier(sender), &verb, move || {
+                // A move empties rows of the source folder as well.
+                let changed = if moving {
+                    vec![target.clone(), folder.clone()]
+                } else {
+                    vec![target.clone()]
+                };
+                jobs::local(notifier(sender), &verb, changed, move || {
                     if moving {
                         ops::move_items(&paths, &target)
                     } else {
@@ -825,7 +856,11 @@ impl AppModel {
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
 
-            JobResult::Extracted { target, count } => {
+            JobResult::Extracted {
+                target,
+                count,
+                new_folder,
+            } => {
                 // More archives waiting in a batch?  Run the next one.
                 // The last one falls through, so the panel is listed
                 // again and the extracted files show up.
@@ -850,15 +885,21 @@ impl AppModel {
                         &target.display().to_string(),
                     ],
                 ));
-                sender.input(Msg::Refresh(self.active));
+                let mut changed = vec![target.clone()];
+                if new_folder {
+                    if let Some(parent) = target.parent() {
+                        changed.push(parent.to_path_buf());
+                    }
+                }
+                self.refresh_changed(&changed, sender);
             }
 
             JobResult::Compressed { archive } => {
                 self.set_status(tr_format("Wrote %1", &[&archive.display().to_string()]));
-                sender.input(Msg::Refresh(self.active));
+                self.refresh_changed(&crate::jobs::archive_changed(&archive), sender);
             }
 
-            JobResult::Done { message } => {
+            JobResult::Done { message, changed } => {
                 if let Pending::TestBatch { remaining, .. } =
                     std::mem::replace(&mut self.pending, Pending::Nothing)
                 {
@@ -872,7 +913,7 @@ impl AppModel {
                     return;
                 }
                 self.set_status(message);
-                sender.input(Msg::Refresh(self.active));
+                self.refresh_changed(&changed, sender);
             }
 
             JobResult::Viewed { title, content } => {
@@ -1783,17 +1824,18 @@ impl Component for AppModel {
                     // A plain folder: to the trash can, or straight away.
                     None => {
                         let panel = self.active();
+                        let folder = panel.folder.clone();
                         let paths: Vec<PathBuf> = panel
                             .selected
                             .iter()
-                            .map(|name| panel.folder.join(name))
+                            .map(|name| folder.join(name))
                             .collect();
                         if paths.is_empty() {
                             self.set_status(t("Select something to delete"));
                             return;
                         }
                         let verb = t("Delete");
-                        jobs::local(notifier(&sender), &verb, move || {
+                        jobs::local(notifier(&sender), &verb, vec![folder], move || {
                             ops::remove_items(&paths, permanent)
                         });
                         self.set_status(t("Deleting..."));
@@ -1837,7 +1879,7 @@ impl Component for AppModel {
                     None => {
                         let folder = panel.folder.clone();
                         let verb = t("Rename");
-                        jobs::local(notifier(&sender), &verb, move || {
+                        jobs::local(notifier(&sender), &verb, vec![folder.clone()], move || {
                             ops::rename(&folder, &old, &new_name)
                         });
                     }
@@ -1852,7 +1894,7 @@ impl Component for AppModel {
                 let panel = self.active();
                 let folder = panel.folder.clone();
                 let verb = t("Create File");
-                jobs::local(notifier(&sender), &verb, move || {
+                jobs::local(notifier(&sender), &verb, vec![folder.clone()], move || {
                     ops::create_file(&folder, &name)
                 });
                 self.set_status(t("Creating a file..."));
@@ -1860,9 +1902,10 @@ impl Component for AppModel {
 
             Msg::MakeLink { name, target, hard } => {
                 let panel = self.active();
-                let link = panel.folder.join(name.trim());
+                let folder = panel.folder.clone();
+                let link = folder.join(name.trim());
                 let verb = t("Link...");
-                jobs::local(notifier(&sender), &verb, move || {
+                jobs::local(notifier(&sender), &verb, vec![folder], move || {
                     ops::create_link(&link, &target, hard)
                 });
                 self.set_status(t("Creating a link..."));
@@ -1873,9 +1916,10 @@ impl Component for AppModel {
                 let Some(name) = panel.focused.clone() else {
                     return;
                 };
-                let path = panel.folder.join(name);
+                let folder = panel.folder.clone();
+                let path = folder.join(name);
                 let verb = t("Split file...");
-                jobs::local(notifier(&sender), &verb, move || {
+                jobs::local(notifier(&sender), &verb, vec![folder], move || {
                     ops::split_file(&path, volume_size)
                 });
                 self.set_status(t("Splitting..."));
@@ -1886,9 +1930,15 @@ impl Component for AppModel {
                 let Some(name) = panel.focused.clone() else {
                     return;
                 };
-                let first = panel.folder.join(name);
+                let folder = panel.folder.clone();
+                let first = folder.join(name);
                 let verb = t("Combine files...");
-                jobs::local(notifier(&sender), &verb, move || {
+                // The joined file may be written to another folder.
+                let mut changed = vec![folder];
+                if let Some(parent) = output.parent() {
+                    changed.push(parent.to_path_buf());
+                }
+                jobs::local(notifier(&sender), &verb, changed, move || {
                     ops::combine(&first, &output)
                 });
                 self.set_status(t("Combining..."));

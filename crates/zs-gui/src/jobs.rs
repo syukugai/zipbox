@@ -35,12 +35,23 @@ pub enum JobResult {
         path: PathBuf,
         entries: Vec<ArchiveEntry>,
     },
-    /// Extraction finished.
-    Extracted { target: PathBuf, count: usize },
+    /// Extraction finished.  `new_folder` says whether `target` did not
+    /// exist before, so the folder above it changed too (its entry is
+    /// new).
+    Extracted {
+        target: PathBuf,
+        count: usize,
+        new_folder: bool,
+    },
     /// Compression finished.
     Compressed { archive: PathBuf },
-    /// A test / delete / rename finished.
-    Done { message: String },
+    /// A test / delete / rename / local file operation finished.
+    Done {
+        message: String,
+        /// The folders and archives whose listing changed.  A test that
+        /// only reads leaves this empty.
+        changed: Vec<PathBuf>,
+    },
     /// The file viewer finished reading a file.
     Viewed { title: String, content: String },
     /// Progress of the running command.
@@ -294,6 +305,9 @@ where
     // "all" when there is none.
     let expected = request.items.len();
     spawn(notify, move |progress, cancel| {
+        // Taken before the engine runs: extracting into a folder that
+        // did not exist adds a row to the folder above it as well.
+        let new_folder = !target.is_dir();
         let mut count = 0usize;
         let result = engine.extract(
             &request,
@@ -307,6 +321,7 @@ where
             Ok(_) => JobResult::Extracted {
                 target,
                 count: if expected > 0 { expected } else { count },
+                new_folder,
             },
             Err(error) => JobResult::Failed {
                 error,
@@ -340,12 +355,29 @@ where
     })
 }
 
+/// The paths a command changed when it wrote an archive: the archive
+/// itself, which a panel may be showing, and the folder that holds it,
+/// where the row's size and time change.
+pub fn archive_changed(archive: &Path) -> Vec<PathBuf> {
+    let mut changed = vec![archive.to_path_buf()];
+    if let Some(parent) = archive.parent() {
+        changed.push(parent.to_path_buf());
+    }
+    changed
+}
+
 /// Runs a test / delete / rename.
 pub fn simple<F>(notify: F, engine: Engine, request: SimpleRequest, verb: &str) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
     let verb = verb.to_string();
+    // A test only reads; the others rewrite the archive.
+    let changed = if verb == "test" {
+        Vec::new()
+    } else {
+        archive_changed(&request.archive)
+    };
     spawn(notify, move |_progress, _cancel| {
         let result = match verb.as_str() {
             "test" => engine.test(&request),
@@ -356,6 +388,7 @@ where
         match result {
             Ok(_) => JobResult::Done {
                 message: format!("{verb} finished"),
+                changed,
             },
             Err(error) => JobResult::Failed {
                 error,
@@ -368,14 +401,14 @@ where
 /// Runs a local file operation on a worker thread and delivers the
 /// outcome as a [`JobResult`].  `verb` names the operation in the error
 /// message when it fails.
-pub fn local<F, R>(notify: F, verb: &str, work: R) -> CancelToken
+pub fn local<F, R>(notify: F, verb: &str, changed: Vec<PathBuf>, work: R) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
     R: FnOnce() -> Result<String, EngineError> + Send + 'static,
 {
     let verb = verb.to_string();
     spawn(notify, move |_progress, _cancel| match work() {
-        Ok(message) => JobResult::Done { message },
+        Ok(message) => JobResult::Done { message, changed },
         Err(error) => JobResult::Failed {
             error,
             context: verb,
