@@ -294,7 +294,6 @@ struct ToolbarButton {
 }
 
 pub struct AppWidgets {
-    window: gtk::ApplicationWindow,
     left: PanelWidgets,
     right: PanelWidgets,
     archive_group: gtk::Box,
@@ -2577,10 +2576,6 @@ impl Component for AppModel {
             }
         }
 
-        widgets
-            .window
-            .set_title(Some(&format!("7zipShell  {}", self.active().path_text())));
-
         if let Some(target) = self.focus_request.borrow_mut().take() {
             match target {
                 FocusTarget::Path(side) => {
@@ -3572,7 +3567,6 @@ fn build(
     }
 
     AppWidgets {
-        window: root.clone(),
         left,
         right,
         archive_group,
