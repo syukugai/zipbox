@@ -3225,8 +3225,8 @@ fn show_password_dialog(
 /// Symbolic icon for a toolbar button.
 fn toolbar_icon(action: &str) -> &'static str {
     match action {
-        "add" => "list-add-symbolic",
-        "extract" => "folder-download-symbolic",
+        "add" => "document-new-symbolic",
+        "extract" => "document-open-symbolic",
         "test" => "emblem-ok-symbolic",
         "refresh" => "view-refresh-symbolic",
         "copy-to" => "edit-copy-symbolic",
