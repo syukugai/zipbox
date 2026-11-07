@@ -4245,18 +4245,17 @@ fn clean_stale_drags() {
 }
 
 /// Unpacks `entries` of `archive` into a fresh temporary folder and
-/// returns the paths to hand to the drop target right away: a folder
-/// stands for everything below it, so a file is not sent twice.  The
-/// unpacking runs on a worker thread - the drag has to start at once,
-/// and the drop target reads the files only after the drag has landed,
-/// which is later than this returns.  The folder goes away after some
-/// time.
+/// returns the shared state behind the drag: a folder stands for
+/// everything below it, so a file is not sent twice.  The unpacking
+/// runs on a worker thread while the drag travels; the drop waits for
+/// the copies only once it has landed (see [`crate::drag`]).  The
+/// folder goes away after some time.
 fn stage_entries(
     engine: &Engine,
     archive: &Path,
     entries: &[String],
     password: &str,
-) -> Option<Vec<PathBuf>> {
+) -> Option<std::sync::Arc<crate::drag::Staging>> {
     let mut safe: Vec<&String> = entries
         .iter()
         .filter(|entry| {
@@ -4302,18 +4301,29 @@ fn stage_entries(
     request.overwrite = OverwriteMode::Overwrite;
     request.password = password.to_string();
     let engine = engine.clone();
+    let result = std::sync::Arc::new(crate::drag::Staging::default());
+    let settled = result.clone();
     std::thread::spawn(move || {
-        let _ = engine.extract(&request, &mut |_| {}, &Default::default());
+        let done = engine
+            .extract(&request, &mut |_| {}, &Default::default())
+            .is_ok();
+        // Only the copies that are really there: a dragged folder is
+        // one entry covering everything below it.
+        settled.finish(if done {
+            tops.into_iter().filter(|path| path.exists()).collect()
+        } else {
+            Vec::new()
+        });
     });
 
-    // The file manager copies after the drag has ended: leave the files
-    // in place for a while, then clean up.
+    // The drop and the copy the file manager makes after it take a
+    // while: leave the files in place for some time, then clean up.
     let expired = staging;
-    gtk4::glib::timeout_add_seconds_local(180, move || {
+    gtk4::glib::timeout_add_seconds_local(600, move || {
         let _ = std::fs::remove_dir_all(&expired);
         gtk4::glib::ControlFlow::Break
     });
-    Some(tops)
+    Some(result)
 }
 
 /// The rows under a drag, as file references.  Real paths double as
@@ -4367,22 +4377,37 @@ fn drag_payload(
     let strings: Vec<&str> = encoded.iter().map(String::as_str).collect();
     let internal =
         gtk4::gdk::ContentProvider::for_value(&gtk::StringList::new(&strings).to_value());
-    // An archive entry has no file of its own: give the other programs
-    // the copies unpacked for this drag.
-    if let (Some(archive), Some(engine)) = (origin, engine) {
-        if let Some(staged) = stage_entries(engine, archive, &entries, password) {
-            files.extend(staged.into_iter().map(gio::File::for_path));
+    // The rows of this program come first: a drag between the panels
+    // keeps its meaning as archive entries, the file references are
+    // for the other programs.
+    match origin {
+        Some(archive) => {
+            // An archive entry has no file of its own: the copies are
+            // unpacked while the drag travels and handed over when the
+            // drop asks for them.
+            let external = match engine {
+                Some(engine) => stage_entries(engine, archive, &entries, password)
+                    .map(|staging| crate::drag::UriProvider::new(staging)),
+                None => None,
+            };
+            match external {
+                Some(external) => Some(gtk4::gdk::ContentProvider::new_union(&[
+                    internal,
+                    external.upcast(),
+                ])),
+                None => Some(internal),
+            }
+        }
+        None => {
+            if files.is_empty() {
+                return Some(internal);
+            }
+            let external = gtk4::gdk::ContentProvider::for_value(
+                &gtk4::gdk::FileList::from_array(&files).to_value(),
+            );
+            Some(gtk4::gdk::ContentProvider::new_union(&[internal, external]))
         }
     }
-    if files.is_empty() {
-        return Some(internal);
-    }
-    let external =
-        gtk4::gdk::ContentProvider::for_value(&gtk4::gdk::FileList::from_array(&files).to_value());
-    // The rows of this program come first: a drag between the panels
-    // keeps its meaning as archive entries, the file references are for
-    // the other programs.
-    Some(gtk4::gdk::ContentProvider::new_union(&[internal, external]))
 }
 
 /// The rows behind a drop: real files from outside or from the folder

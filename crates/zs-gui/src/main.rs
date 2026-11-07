@@ -10,6 +10,7 @@ mod cli;
 mod compress_dialog;
 mod config;
 mod dialogs;
+mod drag;
 mod extract_dialog;
 mod file_item;
 mod i18n;
