@@ -18,6 +18,8 @@ pub struct Config {
     pub toolbar_standard: bool,
     pub toolbar_large: bool,
     pub toolbar_text: bool,
+    /// View ▸ Path Bar: the address row above each panel.
+    pub show_path_bar: bool,
     pub view_mode_left: u8,
     pub view_mode_right: u8,
     pub sort_left: u8,
@@ -46,6 +48,7 @@ impl Default for Config {
             toolbar_standard: true,
             toolbar_large: false,
             toolbar_text: true,
+            show_path_bar: true,
             view_mode_left: 3,
             view_mode_right: 3,
             sort_left: 0,
@@ -98,6 +101,7 @@ impl Config {
                 "toolbar_standard" => config.toolbar_standard = value == "true",
                 "toolbar_large" => config.toolbar_large = value == "true",
                 "toolbar_text" => config.toolbar_text = value == "true",
+                "show_path_bar" => config.show_path_bar = value == "true",
                 "view_mode_left" => config.view_mode_left = number(value).unwrap_or(3),
                 "view_mode_right" => config.view_mode_right = number(value).unwrap_or(3),
                 "sort_left" => config.sort_left = number(value).unwrap_or(0),
@@ -136,6 +140,7 @@ impl Config {
         text.push_str(&flag("toolbar_standard", self.toolbar_standard));
         text.push_str(&flag("toolbar_large", self.toolbar_large));
         text.push_str(&flag("toolbar_text", self.toolbar_text));
+        text.push_str(&flag("show_path_bar", self.show_path_bar));
         text.push_str(&line("view_mode_left", self.view_mode_left.to_string()));
         text.push_str(&line("view_mode_right", self.view_mode_right.to_string()));
         text.push_str(&line("sort_left", self.sort_left.to_string()));

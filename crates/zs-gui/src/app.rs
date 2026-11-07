@@ -163,6 +163,8 @@ pub enum Msg {
     SetToolbarStandard(bool),
     SetToolbarLarge(bool),
     SetToolbarButtonsText(bool),
+    /// View ▸ Path Bar.
+    SetPathBar(bool),
     /// Sort by a menu/keyboard key (4 = unsorted).
     SortMenu(u8),
     /// View ▸ the icon modes: 0 large, 1 small, 2 list, 3 details.
@@ -250,6 +252,8 @@ pub enum Msg {
 
 struct PanelWidgets {
     container: gtk::Box,
+    /// The address row: up button, path bar, history menu.
+    path_bar: gtk::Box,
     path_edit: gtk::Entry,
     history_list: gtk::ListBox,
     /// The archive the panel shows, or None - what a drag from it means.
@@ -335,6 +339,8 @@ pub struct AppModel {
     show_standard_toolbar: bool,
     large_buttons: bool,
     show_button_text: bool,
+    /// View ▸ Path Bar: the address row above each panel.
+    show_path_bar: bool,
     /// View ▸ Flat View: list the subfolders in one long list.
     flat: bool,
     /// View ▸ Auto Refresh: reload when the folder changes on disk.
@@ -597,6 +603,7 @@ impl AppModel {
             toolbar_standard: self.show_standard_toolbar,
             toolbar_large: self.large_buttons,
             toolbar_text: self.show_button_text,
+            show_path_bar: self.show_path_bar,
             view_mode_left: self.left.view_mode,
             view_mode_right: self.right.view_mode,
             sort_left: self.left.sort_key,
@@ -1049,6 +1056,7 @@ impl Component for AppModel {
             show_standard_toolbar: true,
             large_buttons: false,
             show_button_text: true,
+            show_path_bar: true,
             flat: false,
             auto_refresh: false,
             pending_select: std::cell::RefCell::new(None),
@@ -1088,6 +1096,7 @@ impl Component for AppModel {
         model.show_standard_toolbar = config.toolbar_standard;
         model.large_buttons = config.toolbar_large;
         model.show_button_text = config.toolbar_text;
+        model.show_path_bar = config.show_path_bar;
         model.flat = config.flat;
         model.left.show_hidden = config.show_hidden;
         model.right.show_hidden = config.show_hidden;
@@ -1262,6 +1271,7 @@ impl Component for AppModel {
             Msg::SetToolbarStandard(show) => self.show_standard_toolbar = show,
             Msg::SetToolbarLarge(large) => self.large_buttons = large,
             Msg::SetToolbarButtonsText(show) => self.show_button_text = show,
+            Msg::SetPathBar(show) => self.show_path_bar = show,
 
             Msg::SortMenu(key) => {
                 let panel = self.panel_mut(self.active);
@@ -1460,6 +1470,7 @@ impl Component for AppModel {
                 Command::ToolbarButtonsText => {
                     sender.input(Msg::SetToolbarButtonsText(!self.show_button_text))
                 }
+                Command::PathBar => sender.input(Msg::SetPathBar(!self.show_path_bar)),
                 Command::FocusPath(left) => {
                     sender.input(Msg::FocusPath(if left { Side::Left } else { Side::Right }))
                 }
@@ -2504,6 +2515,10 @@ impl Component for AppModel {
             .container
             .set_visible(self.two_panels || self.active == Side::Right);
 
+        // View ▸ Path Bar hides the address row of both panels.
+        widgets.left.path_bar.set_visible(self.show_path_bar);
+        widgets.right.path_bar.set_visible(self.show_path_bar);
+
         widgets.archive_group.set_visible(self.show_archive_toolbar);
         widgets.file_group.set_visible(self.show_standard_toolbar);
         widgets.view_group.set_visible(self.show_standard_toolbar);
@@ -2579,7 +2594,10 @@ impl Component for AppModel {
         if let Some(target) = self.focus_request.borrow_mut().take() {
             match target {
                 FocusTarget::Path(side) => {
-                    panel_widgets(widgets, side).path_edit.grab_focus();
+                    // A hidden path bar cannot take the keyboard.
+                    if self.show_path_bar {
+                        panel_widgets(widgets, side).path_edit.grab_focus();
+                    }
                 }
                 FocusTarget::List(side) => {
                     let panel = panel_widgets(widgets, side);
@@ -2624,6 +2642,7 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
             Command::ToolbarStandard => Some(model.show_standard_toolbar.to_variant()),
             Command::ToolbarLarge => Some(model.large_buttons.to_variant()),
             Command::ToolbarButtonsText => Some(model.show_button_text.to_variant()),
+            Command::PathBar => Some(model.show_path_bar.to_variant()),
             Command::Flat => Some(model.flat.to_variant()),
             Command::ShowHidden => Some(model.active().show_hidden.to_variant()),
             Command::AutoRefresh => Some(model.auto_refresh.to_variant()),
@@ -3324,6 +3343,7 @@ fn add_action(
                 | Command::ToolbarStandard
                 | Command::ToolbarLarge
                 | Command::ToolbarButtonsText
+                | Command::PathBar
                 | Command::ViewMode(_)
                 | Command::Sort(_)
                 | Command::Flat
@@ -4055,6 +4075,7 @@ fn build_panel(
 
     PanelWidgets {
         container,
+        path_bar: header.clone(),
         path_edit,
         history_list,
         drag_origin,

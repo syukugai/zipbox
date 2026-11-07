@@ -121,6 +121,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Open Inside *", "在内部打开 *"),
     ("Open Inside #", "在内部打开 #"),
     ("Open Root Folder", "打开根文件夹"),
+    ("Path Bar", "路径栏"),
     ("Toolbars", "工具栏"),
     ("Archive Toolbar", "归档工具栏"),
     ("Standard Toolbar", "标准工具栏"),

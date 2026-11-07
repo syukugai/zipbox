@@ -59,6 +59,7 @@ pub enum Command {
     OpenRoot,
     Up,
     History,
+    PathBar,
     Refresh,
     AutoRefresh,
     // Favorites
@@ -100,6 +101,7 @@ impl Command {
             Command::Open
                 | Command::OpenInside
                 | Command::Up
+                | Command::PathBar
                 | Command::Refresh
                 | Command::OpenRoot
                 | Command::CreateFolder
@@ -220,6 +222,7 @@ impl Command {
             Command::OpenRoot => "open-root",
             Command::Up => "up",
             Command::History => "history",
+            Command::PathBar => "path-bar",
             Command::Refresh => "refresh",
             Command::AutoRefresh => "auto-refresh",
             Command::Bookmark(0) => "bookmark-0",
@@ -349,6 +352,7 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("open-root", Command::OpenRoot),
     ("up", Command::Up),
     ("history", Command::History),
+    ("path-bar", Command::PathBar),
     ("refresh", Command::Refresh),
     ("auto-refresh", Command::AutoRefresh),
     ("options", Command::Options),
@@ -694,7 +698,7 @@ pub fn bar() -> gio::Menu {
             gio::MenuItem::new_submenu(Some(&t("Toolbars")), &toolbars),
             item(&t("Open Root Folder"), "open-root"),
             item(&t("Up One Level"), "up"),
-            item(&t("Path Bar"), "focus-active"),
+            check(&t("Path Bar"), "path-bar", true),
             item(&t("Folders History..."), "history"),
             item(&t("Refresh"), "refresh"),
             check(&t("Auto Refresh"), "auto-refresh", true),
