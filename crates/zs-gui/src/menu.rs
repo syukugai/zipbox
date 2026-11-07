@@ -391,17 +391,21 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("list-right", Command::FocusList(false)),
 ];
 
-/// The default toolbar entries: the archive buttons first, then the
-/// standard ones, exactly like `App.cpp:186-198`.
+/// The archive buttons of the first toolbar.
 pub const ARCHIVE_BUTTONS: &[(&str, &str)] =
     &[("add", "Add"), ("extract", "Extract"), ("test", "Test")];
 
-pub const STANDARD_BUTTONS: &[(&str, &str)] = &[
-    ("refresh", "Refresh"),
+/// The file operations, kept apart from the view switches.
+pub const FILE_BUTTONS: &[(&str, &str)] = &[
     ("copy-to", "Copy"),
     ("move-to", "Move"),
     ("delete", "Delete"),
     ("properties", "Info"),
+];
+
+/// The view switches closing the toolbar.
+pub const VIEW_BUTTONS: &[(&str, &str)] = &[
+    ("refresh", "Refresh"),
     ("show-hidden", "Show Hidden Files"),
     ("two-panels", "2 Panels"),
 ];

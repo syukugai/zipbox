@@ -298,8 +298,10 @@ pub struct AppWidgets {
     left: PanelWidgets,
     right: PanelWidgets,
     archive_group: gtk::Box,
-    standard_group: gtk::Box,
+    file_group: gtk::Box,
+    view_group: gtk::Box,
     toolbar_separator: gtk::Separator,
+    file_view_separator: gtk::Separator,
     toolbar: gtk::Box,
     toolbar_buttons: Vec<ToolbarButton>,
     actions: Vec<(&'static str, gio::SimpleAction)>,
@@ -2504,12 +2506,14 @@ impl Component for AppModel {
             .set_visible(self.two_panels || self.active == Side::Right);
 
         widgets.archive_group.set_visible(self.show_archive_toolbar);
-        widgets
-            .standard_group
-            .set_visible(self.show_standard_toolbar);
+        widgets.file_group.set_visible(self.show_standard_toolbar);
+        widgets.view_group.set_visible(self.show_standard_toolbar);
         widgets
             .toolbar_separator
             .set_visible(self.show_archive_toolbar && self.show_standard_toolbar);
+        widgets
+            .file_view_separator
+            .set_visible(self.show_standard_toolbar);
         widgets
             .toolbar
             .set_visible(self.show_archive_toolbar || self.show_standard_toolbar);
@@ -3448,23 +3452,32 @@ fn build(
     toolbar.set_margin_bottom(2);
 
     let archive_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
-    let standard_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
+    let file_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
+    let view_group = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
     let mut toolbar_buttons = Vec::new();
     for (action, label) in menu::ARCHIVE_BUTTONS {
         let button = toolbar_button(action, &t(label), sender);
         archive_group.append(&button.button);
         toolbar_buttons.push(button);
     }
-    for (action, label) in menu::STANDARD_BUTTONS {
+    for (action, label) in menu::FILE_BUTTONS {
         let button = toolbar_button(action, &t(label), sender);
-        standard_group.append(&button.button);
+        file_group.append(&button.button);
+        toolbar_buttons.push(button);
+    }
+    for (action, label) in menu::VIEW_BUTTONS {
+        let button = toolbar_button(action, &t(label), sender);
+        view_group.append(&button.button);
         toolbar_buttons.push(button);
     }
     toolbar.append(&archive_group);
-    // The two toolbars of 7zFM read as separate groups.
+    // The archive, file and view groups read as separate blocks.
     let toolbar_separator = gtk::Separator::new(gtk4::Orientation::Vertical);
     toolbar.append(&toolbar_separator);
-    toolbar.append(&standard_group);
+    toolbar.append(&file_group);
+    let file_view_separator = gtk::Separator::new(gtk4::Orientation::Vertical);
+    toolbar.append(&file_view_separator);
+    toolbar.append(&view_group);
     outer.append(&toolbar);
 
     // ---- two panels ----------------------------------------------------
@@ -3563,8 +3576,10 @@ fn build(
         left,
         right,
         archive_group,
-        standard_group,
+        file_group,
+        view_group,
         toolbar_separator,
+        file_view_separator,
         toolbar,
         toolbar_buttons,
         actions,
