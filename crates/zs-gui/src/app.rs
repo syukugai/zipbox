@@ -2702,10 +2702,12 @@ impl AppModel {
 
 /// One cell of the icon views: the icon with the name under it when the
 /// buttons are large, beside it when they are small.
-/// Wires one cell: a right-click notes the row for the menu, and a drag
-/// starts from the row itself, so the row under the pointer is the one
-/// that is dragged even before the list has selected it.
-fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, drag: &RowDrag) {
+/// The right-click menu and the drag of one row.  `target` is the cell
+/// widget of the row: the child inside hugs its words, the cell covers
+/// the column, and a press beside the words must grab the row too - so
+/// the row under the pointer is dragged even before the list has
+/// selected it.
+fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDrag) {
     let row = item.clone();
     let hit = drag.hit.clone();
     let click = gtk::GestureClick::new();
@@ -2718,7 +2720,7 @@ fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, drag: &Row
             Some(position)
         });
     });
-    widget.add_controller(click);
+    target.add_controller(click);
 
     let row = item.clone();
     let selection = drag.selection.clone();
@@ -2748,7 +2750,84 @@ fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, drag: &Row
             &password.borrow(),
         )
     });
-    widget.add_controller(source);
+
+    // Without an icon of its own a drag is only a bare cursor: the
+    // snapshot GTK falls back on is a tiny unreadable cell.  This one
+    // shows what is being dragged - the name, or the number of rows.
+    let row = item.clone();
+    let selection = drag.selection.clone();
+    source.connect_drag_begin(move |_, drag_object| {
+        let position = row.position();
+        let mut positions: Vec<u32> = Vec::new();
+        let bitset = selection.selection();
+        if let Some((mut iter, first)) = gtk::BitsetIter::init_first(&bitset) {
+            positions.push(first);
+            positions.extend(iter.by_ref());
+        }
+        if positions.is_empty() && position != u32::MAX {
+            positions.push(position);
+        }
+        let mut caption = String::new();
+        let mut icon = "text-x-generic-symbolic";
+        let mut count = 0usize;
+        for position in positions {
+            let Some(entry) = selection.item(position).and_downcast::<FileItem>() else {
+                continue;
+            };
+            if entry.is_parent() {
+                continue;
+            }
+            count += 1;
+            if count == 1 {
+                caption = entry.name();
+                if let Some(name) =
+                    crate::file_item::icon_name(&caption, entry.is_dir(), false)
+                {
+                    icon = name;
+                }
+            }
+        }
+        if count == 0 {
+            return;
+        }
+        if count > 1 {
+            caption = tr_format("%1 item(s)", &[&count.to_string()]);
+        }
+
+        let content = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
+        content.set_margin_top(4);
+        content.set_margin_bottom(4);
+        content.set_margin_start(8);
+        content.set_margin_end(8);
+        let image = gtk::Image::from_icon_name(icon);
+        image.set_pixel_size(32);
+        let label = gtk::Label::new(Some(&caption));
+        content.append(&image);
+        content.append(&label);
+        gtk::DragIcon::for_drag(drag_object).set_child(Some(&content));
+    });
+
+    target.add_controller(source);
+}
+
+/// Notes the row under the pointer and wires its cell (see
+/// [`wire_row`]).  The cell widget around the child exists only once
+/// the list has placed it, which is at the first map.
+fn remember_row(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>, drag: &RowDrag) {
+    let child = widget.upcast_ref::<gtk::Widget>().clone();
+    let wired = std::rc::Rc::new(std::cell::Cell::new(false));
+    let item = item.clone();
+    let drag = drag.clone();
+    child.connect_map(move |child| {
+        if wired.get() {
+            return;
+        }
+        // The cell around the child covers the whole column; the child
+        // alone is only as wide as its content.
+        let target = child.parent().unwrap_or_else(|| child.clone());
+        wired.set(true);
+        wire_row(&item, &target, &drag);
+    });
 }
 
 fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
@@ -2765,7 +2844,7 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
             label.set_wrap(true);
         }
 
-        let outer = gtk::Box::new(
+        let inner = gtk::Box::new(
             if large {
                 gtk4::Orientation::Vertical
             } else {
@@ -2774,33 +2853,42 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
             if large { 4 } else { 6 },
         );
         if large {
-            outer.set_halign(gtk4::Align::Center);
+            inner.set_halign(gtk4::Align::Center);
         }
-        outer.set_margin_top(6);
-        outer.set_margin_bottom(6);
-        outer.set_margin_start(6);
-        outer.set_margin_end(6);
-        outer.append(&image);
-        outer.append(&label);
+        inner.set_margin_top(6);
+        inner.set_margin_bottom(6);
+        inner.set_margin_start(6);
+        inner.set_margin_end(6);
+        inner.append(&image);
+        inner.append(&label);
+
+        // The cell itself has no margins and fills the grid cell, so a
+        // drag starts anywhere in the cell and not only on the icon or
+        // the name.
+        let cell = gtk::Box::new(gtk4::Orientation::Vertical, 0);
+        cell.append(&inner);
 
         if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
-            item.set_child(Some(&outer));
-            remember_row(item, &outer, &drag);
+            item.set_child(Some(&cell));
+            remember_row(item, &cell, &drag);
         }
     });
     factory.connect_bind(move |_, item| {
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let (Some(entry), Some(outer)) = (
+        let (Some(entry), Some(cell)) = (
             item.item().and_downcast::<FileItem>(),
             item.child().and_downcast::<gtk::Box>(),
         ) else {
             return;
         };
+        let Some(inner) = cell.first_child().and_downcast::<gtk::Box>() else {
+            return;
+        };
         let (Some(image), Some(label)) = (
-            outer.first_child().and_downcast::<gtk::Image>(),
-            outer.last_child().and_downcast::<gtk::Label>(),
+            inner.first_child().and_downcast::<gtk::Image>(),
+            inner.last_child().and_downcast::<gtk::Label>(),
         ) else {
             return;
         };
@@ -3705,6 +3793,9 @@ fn build_panel(
         item.modified()
     });
     time_column.set_sorter(Some(&column_sorter(2)));
+    // The last column reaches to the right edge of the list: a press
+    // there is a press on a row, and a drag starts like anywhere else.
+    time_column.set_expand(true);
 
     // A click on a header changes the view's sorter; the model keeps up
     // so the View menu can show the same sort.  GTK sets the column and
@@ -4154,9 +4245,12 @@ fn clean_stale_drags() {
 }
 
 /// Unpacks `entries` of `archive` into a fresh temporary folder and
-/// returns the paths to hand to the drop target: a folder stands for
-/// everything below it, so a file is not sent twice.  The folder is
-/// removed after the copy has had time to finish.
+/// returns the paths to hand to the drop target right away: a folder
+/// stands for everything below it, so a file is not sent twice.  The
+/// unpacking runs on a worker thread - the drag has to start at once,
+/// and the drop target reads the files only after the drag has landed,
+/// which is later than this returns.  The folder goes away after some
+/// time.
 fn stage_entries(
     engine: &Engine,
     archive: &Path,
@@ -4187,21 +4281,10 @@ fn stage_entries(
     let staging = drag_staging_root().join(format!("{}-{unique}", std::process::id()));
     std::fs::create_dir_all(&staging).ok()?;
 
-    let mut request = ExtractRequest::new(archive, &staging);
-    request.items = safe.iter().map(|entry| entry.to_string()).collect();
-    request.restore_paths = true;
-    request.overwrite = OverwriteMode::Overwrite;
-    request.password = password.to_string();
-    if engine
-        .extract(&request, &mut |_| {}, &Default::default())
-        .is_err()
-    {
-        let _ = std::fs::remove_dir_all(&staging);
-        return None;
-    }
-
+    // The names decide the result before anything is unpacked: an entry
+    // inside a dragged folder is not sent a second time on its own.
     let mut tops: Vec<PathBuf> = Vec::new();
-    let mut kept: Vec<&String> = Vec::new();
+    let mut kept: Vec<String> = Vec::new();
     for entry in safe {
         if kept
             .iter()
@@ -4209,19 +4292,23 @@ fn stage_entries(
         {
             continue;
         }
-        let path = staging.join(entry);
-        if path.exists() {
-            kept.push(entry);
-            tops.push(path);
-        }
+        kept.push(entry.to_string());
+        tops.push(staging.join(entry));
     }
-    if tops.is_empty() {
-        let _ = std::fs::remove_dir_all(&staging);
-        return None;
-    }
+
+    let mut request = ExtractRequest::new(archive, &staging);
+    request.items = kept;
+    request.restore_paths = true;
+    request.overwrite = OverwriteMode::Overwrite;
+    request.password = password.to_string();
+    let engine = engine.clone();
+    std::thread::spawn(move || {
+        let _ = engine.extract(&request, &mut |_| {}, &Default::default());
+    });
+
     // The file manager copies after the drag has ended: leave the files
     // in place for a while, then clean up.
-    let expired = staging.clone();
+    let expired = staging;
     gtk4::glib::timeout_add_seconds_local(180, move || {
         let _ = std::fs::remove_dir_all(&expired);
         gtk4::glib::ControlFlow::Break
@@ -4292,21 +4379,17 @@ fn drag_payload(
     }
     let external =
         gtk4::gdk::ContentProvider::for_value(&gtk4::gdk::FileList::from_array(&files).to_value());
-    Some(gtk4::gdk::ContentProvider::new_union(&[external, internal]))
+    // The rows of this program come first: a drag between the panels
+    // keeps its meaning as archive entries, the file references are for
+    // the other programs.
+    Some(gtk4::gdk::ContentProvider::new_union(&[internal, external]))
 }
 
 /// The rows behind a drop: real files from outside or from the folder
 /// panel, entries of an open archive from the other panel.
 fn dropped_items(value: &gtk4::glib::Value) -> Option<Vec<DropItem>> {
-    if let Ok(list) = value.get::<gtk4::gdk::FileList>() {
-        let mut items = Vec::new();
-        for file in list.files() {
-            if let Some(path) = file.path() {
-                items.push(DropItem::File(path));
-            }
-        }
-        return Some(items);
-    }
+    // The rows of this program first: a drag between the panels keeps
+    // its meaning as rows, files from another program are just files.
     if let Ok(list) = value.get::<gtk::StringList>() {
         let mut items = Vec::new();
         for index in 0..list.n_items() {
@@ -4319,6 +4402,15 @@ fn dropped_items(value: &gtk4::glib::Value) -> Option<Vec<DropItem>> {
                     entry: entry.to_string(),
                 }),
                 _ => {}
+            }
+        }
+        return Some(items);
+    }
+    if let Ok(list) = value.get::<gtk4::gdk::FileList>() {
+        let mut items = Vec::new();
+        for file in list.files() {
+            if let Some(path) = file.path() {
+                items.push(DropItem::File(path));
             }
         }
         return Some(items);
@@ -4552,9 +4644,17 @@ fn text_column(
             let label = gtk::Label::new(None);
             label.set_xalign(xalign);
             label.set_ellipsize(pango::EllipsizeMode::End);
+            label.set_hexpand(true);
+            // The label inside a box that fills the cell: an empty cell
+            // has no words to grab, and a drag of the row must start
+            // anywhere in the row.
+            let cell = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+            cell.set_hexpand(true);
+            cell.set_vexpand(true);
+            cell.append(&label);
             if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
-                item.set_child(Some(&label));
-                remember_row(item, &label, &drag);
+                item.set_child(Some(&cell));
+                remember_row(item, &cell, &drag);
             }
         });
     }
@@ -4563,10 +4663,13 @@ fn text_column(
         let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
             return;
         };
-        let (Some(entry), Some(label)) = (
+        let (Some(entry), Some(cell)) = (
             item.item().and_downcast::<FileItem>(),
-            item.child().and_downcast::<gtk::Label>(),
+            item.child().and_downcast::<gtk::Box>(),
         ) else {
+            return;
+        };
+        let Some(label) = cell.first_child().and_downcast::<gtk::Label>() else {
             return;
         };
         label.set_text(&text(&entry));

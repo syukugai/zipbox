@@ -202,7 +202,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 命令行动作 | `7z` 支持 | 7 个动作 | ✅ |
 | MIME 关联 | 有 | 有 | ✅ |
 | 文件管理器右键 | 有 | 单份安装：Nautilus 扩展 + Dolphin service menu（归档/通用两个）；`packaging/shell/install.sh` 先清两处再装一处 | ✅ Dolphin 的 CRC 为平铺 |
-| 拖放 | 有 | 无 | ❌ |
+| 拖放 | 有 | 行拖拽（含拖拽图标：文件图标 + 名称/条数）；文件落盘复制/移动，归档条目落下即解压；对外拖出走临时暂存 | ✅ |
 | 单实例 | — | 有 | ✅ |
 | 设置持久化 | 注册表 | `~/.config/7zipshell/config.toml`（窗口关闭时写盘） | ✅ |
 | 中英文界面 | 有 | 中/英（含菜单/状态栏/对话框词条） | ✅ |

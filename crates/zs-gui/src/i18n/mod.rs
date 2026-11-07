@@ -49,6 +49,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Link", "链接"),
     ("File", "文件"),
     ("%1 file", "%1 文件"),
+    ("%1 item(s)", "%1 个项目"),
     ("Enter the password", "请输入密码"),
     ("Enter the password for %1", "请输入 %1 的密码"),
     (
