@@ -3225,14 +3225,15 @@ fn show_password_dialog(
 /// Symbolic icon for a toolbar button.
 fn toolbar_icon(action: &str) -> &'static str {
     match action {
-        "add" => "document-new-symbolic",
-        "extract" => "document-open-symbolic",
+        "add" => "list-add-symbolic",
+        "extract" => "folder-download-symbolic",
         "test" => "emblem-ok-symbolic",
         "refresh" => "view-refresh-symbolic",
         "copy-to" => "edit-copy-symbolic",
-        "move-to" => "go-next-symbolic",
+        "move-to" => "mail-send-symbolic",
         "delete" => "edit-delete-symbolic",
-        "two-panels" => "sidebar-show-symbolic",
+        "properties" => "dialog-information-symbolic",
+        "two-panels" => "view-dual-symbolic",
         "show-hidden" => "view-reveal-symbolic",
         _ => "dialog-information-symbolic",
     }
