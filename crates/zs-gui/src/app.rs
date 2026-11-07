@@ -2835,7 +2835,7 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
     let drag = drag.clone();
     factory.connect_setup(move |_, item| {
         let image = gtk::Image::new();
-        image.set_pixel_size(if large { 48 } else { 16 });
+        image.set_pixel_size(if large { 48 } else { 24 });
 
         let label = gtk::Label::new(None);
         label.set_ellipsize(pango::EllipsizeMode::End);
@@ -2843,6 +2843,12 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
             label.set_lines(2);
             label.set_wrap(true);
         }
+        // The cells of a grid share one size, the largest of them all:
+        // a name that asks for more would widen every cell.  A fixed
+        // width in characters keeps the grid packed and the names
+        // inside their cell, readable instead of cut to "a...".
+        label.set_width_chars(if large { 9 } else { 13 });
+        label.set_max_width_chars(if large { 9 } else { 13 });
 
         let inner = gtk::Box::new(
             if large {
@@ -2867,6 +2873,13 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
         // the name.
         let cell = gtk::Box::new(gtk4::Orientation::Vertical, 0);
         cell.append(&inner);
+        cell.add_css_class("file-cell");
+        if !large {
+            // One row of the small-icon grid: the icon and the name
+            // beside it.  The grid fills the panel with as many of
+            // these as fit.
+            inner.set_valign(gtk4::Align::Center);
+        }
 
         if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
             item.set_child(Some(&cell));
@@ -2898,6 +2911,10 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
             entry.is_parent(),
         ));
         label.set_text(&entry.name());
+        // A truncated name is still readable on hover.  The grid's
+        // pick lands on the cell wrapper, so the wrapper gets the text
+        // as well as the label.
+        label.set_tooltip_text(Some(&entry.name()));
     });
     factory
 }
@@ -3543,6 +3560,21 @@ fn build(
         application.set_accels_for_action(action, keys);
     }
 
+    // A soft highlight under the pointer: the cells of the lists are
+    // plain boxes and labels, and the theme gives those no hover state
+    // of their own.
+    let css = gtk::CssProvider::new();
+    css.load_from_string(
+        ".file-cell.hovered { background-color: alpha(currentColor, 0.08); border-radius: 6px; }",
+    );
+    if let Some(display) = gtk4::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+
     // ---- menu bar ------------------------------------------------------
     outer.append(&gtk::PopoverMenuBar::from_model(Some(&menu::bar())));
 
@@ -3848,9 +3880,9 @@ fn build_panel(
 
     // The icon modes share the model and the selection with the list:
     // switching the view keeps what is selected.
-    let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory(true, &drag)));
-    grid.set_min_columns(1);
-    grid.set_max_columns(16);
+    let grid = gtk::GridView::new(Some(selection.clone()), Some(grid_factory(false, &drag)));
+    grid.set_min_columns(2);
+    grid.set_max_columns(8);
 
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_child(Some(&view));
@@ -4057,6 +4089,63 @@ fn build_panel(
             view.add_controller(keys);
         }
     }
+    // The theme has no hover state for the plain boxes and labels the
+    // rows are made of, and `:hover` only reaches the widget right under
+    // the pointer: the cell is found by its class from the pick here.
+    for widget in [
+        view.clone().upcast::<gtk::Widget>(),
+        grid.clone().upcast::<gtk::Widget>(),
+    ] {
+        let hovered: std::rc::Rc<std::cell::RefCell<Option<gtk::Widget>>> =
+            std::rc::Rc::new(std::cell::RefCell::new(None));
+        let motion = gtk::EventControllerMotion::new();
+        {
+            let hovered = hovered.clone();
+            let area = widget.clone();
+            motion.connect_motion(move |_, x, y| {
+                let cell = area.pick(x, y, gtk::PickFlags::DEFAULT).and_then(|picked| {
+                    if picked.has_css_class("file-cell") {
+                        return Some(picked);
+                    }
+                    // The pick of a grid stops at the item wrapper; the
+                    // cell is the child inside it.
+                    if let Some(child) = picked.first_child() {
+                        if child.has_css_class("file-cell") {
+                            return Some(child);
+                        }
+                    }
+                    let mut parent = picked.parent();
+                    while let Some(candidate) = parent.clone() {
+                        if candidate.has_css_class("file-cell") {
+                            return Some(candidate);
+                        }
+                        parent = candidate.parent();
+                    }
+                    None
+                });
+                let mut held = hovered.borrow_mut();
+                if held.as_ref() != cell.as_ref() {
+                    if let Some(old) = held.as_ref() {
+                        old.remove_css_class("hovered");
+                    }
+                    if let Some(found) = cell.as_ref() {
+                        found.add_css_class("hovered");
+                    }
+                    *held = cell;
+                }
+            });
+        }
+        {
+            let hovered = hovered.clone();
+            motion.connect_leave(move |_| {
+                if let Some(old) = hovered.borrow_mut().take() {
+                    old.remove_css_class("hovered");
+                }
+            });
+        }
+        widget.add_controller(motion);
+    }
+
     // ---- drag and drop ------------------------------------------------
     // Rows drag out as file references (see `remember_row`): real paths
     // double as `text/uri-list` for other programs, entries of an open
@@ -4387,7 +4476,7 @@ fn drag_payload(
             // drop asks for them.
             let external = match engine {
                 Some(engine) => stage_entries(engine, archive, &entries, password)
-                    .map(|staging| crate::drag::UriProvider::new(staging)),
+                    .map(crate::drag::UriProvider::new),
                 None => None,
             };
             match external {
@@ -4676,6 +4765,7 @@ fn text_column(
             let cell = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
             cell.set_hexpand(true);
             cell.set_vexpand(true);
+            cell.add_css_class("file-cell");
             cell.append(&label);
             if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
                 item.set_child(Some(&cell));
@@ -4698,6 +4788,9 @@ fn text_column(
             return;
         };
         label.set_text(&text(&entry));
+        // A name cut short by the column is still readable on hover.
+        label.set_tooltip_text(Some(&entry.name()));
+        cell.set_tooltip_text(Some(&entry.name()));
     });
     gtk::ColumnViewColumn::new(Some(title), Some(factory))
 }
