@@ -419,6 +419,36 @@ pub const VIEW_BUTTONS: &[(&str, &str)] = &[
 // menu model
 // ---------------------------------------------------------------------------
 
+/// The six menus of the bar with the access key each shows: the label
+/// reads "文件(F)" and Alt+F opens the menu, the way the menu bar of
+/// Windows works.  The letters follow 7zFM's own bar (F E V A T H).
+pub const BAR_MENUS: &[(&str, char)] = &[
+    ("File", 'F'),
+    ("Edit", 'E'),
+    ("View", 'V'),
+    ("Favorites", 'A'),
+    ("Tools", 'T'),
+    ("Help", 'H'),
+];
+
+/// The place of the menu the access key opens, in the order of the bar.
+pub fn bar_index_of(key: char) -> Option<usize> {
+    BAR_MENUS
+        .iter()
+        .position(|(_, letter)| letter.eq_ignore_ascii_case(&key))
+}
+
+/// The label of a top-level menu: it carries its access key, the "(F)"
+/// of "文件(F)".
+fn bar_label(name: &str) -> String {
+    let key = BAR_MENUS
+        .iter()
+        .find(|(menu_name, _)| *menu_name == name)
+        .map(|(_, key)| *key)
+        .unwrap_or(' ');
+    format!("{}({key})", t(name))
+}
+
 /// The key each menu entry shows on its right.
 ///
 /// GTK puts the shortcut of an action next to the entry on its own only
@@ -580,8 +610,8 @@ pub fn context_menu(name: Option<&str>) -> gio::Menu {
 }
 
 /// The six menus of the bar.
-pub fn bar() -> gio::Menu {
-    let bar = gio::Menu::new();
+pub fn menus() -> Vec<(String, gio::Menu)> {
+    let mut bar: Vec<(String, gio::Menu)> = Vec::new();
 
     // ---- File ----------------------------------------------------------
     let file = gio::Menu::new();
@@ -671,7 +701,7 @@ pub fn bar() -> gio::Menu {
         ],
     );
     section(&file, &[item(&t("Exit"), "quit")]);
-    bar.append_submenu(Some(&t("File")), &file);
+    bar.push((bar_label("File"), file));
 
     // ---- Edit ----------------------------------------------------------
     let edit = gio::Menu::new();
@@ -692,7 +722,7 @@ pub fn bar() -> gio::Menu {
             item(&t("Deselect by Type"), "deselect-type"),
         ],
     );
-    bar.append_submenu(Some(&t("Edit")), &edit);
+    bar.push((bar_label("Edit"), edit));
 
     // ---- View ----------------------------------------------------------
     let view = gio::Menu::new();
@@ -767,7 +797,7 @@ pub fn bar() -> gio::Menu {
             check(&t("Auto Refresh"), "auto-refresh", true),
         ],
     );
-    bar.append_submenu(Some(&t("View")), &view);
+    bar.push((bar_label("View"), view));
 
     // ---- Favorites -----------------------------------------------------
     let favorites = gio::Menu::new();
@@ -799,20 +829,20 @@ pub fn bar() -> gio::Menu {
             .map(|entry| (*entry).clone())
             .collect::<Vec<_>>(),
     );
-    bar.append_submenu(Some(&t("Favorites")), &favorites);
+    bar.push((bar_label("Favorites"), favorites));
 
     // ---- Tools ---------------------------------------------------------
     let tools = gio::Menu::new();
     section(&tools, &[item(&t("Options..."), "options")]);
     section(&tools, &[item(&t("Benchmark"), "benchmark")]);
     section(&tools, &[item(&t("Delete Temporary Files..."), "temp-dir")]);
-    bar.append_submenu(Some(&t("Tools")), &tools);
+    bar.push((bar_label("Tools"), tools));
 
     // ---- Help ----------------------------------------------------------
     let help = gio::Menu::new();
     section(&help, &[item(&t("Contents..."), "help")]);
     section(&help, &[item(&t("About 7-Zip..."), "about")]);
-    bar.append_submenu(Some(&t("Help")), &help);
+    bar.push((bar_label("Help"), help));
 
     bar
 }

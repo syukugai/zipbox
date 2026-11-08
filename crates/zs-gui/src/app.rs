@@ -3712,7 +3712,51 @@ fn build(
     }
 
     // ---- menu bar ------------------------------------------------------
-    outer.append(&gtk::PopoverMenuBar::from_model(Some(&menu::bar())));
+    // A row of menu buttons: the label carries the access key of the bar
+    // ("文件(F)") and the popover holds the menu itself.  A plain row on
+    // purpose - the widget of GtkPopoverMenuBar keeps its popovers to
+    // itself, and Alt+letter has to open them from the keyboard.
+    let menubar = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+    menubar.set_margin_top(2);
+    menubar.set_margin_bottom(2);
+    menubar.set_margin_start(4);
+    for (label, menu) in menu::menus() {
+        let text = gtk::Label::new(Some(&label));
+        text.set_margin_start(8);
+        text.set_margin_end(8);
+        let button = gtk::MenuButton::new();
+        button.set_child(Some(&text));
+        button.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&menu))));
+        button.set_has_frame(false);
+        button.add_css_class("flat");
+        menubar.append(&button);
+    }
+    outer.append(&menubar);
+
+    // Alt+letter opens the menu whose label shows the letter - the "(F)"
+    // of the bar - the way the menu bar of Windows works.
+    {
+        let menubar = menubar.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, state| {
+            use gtk4::gdk::ModifierType;
+            use gtk4::glib::Propagation;
+
+            if !state.contains(ModifierType::ALT_MASK) || state.contains(ModifierType::CONTROL_MASK)
+            {
+                return Propagation::Proceed;
+            }
+            let Some(letter) = key.to_unicode() else {
+                return Propagation::Proceed;
+            };
+            let Some(index) = menu::bar_index_of(letter) else {
+                return Propagation::Proceed;
+            };
+            popup_menu(&menubar, index);
+            Propagation::Stop
+        });
+        root.add_controller(keys);
+    }
 
     // ---- toolbar -------------------------------------------------------
     let toolbar = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -4474,6 +4518,28 @@ fn build_panel(
         editing,
         writing,
         shown: std::cell::Cell::new(u64::MAX),
+    }
+}
+
+/// Opens one menu of the bar, the way Alt+its access key does.
+fn popup_menu(menubar: &gtk::Box, index: usize) {
+    let mut buttons = Vec::new();
+    collect_menu_buttons(&menubar.clone().upcast::<gtk::Widget>(), &mut buttons);
+    if let Some(button) = buttons.get(index) {
+        button.popup();
+    }
+}
+
+/// The menu buttons under a widget, in the order they stand.
+fn collect_menu_buttons(widget: &gtk::Widget, buttons: &mut Vec<gtk::MenuButton>) {
+    if let Some(button) = widget.downcast_ref::<gtk::MenuButton>() {
+        buttons.push(button.clone());
+        return;
+    }
+    let mut child = widget.first_child();
+    while let Some(node) = child {
+        collect_menu_buttons(&node, buttons);
+        child = node.next_sibling();
     }
 }
 
