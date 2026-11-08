@@ -3690,12 +3690,6 @@ fn build(
     let css = gtk::CssProvider::new();
     css.load_from_string(
         ".file-cell.hovered { background-color: alpha(currentColor, 0.08); border-radius: 6px; }\n\
-         .view-switch {\n\
-             background-color: alpha(currentColor, 0.06);\n\
-             border: 1px solid alpha(currentColor, 0.12);\n\
-             border-radius: 8px;\n\
-             padding: 1px;\n\
-         }\n\
          .view-switch button {\n\
              min-width: 18px;\n\
              min-height: 18px;\n\
@@ -4046,7 +4040,7 @@ fn build_panel(
     // The view switch of the file managers sits at the right end of the
     // status bar, one panel each: it switches this panel's view without
     // taking room from the list or covering the rows.
-    let view_switch = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+    let view_switch = gtk::Box::new(gtk4::Orientation::Horizontal, 2);
     view_switch.add_css_class("view-switch");
     view_switch.set_valign(gtk::Align::Center);
 
