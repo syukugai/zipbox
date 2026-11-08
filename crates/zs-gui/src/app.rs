@@ -3898,17 +3898,37 @@ fn build_panel(
     history_popover.set_has_arrow(true);
 
     let history_button = gtk::MenuButton::new();
-    history_button.set_icon_name("pan-down-symbolic");
+    {
+        // The icon and its size are set like the up arrow's, so the two
+        // buttons of the row read as one pair.
+        let image = gtk::Image::from_icon_name("pan-down-symbolic");
+        image.set_pixel_size(16);
+        history_button.set_child(Some(&image));
+    }
     history_button.set_popover(Some(&history_popover));
     history_button.set_tooltip_text(Some(&t("Folders History")));
 
     // The up arrow of the file managers: the parent directory is one
     // click away from the bar that shows where the panel is.
-    let up_button = gtk::Button::from_icon_name("go-up-symbolic");
+    let up_button = gtk::Button::new();
+    {
+        let image = gtk::Image::from_icon_name("go-up-symbolic");
+        image.set_pixel_size(16);
+        up_button.set_child(Some(&image));
+    }
     up_button.set_tooltip_text(Some(&t("Up One Level")));
     {
         let sender = sender.clone();
         up_button.connect_clicked(move |_| sender.input(Msg::GoUp(side)));
+    }
+
+    // Both arrows are the same size, whatever the theme draws around
+    // the menu button.
+    for button in [
+        up_button.clone().upcast::<gtk::Widget>(),
+        history_button.clone().upcast::<gtk::Widget>(),
+    ] {
+        button.set_size_request(28, 28);
     }
 
     header.append(&up_button);
