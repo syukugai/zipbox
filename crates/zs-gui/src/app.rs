@@ -169,6 +169,8 @@ pub enum Msg {
     SortMenu(u8),
     /// View ▸ the icon modes: 0 large, 1 small, 2 list, 3 details.
     SetViewMode(u8),
+    /// The view switch over one panel's list: 0 large icons, 3 details.
+    PanelViewMode(Side, u8),
     /// The user clicked a column header: the new key and direction.
     ColumnSorted(u8, bool),
     /// One of the Edit menu selection commands.
@@ -263,6 +265,9 @@ struct PanelWidgets {
     grid: gtk::GridView,
     /// Switches between the list and the icon views.
     stack: gtk::Stack,
+    /// The small view switch floating over the lower right corner.
+    view_large: gtk::ToggleButton,
+    view_details: gtk::ToggleButton,
     store: gio::ListStore,
     selection: gtk::MultiSelection,
     name_column: gtk::ColumnViewColumn,
@@ -365,6 +370,13 @@ pub struct AppModel {
     bookmarks: Vec<Option<String>>,
     /// Consumed by `update_view`, which cannot take `&mut self`.
     focus_request: std::cell::RefCell<Option<FocusTarget>>,
+    /// Extraction failures of the run in progress.  A batch keeps them
+    /// until its last archive is done, so the report covers the whole
+    /// operation instead of one dialog per archive.
+    extract_failures: Vec<String>,
+    /// The report waiting for `update_view`: the dialog is shown once
+    /// the progress window is out of the way.
+    error_dialog: std::cell::RefCell<Option<String>>,
 }
 
 /// Sends engine results back to the component from a worker thread.
@@ -517,6 +529,21 @@ impl AppModel {
             }
         });
         self.panel_mut(side).monitor = Some(monitor);
+    }
+
+    /// Turns the failures of the finished extraction into one message
+    /// for the modal dialog `update_view` will show.  Leftovers from an
+    /// earlier run are drained here too, so nothing can pile up.
+    fn report_extraction_errors(&mut self) {
+        if self.extract_failures.is_empty() {
+            return;
+        }
+        let mut message = t("The extraction finished with errors");
+        for failure in self.extract_failures.drain(..) {
+            message.push_str("\n\n");
+            message.push_str(&failure);
+        }
+        *self.error_dialog.borrow_mut() = Some(message);
     }
 
     /// Starts the next archive of a batch, or stops when the queue is
@@ -684,6 +711,7 @@ impl AppModel {
                         return JobResult::Failed {
                             error,
                             context: t("Copy"),
+                            extract: false,
                         };
                     }
                     let mut changed = vec![target.clone()];
@@ -700,6 +728,7 @@ impl AppModel {
                             return JobResult::Failed {
                                 error,
                                 context: t("Move"),
+                                extract: false,
                             };
                         }
                     }
@@ -889,6 +918,9 @@ impl AppModel {
                         }
                     }
                 }
+                // The last archive of a batch is done: a failure seen
+                // along the way is reported now that no work is left.
+                self.report_extraction_errors();
                 self.set_status(tr_format(
                     "Extracted %1 item(s) to %2",
                     &[
@@ -943,10 +975,24 @@ impl AppModel {
                 self.progress = Some((percent, file));
             }
 
-            JobResult::Failed { error, context } => {
+            JobResult::Failed {
+                error,
+                context,
+                extract,
+            } => {
+                // Whether this failure belongs to an extraction: those
+                // are reported in a modal dialog once the work stops, a
+                // status bar line is too easy to miss.
+                let extraction = extract;
                 if matches!(error, zs_engine::EngineError::Cancelled) {
                     // A walk that a newer listing replaced, or work the
-                    // user stopped: nothing to report.
+                    // user stopped: nothing to report - unless it was an
+                    // extraction ended by its Cancel button and earlier
+                    // archives had failed.
+                    if extraction {
+                        self.pending = Pending::Nothing;
+                        self.report_extraction_errors();
+                    }
                     return;
                 }
                 // A listing that failed is over as well.
@@ -1010,7 +1056,37 @@ impl AppModel {
                     };
                     sender.input(Msg::AskPassword(Box::new(request)));
                 } else {
-                    self.set_status(tr_format("%1: %2", &[&context, &error.to_string()]));
+                    let message = tr_format("%1: %2", &[&context, &error.summary()]);
+                    self.set_status(&message);
+                    if extraction {
+                        self.extract_failures.push(message);
+                        // Take the failed extraction off the slot: what
+                        // is left to do is the rest of the batch, and
+                        // the report comes when the queue is empty.
+                        let (remaining, target) =
+                            match std::mem::replace(&mut self.pending, Pending::Nothing) {
+                                Pending::Extract { target, .. } => (Vec::new(), Some(target)),
+                                Pending::ExtractBatch { remaining } => (remaining, None),
+                                _ => (Vec::new(), None),
+                            };
+                        if !remaining.is_empty() {
+                            if let Some(engine) = self.engine.clone() {
+                                self.extract_next_in_batch(remaining, engine, sender);
+                                return;
+                            }
+                        }
+                        if let Some(target) = target {
+                            // Files written before the error are on
+                            // disk: let the panel that shows the target
+                            // list them.
+                            let mut changed = vec![target.clone()];
+                            if let Some(parent) = target.parent() {
+                                changed.push(parent.to_path_buf());
+                            }
+                            self.refresh_changed(&changed, sender);
+                        }
+                        self.report_extraction_errors();
+                    }
                 }
             }
         }
@@ -1069,6 +1145,8 @@ impl Component for AppModel {
             history: Vec::new(),
             bookmarks: load_bookmarks(),
             focus_request: std::cell::RefCell::new(None),
+            extract_failures: Vec::new(),
+            error_dialog: std::cell::RefCell::new(None),
         };
         // The settings win over the environment and the built-in
         // defaults; the panels start where they were left.
@@ -1281,6 +1359,16 @@ impl Component for AppModel {
 
             Msg::SetViewMode(mode) => {
                 self.panel_mut(self.active).view_mode = mode;
+            }
+
+            Msg::PanelViewMode(side, mode) => {
+                // The button belongs to one panel: that panel both
+                // switches and becomes the active one, the way a press
+                // inside the other panel's list would.  The keyboard
+                // follows, so the arrows walk the list right away.
+                self.active = side;
+                self.panel_mut(side).view_mode = mode;
+                *self.focus_request.borrow_mut() = Some(FocusTarget::List(side));
             }
 
             Msg::ColumnSorted(key, ascending) => {
@@ -1608,6 +1696,7 @@ impl Component for AppModel {
             }
 
             Msg::ExtractQuick { into_own_folder } => {
+                self.extract_failures.clear();
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
@@ -1710,6 +1799,7 @@ impl Component for AppModel {
             }
 
             Msg::ExtractArchives(archives) => {
+                self.extract_failures.clear();
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
@@ -1741,6 +1831,7 @@ impl Component for AppModel {
             }
 
             Msg::ExtractChosen(choice) => {
+                self.extract_failures.clear();
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
@@ -2015,6 +2106,7 @@ impl Component for AppModel {
                                                 "Cannot create a temporary folder",
                                             )),
                                             context: t("View"),
+                                            extract: false,
                                         }
                                     }
                                 };
@@ -2032,6 +2124,7 @@ impl Component for AppModel {
                                     return JobResult::Failed {
                                         error,
                                         context: t("View"),
+                                        extract: false,
                                     };
                                 }
                                 let path = temp.join(&name);
@@ -2043,6 +2136,7 @@ impl Component for AppModel {
                                     Err(error) => JobResult::Failed {
                                         error: zs_engine::EngineError::Other(error.to_string()),
                                         context: t("View"),
+                                        extract: false,
                                     },
                                 }
                             }));
@@ -2060,6 +2154,7 @@ impl Component for AppModel {
                                 Err(error) => JobResult::Failed {
                                     error: zs_engine::EngineError::Other(error.to_string()),
                                     context: t("View"),
+                                    extract: false,
                                 },
                             },
                         );
@@ -2221,6 +2316,7 @@ impl Component for AppModel {
                             (request, folder.clone())
                         })
                         .collect();
+                    self.extract_failures.clear();
                     self.extract_next_in_batch(queue, engine, &sender);
                     return;
                 }
@@ -2384,6 +2480,7 @@ impl Component for AppModel {
                 if !response.accepted {
                     self.pending = Pending::Nothing;
                     self.set_status(t("Cancelled"));
+                    self.report_extraction_errors();
                     return;
                 }
                 let password = response.password;
@@ -2485,6 +2582,20 @@ impl Component for AppModel {
         // same state.
         apply_view_mode(&widgets.left, self.left.view_mode);
         apply_view_mode(&widgets.right, self.right.view_mode);
+        // The floating switch shows the mode of its own panel.
+        widgets.left.view_large.set_active(self.left.view_mode == 0);
+        widgets
+            .left
+            .view_details
+            .set_active(self.left.view_mode == 3);
+        widgets
+            .right
+            .view_large
+            .set_active(self.right.view_mode == 0);
+        widgets
+            .right
+            .view_details
+            .set_active(self.right.view_mode == 3);
         apply_sort(&widgets.left, self.left.sort_key, self.left.sort_ascending);
         apply_sort(
             &widgets.right,
@@ -2588,6 +2699,21 @@ impl Component for AppModel {
             None => {
                 widgets.progress.set_visible(false);
                 widgets.progress_window.set_visible(false);
+            }
+        }
+
+        // A failed extraction reports after its work has stopped: the
+        // progress window is gone by now, so the modal dialog stands
+        // alone over the panel and cannot be missed.
+        let report = self.error_dialog.borrow().clone();
+        if let Some(report) = report {
+            if let Some(window) = widgets
+                .status
+                .root()
+                .and_downcast::<gtk::ApplicationWindow>()
+            {
+                *self.error_dialog.borrow_mut() = None;
+                dialogs::show_error_dialog(&window, &report);
             }
         }
 
@@ -2780,9 +2906,7 @@ fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDrag) {
             count += 1;
             if count == 1 {
                 caption = entry.name();
-                if let Some(name) =
-                    crate::file_item::icon_name(&caption, entry.is_dir(), false)
-                {
+                if let Some(name) = crate::file_item::icon_name(&caption, entry.is_dir(), false) {
                     icon = name;
                 }
             }
@@ -3565,7 +3689,25 @@ fn build(
     // of their own.
     let css = gtk::CssProvider::new();
     css.load_from_string(
-        ".file-cell.hovered { background-color: alpha(currentColor, 0.08); border-radius: 6px; }",
+        ".file-cell.hovered { background-color: alpha(currentColor, 0.08); border-radius: 6px; }\n\
+         .view-switch {\n\
+             background-color: alpha(currentColor, 0.06);\n\
+             border: 1px solid alpha(currentColor, 0.12);\n\
+             border-radius: 9px;\n\
+             padding: 2px;\n\
+         }\n\
+         .view-switch button {\n\
+             min-width: 20px;\n\
+             min-height: 20px;\n\
+             padding: 2px;\n\
+             border: none;\n\
+             box-shadow: none;\n\
+             background: none;\n\
+             border-radius: 7px;\n\
+             opacity: 0.6;\n\
+         }\n\
+         .view-switch button:hover { background-color: alpha(currentColor, 0.10); opacity: 1; }\n\
+         .view-switch button:checked { background-color: alpha(currentColor, 0.20); opacity: 1; }",
     );
     if let Some(display) = gtk4::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
@@ -3899,7 +4041,44 @@ fn build_panel(
     stack.add_named(&grid_scroll, Some("icons"));
     stack.set_hexpand(true);
     stack.set_vexpand(true);
-    container.append(&stack);
+
+    // The view switch of the file managers: two small toggles floating
+    // over the lower right corner of the list, one panel each.  They sit
+    // in an overlay so they cost the toolbar no room and stay out of the
+    // scroll area's way.
+    let view_switch = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+    view_switch.add_css_class("view-switch");
+    view_switch.set_halign(gtk::Align::End);
+    view_switch.set_valign(gtk::Align::End);
+    // Keep clear of the scrollbar along the right edge.
+    view_switch.set_margin_end(16);
+    view_switch.set_margin_bottom(10);
+
+    let make_view_button = |icon: &str, tooltip: &str, mode: u8| {
+        let image = gtk::Image::from_icon_name(icon);
+        image.set_pixel_size(16);
+        let button = gtk::ToggleButton::new();
+        button.set_child(Some(&image));
+        button.set_tooltip_text(Some(tooltip));
+        button.add_css_class("flat");
+        // A press here changes the view, not where the keyboard works:
+        // the arrows keep walking the list after the click.
+        button.set_focus_on_click(false);
+        let sender = sender.clone();
+        button.connect_clicked(move |_| sender.input(Msg::PanelViewMode(side, mode)));
+        button
+    };
+    let view_large = make_view_button("view-grid-symbolic", &t("Large Icons"), 0);
+    let view_details = make_view_button("view-list-symbolic", &t("Details"), 3);
+    view_switch.append(&view_large);
+    view_switch.append(&view_details);
+
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&stack));
+    overlay.add_overlay(&view_switch);
+    overlay.set_hexpand(true);
+    overlay.set_vexpand(true);
+    container.append(&overlay);
 
     // ---- status bar (four fields, like 7zFM) ---------------------------
     let status_box = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -4262,6 +4441,8 @@ fn build_panel(
         view,
         grid,
         stack,
+        view_large,
+        view_details,
         store,
         selection,
         name_column,

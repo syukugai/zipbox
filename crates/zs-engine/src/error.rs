@@ -66,4 +66,79 @@ impl EngineError {
             _ => false,
         }
     }
+
+    /// The part of a failed command's output that says what went wrong.
+    ///
+    /// A failed run writes its banner, the names it scanned and its
+    /// progress - with the backspaces of the progress line - around the
+    /// errors.  A dialog shows this summary instead of the whole log:
+    /// the error lines are the ones the user can act on.
+    pub fn summary(&self) -> String {
+        match self {
+            EngineError::CommandFailed { stderr, .. } => error_lines(stderr),
+            EngineError::OpenFailed(text) => error_lines(text),
+            other => other.to_string(),
+        }
+    }
+}
+
+/// Picks the error lines out of a command log, in the order 7-Zip wrote
+/// them and without the duplicates of its repeated summaries.  When no
+/// line reads like an error, the last lines of the log are the closest
+/// to the failure.
+fn error_lines(text: &str) -> String {
+    let mut kept: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        let lower = line.to_ascii_lowercase();
+        let looks_like_error = lower.contains("error")
+            || lower.contains("cannot")
+            || lower.contains("wrong password")
+            || lower.contains("unsupported");
+        if !looks_like_error {
+            continue;
+        }
+        let line = line.trim_end();
+        if !kept.contains(&line) {
+            kept.push(line);
+        }
+        if kept.len() == 20 {
+            break;
+        }
+    }
+    if !kept.is_empty() {
+        return kept.join("\n");
+    }
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    lines[lines.len().saturating_sub(6)..].join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EngineError;
+
+    #[test]
+    fn summary_keeps_the_error_lines_of_a_failed_run() {
+        let error = EngineError::CommandFailed {
+            exit_code: 2,
+            stderr: "7-Zip (z) 26.05\nScanning the drive...\n\nERROR: CRC Failed : one.bin\n\nSub items Errors: 1".to_string(),
+        };
+        let summary = error.summary();
+        assert!(summary.contains("ERROR: CRC Failed : one.bin"));
+        assert!(summary.contains("Sub items Errors: 1"));
+        assert!(!summary.contains("Scanning the drive"));
+        assert!(!summary.contains("7-Zip (z)"));
+    }
+
+    #[test]
+    fn summary_falls_back_to_the_last_lines() {
+        let error = EngineError::CommandFailed {
+            exit_code: 1,
+            stderr: "banner\nnote one\nnote two".to_string(),
+        };
+        assert_eq!(error.summary(), "banner\nnote one\nnote two");
+    }
 }

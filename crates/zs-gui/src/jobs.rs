@@ -57,7 +57,13 @@ pub enum JobResult {
     /// Progress of the running command.
     Progress { percent: i32, file: String },
     /// Something failed; the caller decides whether to ask for a password.
-    Failed { error: EngineError, context: String },
+    Failed {
+        error: EngineError,
+        context: String,
+        /// The failure of an extraction job: those collect in a report
+        /// that stands in a modal dialog once the work has stopped.
+        extract: bool,
+    },
 }
 
 /// A local directory entry, ready to be shown.
@@ -127,6 +133,7 @@ where
                 return JobResult::Failed {
                     error: EngineError::Other(error.to_string()),
                     context: format!("cannot read {}", path.display()),
+                    extract: false,
                 };
             }
         }
@@ -147,6 +154,7 @@ fn cancelled() -> JobResult {
     JobResult::Failed {
         error: EngineError::Cancelled,
         context: String::new(),
+        extract: false,
     }
 }
 
@@ -166,6 +174,7 @@ where
             return JobResult::Failed {
                 error,
                 context: format!("cannot read {}", path.display()),
+                extract: false,
             };
         }
         sort_entries(&mut entries);
@@ -285,6 +294,7 @@ where
             Err(error) => JobResult::Failed {
                 error,
                 context: format!("cannot open {}", path.display()),
+                extract: false,
             },
         }
     });
@@ -326,6 +336,7 @@ where
             Err(error) => JobResult::Failed {
                 error,
                 context: format!("cannot extract to {}", target.display()),
+                extract: true,
             },
         }
     })
@@ -350,6 +361,7 @@ where
             Err(error) => JobResult::Failed {
                 error,
                 context: format!("cannot write {}", archive.display()),
+                extract: false,
             },
         }
     })
@@ -393,6 +405,7 @@ where
             Err(error) => JobResult::Failed {
                 error,
                 context: format!("{verb} failed"),
+                extract: false,
             },
         }
     })
@@ -412,6 +425,7 @@ where
         Err(error) => JobResult::Failed {
             error,
             context: verb,
+            extract: false,
         },
     })
 }

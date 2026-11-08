@@ -407,7 +407,8 @@ pub const FILE_BUTTONS: &[(&str, &str)] = &[
     ("properties", "Info"),
 ];
 
-/// The view switches closing the toolbar.
+/// The view switches closing the toolbar.  The icon and detail views are
+/// switched by the small control floating over each list.
 pub const VIEW_BUTTONS: &[(&str, &str)] = &[
     ("refresh", "Refresh"),
     ("show-hidden", "Show Hidden Files"),

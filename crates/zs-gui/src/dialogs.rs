@@ -521,6 +521,57 @@ pub fn show_viewer(parent: &gtk4::ApplicationWindow, title: &str, content: &str)
     dialog.present();
 }
 
+/// The modal report of a failed operation (the extraction window of
+/// 7zFM keeps its errors in the window; here they wait until the work is
+/// over and then stand in front of the main window until dismissed).
+pub fn show_error_dialog(parent: &gtk4::ApplicationWindow, message: &str) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .destroy_with_parent(true)
+        .title(t("7zipShell failed"))
+        .default_width(560)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(14);
+    outer.set_margin_bottom(14);
+    outer.set_margin_start(14);
+    outer.set_margin_end(14);
+
+    let label = gtk4::Label::new(Some(message));
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+    // The text can be long (one line per failed archive): a scroll keeps
+    // the dialog usable and the whole report copyable.
+    label.set_selectable(true);
+    label.set_max_width_chars(70);
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_child(Some(&label));
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_max_content_height(320);
+    scroll.set_propagate_natural_height(true);
+    scroll.set_max_content_width(560);
+    outer.append(&scroll);
+
+    let ok = gtk4::Button::with_label(&t("OK"));
+    ok.set_halign(gtk4::Align::End);
+    ok.add_css_class("suggested-action");
+    {
+        let dialog = dialog.clone();
+        ok.connect_clicked(move |_| dialog.close());
+    }
+    outer.append(&ok);
+
+    dialog.set_child(Some(&outer));
+    escape_closes(&dialog);
+    // Presenting a modal transient window raises it above the main
+    // window, which is where the pointer still is after the operation.
+    dialog.present();
+    ok.grab_focus();
+}
+
 /// Options (Tools ▸ Options): the six pages of the Windows dialog.
 ///
 /// The controls edit a draft.  Cancel closes the window and discards
