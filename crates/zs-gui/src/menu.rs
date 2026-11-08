@@ -419,8 +419,70 @@ pub const VIEW_BUTTONS: &[(&str, &str)] = &[
 // menu model
 // ---------------------------------------------------------------------------
 
+/// The key each menu entry shows on its right.
+///
+/// GTK puts the shortcut of an action next to the entry on its own only
+/// when the action takes no parameter: the view and sort entries carry
+/// their state as the parameter, and the keys the file list handles
+/// itself (F2..F7, Del, BackSpace, ...) are not application accelerators
+/// at all.  The table spells those out; every entry must match the
+/// bindings in [`ACCELS`] or the list keys of `app.rs`.
+pub const MENU_KEYS: &[(&str, &str)] = &[
+    // File
+    ("open-inside", "<Control>Page_Down"),
+    ("view", "F3"),
+    ("edit", "F4"),
+    ("rename", "F2"),
+    ("copy-to", "F5"),
+    ("move-to", "F6"),
+    ("delete", "Delete"),
+    ("properties", "<Alt>Return"),
+    ("new-folder", "F7"),
+    ("new-file", "<Control>n"),
+    ("quit", "<Control>w"),
+    // Edit
+    ("select-all", "<Control>a"),
+    // View
+    ("view-large", "<Control>1"),
+    ("view-small", "<Control>2"),
+    ("view-list", "<Control>3"),
+    ("view-details", "<Control>4"),
+    ("sort-name", "<Control>F3"),
+    ("sort-type", "<Control>F4"),
+    ("sort-date", "<Control>F5"),
+    ("sort-size", "<Control>F6"),
+    ("sort-none", "<Control>F7"),
+    ("show-hidden", "<Control>h"),
+    ("two-panels", "F9"),
+    ("up", "BackSpace"),
+    ("history", "<Alt>F12"),
+    ("refresh", "<Control>r"),
+    // Help
+    ("help", "F1"),
+];
+
+/// The key the menu shows for an action, if any.
+fn key_of(action: &str) -> Option<&'static str> {
+    MENU_KEYS
+        .iter()
+        .find(|(name, _)| *name == action)
+        .map(|(_, key)| *key)
+}
+
 fn item(label: &str, action: &str) -> gio::MenuItem {
-    gio::MenuItem::new(Some(label), Some(&format!("win.{action}")))
+    let entry = gio::MenuItem::new(Some(label), Some(&format!("win.{action}")));
+    if let Some(key) = key_of(action) {
+        entry.set_attribute_value("accel", Some(&key.to_variant()));
+    }
+    entry
+}
+
+/// A menu entry with a key of its own to show: the Favorites slots are
+/// matched on the physical key, so the text comes from the slot number.
+fn keyed(label: &str, action: &str, key: &str) -> gio::MenuItem {
+    let entry = item(label, action);
+    entry.set_attribute_value("accel", Some(&key.to_variant()));
+    entry
 }
 
 /// A checkable entry.  The target has to be spelled out, otherwise GTK
@@ -713,7 +775,7 @@ pub fn bar() -> gio::Menu {
     for slot in 0..10 {
         let label = format!("{} {slot}", t("Bookmark"));
         let name = format!("set-bookmark-{slot}");
-        add.append_item(&item(&label, &name));
+        add.append_item(&keyed(&label, &name, &format!("<Shift><Alt>{slot}")));
     }
     section(
         &favorites,
@@ -726,7 +788,7 @@ pub fn bar() -> gio::Menu {
         .map(|slot| {
             let label = format!("{} {slot}", t("Bookmark"));
             let name = format!("bookmark-{slot}");
-            item(&label, &name)
+            keyed(&label, &name, &format!("<Alt>{slot}"))
         })
         .collect::<Vec<_>>();
     let slots_refs = slots.iter().collect::<Vec<_>>();
