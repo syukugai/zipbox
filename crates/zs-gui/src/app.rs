@@ -3701,7 +3701,17 @@ fn build(
              opacity: 0.6;\n\
          }\n\
          .view-switch button:hover { background-color: alpha(currentColor, 0.10); opacity: 1; }\n\
-         .view-switch button:checked { background-color: alpha(currentColor, 0.20); opacity: 1; }",
+         .view-switch button:checked { background-color: alpha(currentColor, 0.20); opacity: 1; }\n\
+         .menubar-button {\n\
+             padding: 2px;\n\
+             min-width: 0;\n\
+             min-height: 0;\n\
+             border: none;\n\
+             box-shadow: none;\n\
+             background: none;\n\
+             border-radius: 4px;\n\
+         }\n\
+         .menubar-button:hover { background-color: alpha(currentColor, 0.10); }",
     );
     if let Some(display) = gtk4::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
@@ -3722,13 +3732,14 @@ fn build(
     menubar.set_margin_start(4);
     for (label, menu) in menu::menus() {
         let text = gtk::Label::new(Some(&label));
-        text.set_margin_start(8);
-        text.set_margin_end(8);
+        text.set_margin_start(3);
+        text.set_margin_end(3);
         let button = gtk::MenuButton::new();
         button.set_child(Some(&text));
         button.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&menu))));
         button.set_has_frame(false);
         button.add_css_class("flat");
+        button.add_css_class("menubar-button");
         menubar.append(&button);
     }
     outer.append(&menubar);
