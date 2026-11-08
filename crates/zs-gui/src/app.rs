@@ -3693,17 +3693,17 @@ fn build(
          .view-switch {\n\
              background-color: alpha(currentColor, 0.06);\n\
              border: 1px solid alpha(currentColor, 0.12);\n\
-             border-radius: 9px;\n\
-             padding: 2px;\n\
+             border-radius: 8px;\n\
+             padding: 1px;\n\
          }\n\
          .view-switch button {\n\
-             min-width: 20px;\n\
-             min-height: 20px;\n\
-             padding: 2px;\n\
+             min-width: 18px;\n\
+             min-height: 18px;\n\
+             padding: 1px;\n\
              border: none;\n\
              box-shadow: none;\n\
              background: none;\n\
-             border-radius: 7px;\n\
+             border-radius: 6px;\n\
              opacity: 0.6;\n\
          }\n\
          .view-switch button:hover { background-color: alpha(currentColor, 0.10); opacity: 1; }\n\
@@ -4041,18 +4041,14 @@ fn build_panel(
     stack.add_named(&grid_scroll, Some("icons"));
     stack.set_hexpand(true);
     stack.set_vexpand(true);
+    container.append(&stack);
 
-    // The view switch of the file managers: two small toggles floating
-    // over the lower right corner of the list, one panel each.  They sit
-    // in an overlay so they cost the toolbar no room and stay out of the
-    // scroll area's way.
+    // The view switch of the file managers sits at the right end of the
+    // status bar, one panel each: it switches this panel's view without
+    // taking room from the list or covering the rows.
     let view_switch = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
     view_switch.add_css_class("view-switch");
-    view_switch.set_halign(gtk::Align::End);
-    view_switch.set_valign(gtk::Align::End);
-    // Keep clear of the scrollbar along the right edge.
-    view_switch.set_margin_end(16);
-    view_switch.set_margin_bottom(10);
+    view_switch.set_valign(gtk::Align::Center);
 
     let make_view_button = |icon: &str, tooltip: &str, mode: u8| {
         let image = gtk::Image::from_icon_name(icon);
@@ -4061,6 +4057,8 @@ fn build_panel(
         button.set_child(Some(&image));
         button.set_tooltip_text(Some(tooltip));
         button.add_css_class("flat");
+        // A compact target that does not make the status bar taller.
+        button.set_size_request(20, 20);
         // A press here changes the view, not where the keyboard works:
         // the arrows keep walking the list after the click.
         button.set_focus_on_click(false);
@@ -4072,13 +4070,6 @@ fn build_panel(
     let view_details = make_view_button("view-list-symbolic", &t("Details"), 3);
     view_switch.append(&view_large);
     view_switch.append(&view_details);
-
-    let overlay = gtk::Overlay::new();
-    overlay.set_child(Some(&stack));
-    overlay.add_overlay(&view_switch);
-    overlay.set_hexpand(true);
-    overlay.set_vexpand(true);
-    container.append(&overlay);
 
     // ---- status bar (four fields, like 7zFM) ---------------------------
     let status_box = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -4094,15 +4085,18 @@ fn build_panel(
 
     let selected_size = gtk::Label::new(None);
     selected_size.set_xalign(0.0);
-    selected_size.set_width_chars(10);
+    selected_size.set_width_chars(8);
+    selected_size.set_ellipsize(pango::EllipsizeMode::End);
 
     let item_size = gtk::Label::new(None);
     item_size.set_xalign(0.0);
-    item_size.set_width_chars(10);
+    item_size.set_width_chars(8);
+    item_size.set_ellipsize(pango::EllipsizeMode::End);
 
     let item_time = gtk::Label::new(None);
     item_time.set_xalign(0.0);
-    item_time.set_width_chars(18);
+    item_time.set_width_chars(16);
+    item_time.set_ellipsize(pango::EllipsizeMode::End);
 
     status_box.append(&count);
     status_box.append(&gtk::Separator::new(gtk4::Orientation::Vertical));
@@ -4111,6 +4105,13 @@ fn build_panel(
     status_box.append(&item_size);
     status_box.append(&gtk::Separator::new(gtk4::Orientation::Vertical));
     status_box.append(&item_time);
+
+    // Push the view switch to the right end, where the file managers
+    // keep it.
+    let spacer = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    status_box.append(&spacer);
+    status_box.append(&view_switch);
     container.append(&status_box);
 
     // ---- signals -------------------------------------------------------
