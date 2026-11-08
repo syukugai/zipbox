@@ -3711,7 +3711,17 @@ fn build(
              background: none;\n\
              border-radius: 4px;\n\
          }\n\
-         .menubar-button:hover { background-color: alpha(currentColor, 0.10); }",
+         .menubar-button:hover { background-color: alpha(currentColor, 0.10); }\n\
+         .path-button {\n\
+             padding: 2px;\n\
+             min-width: 0;\n\
+             min-height: 0;\n\
+             border: none;\n\
+             box-shadow: none;\n\
+             background: none;\n\
+             border-radius: 4px;\n\
+         }\n\
+         .path-button:hover { background-color: alpha(currentColor, 0.10); }",
     );
     if let Some(display) = gtk4::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
@@ -3962,6 +3972,7 @@ fn build_panel(
     }
     history_button.set_popover(Some(&history_popover));
     history_button.set_tooltip_text(Some(&t("Folders History")));
+    history_button.set_has_frame(false);
 
     // The up arrow of the file managers: the parent directory is one
     // click away from the bar that shows where the panel is.
@@ -3972,18 +3983,21 @@ fn build_panel(
         up_button.set_child(Some(&image));
     }
     up_button.set_tooltip_text(Some(&t("Up One Level")));
+    up_button.set_has_frame(false);
     {
         let sender = sender.clone();
         up_button.connect_clicked(move |_| sender.input(Msg::GoUp(side)));
     }
 
-    // Both arrows are the same size, whatever the theme draws around
-    // the menu button.
+    // Both arrows are the same size and both are flat: no border around
+    // the icon, only a light background when the pointer is over them.
     for button in [
         up_button.clone().upcast::<gtk::Widget>(),
         history_button.clone().upcast::<gtk::Widget>(),
     ] {
         button.set_size_request(28, 28);
+        button.add_css_class("flat");
+        button.add_css_class("path-button");
     }
 
     header.append(&up_button);
