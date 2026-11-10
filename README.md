@@ -135,8 +135,9 @@ sudo apt remove zipbox
 Recommends 里，不装也不影响使用。
 
 依赖：`libxcb-cursor0`、`libqt6svg6`；推荐 `python3-nautilus`、
-`gir1.2-nautilus-4.0`（Nautilus 菜单）与 `kio`（Dolphin 菜单）。安装完成后
-执行一次 `nautilus -q` 让 Nautilus 重新加载扩展。
+`gir1.2-nautilus-4.0`（Nautilus 菜单）与 `kio`（Dolphin 菜单）。`.deb` 安装
+完成后会自动重启正在运行的文件管理器，让菜单立即出现；手动安装时执行一次
+`nautilus -q` 即可。
 
 从国内构建时，构建脚本默认把容器内的 apt 源换成
 `https://mirrors.aliyun.com/ubuntu`（`archive.ubuntu.com` 经常很慢）；用
@@ -163,7 +164,9 @@ Recommends 里，不装也不影响使用。
 
 - **Nautilus (GNOME Files)**
   - 装有 `python3-nautilus` + `gir1.2-nautilus-4.0` 时：右键出现同级
-    **zipbox** 菜单（文件和空白处都有）。安装后执行一次 `nautilus -q` 重启。
+    **zipbox** 菜单（文件和空白处都有）。用 `.deb` 安装时，安装程序会自动
+    重启正在运行的 Nautilus（`nautilus --quit`，下次打开文件窗口时自动回来）；
+    手动安装时执行一次 `nautilus -q`。
   - 未安装时自动退化为 Nautilus 脚本：右键 → 脚本/Scripts → **zipbox**。
     无需 root，立即生效。安装扩展的命令：
     `sudo apt install python3-nautilus gir1.2-nautilus-4.0`

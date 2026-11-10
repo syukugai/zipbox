@@ -11,7 +11,8 @@
 #   sh packaging/shell/install.sh --uninstall  remove every copy
 #
 # The Nautilus extension needs the file manager to be restarted to pick
-# up the change ("nautilus -q" for GNOME Files).
+# up the change; the last step below does that with the refresh helper
+# ("nautilus --quit"), so no logout is needed.
 
 set -e
 
@@ -68,12 +69,25 @@ sed "s|@BINARY@|$BINARY|g" "$HERE/dolphin/zipbox-files.desktop" > "$MENU/zipbox-
 install -m 644 "$HERE/nautilus-zipbox.py" "$EXT/zipbox.py"
 chmod 644 "$MENU/zipbox-archives.desktop" "$MENU/zipbox-files.desktop"
 
-# KDE reads the service menus through a cache.
-if command -v kbuildsycoca6 >/dev/null 2>&1; then
-    kbuildsycoca6 2>/dev/null || true
-elif command -v kbuildsycoca5 >/dev/null 2>&1; then
-    kbuildsycoca5 2>/dev/null || true
+# The file manager reads the menus at start, so a running instance keeps
+# showing the old ones until it restarts.  The helper does that for the
+# current user (or for every session when run as root).
+REFRESH=
+for candidate in "$HERE/refresh-file-managers.sh" \
+    /usr/lib/zipbox/refresh-file-managers.sh; do
+    if [ -x "$candidate" ]; then
+        REFRESH=$candidate
+        break
+    fi
+done
+
+if [ -n "$REFRESH" ]; then
+    "$REFRESH" || true
 fi
 
 echo "zipbox: menus installed to $MENU and $EXT (one copy)."
-echo "zipbox: restart the file manager; for GNOME Files run: nautilus -q"
+if [ -n "$REFRESH" ]; then
+    echo "zipbox: a running file manager was restarted to show them."
+else
+    echo "zipbox: restart the file manager to show them (nautilus -q for GNOME Files)."
+fi
