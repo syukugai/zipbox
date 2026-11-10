@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a .deb for the Rust 7zipShell.
+# Builds a .deb for the Rust zipbox.
 #
 # The binary is built here and packaged as-is; the engine is bundled, so
 # the package works on a machine without a system-wide 7-Zip.
@@ -8,7 +8,7 @@
 #   ENGINE_TARBALL=/path/to/7z....tar.xz   # reuse a downloaded engine
 #   DEBVERSION=1.2.0-1                     # override the version
 #
-# Output: dist/7zipshell_<version>_<arch>.deb
+# Output: dist/zipbox_<version>_<arch>.deb
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +28,7 @@ ENGINE_NAME="7z${ENGINE_TAG}-${ENGINE_ARCH}.tar.xz"
 ENGINE_URL="${ENGINE_URL:-https://github.com/ip7z/7zip/releases/download/${ENGINE_VERSION}/${ENGINE_NAME}}"
 ENGINE_TARBALL="${ENGINE_TARBALL:-$OUT/$ENGINE_NAME}"
 
-echo "==> 7zipShell $DEBVERSION ($ARCH)"
+echo "==> zipbox $DEBVERSION ($ARCH)"
 command -v cargo >/dev/null || { echo "error: cargo not found" >&2; exit 1; }
 
 # -- engine --------------------------------------------------------------
@@ -42,7 +42,7 @@ fi
 # -- build ---------------------------------------------------------------
 echo "==> cargo build --release"
 cargo build -p zs-gui --release
-BIN="$ROOT/target/release/7zipShell"
+BIN="$ROOT/target/release/zipbox"
 [ -x "$BIN" ] || { echo "error: $BIN not built" >&2; exit 1; }
 
 # -- stage ---------------------------------------------------------------
@@ -50,25 +50,25 @@ echo "==> staging"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/DEBIAN"
 mkdir -p "$STAGE/usr/bin"
-mkdir -p "$STAGE/usr/lib/7zipshell"
+mkdir -p "$STAGE/usr/lib/zipbox"
 mkdir -p "$STAGE/usr/share/applications"
 mkdir -p "$STAGE/usr/share/icons/hicolor/scalable/apps"
-mkdir -p "$STAGE/usr/share/doc/7zipshell"
+mkdir -p "$STAGE/usr/share/doc/zipbox"
 
-install -m 755 "$BIN" "$STAGE/usr/bin/7zipShell"
+install -m 755 "$BIN" "$STAGE/usr/bin/zipbox"
 
 # Bundled 7-Zip engine.
-tar -xOf "$ENGINE_TARBALL" 7zz > "$STAGE/usr/lib/7zipshell/7zz"
-chmod 755 "$STAGE/usr/lib/7zipshell/7zz"
+tar -xOf "$ENGINE_TARBALL" 7zz > "$STAGE/usr/lib/zipbox/7zz"
+chmod 755 "$STAGE/usr/lib/zipbox/7zz"
 
-install -m 644 "$ROOT/resources/7zipshell.svg" \
-    "$STAGE/usr/share/icons/hicolor/scalable/apps/7zipShell.svg"
+install -m 644 "$ROOT/resources/zipbox.svg" \
+    "$STAGE/usr/share/icons/hicolor/scalable/apps/zipbox.svg"
 
 # Desktop entry: this is what registers the archive mime types so that
-# double clicking an archive in the file manager opens 7zipShell.
-sed 's|@BINARY@|/usr/bin/7zipShell|g' \
-    "$ROOT/packaging/7zipShell.desktop" \
-    > "$STAGE/usr/share/applications/7zipShell.desktop"
+# double clicking an archive in the file manager opens zipbox.
+sed 's|@BINARY@|/usr/bin/zipbox|g' \
+    "$ROOT/packaging/zipbox.desktop" \
+    > "$STAGE/usr/share/applications/zipbox.desktop"
 
 # File manager menus: one copy, in the system folders only.  The install
 # script packaged next to them clears both locations first, so a user
@@ -76,30 +76,30 @@ sed 's|@BINARY@|/usr/bin/7zipShell|g' \
 # is rebuilt (and by `install.sh --uninstall`).
 mkdir -p "$STAGE/usr/share/nautilus-python/extensions"
 mkdir -p "$STAGE/usr/share/kio/servicemenus"
-install -m 644 "$ROOT/packaging/shell/nautilus-7zipshell.py" \
-    "$STAGE/usr/share/nautilus-python/extensions/7zipshell.py"
-sed 's|@BINARY@|/usr/bin/7zipShell|g' \
-    "$ROOT/packaging/shell/dolphin/7zipShell-archives.desktop" \
-    > "$STAGE/usr/share/kio/servicemenus/7zipShell-archives.desktop"
-sed 's|@BINARY@|/usr/bin/7zipShell|g' \
-    "$ROOT/packaging/shell/dolphin/7zipShell-files.desktop" \
-    > "$STAGE/usr/share/kio/servicemenus/7zipShell-files.desktop"
+install -m 644 "$ROOT/packaging/shell/nautilus-zipbox.py" \
+    "$STAGE/usr/share/nautilus-python/extensions/zipbox.py"
+sed 's|@BINARY@|/usr/bin/zipbox|g' \
+    "$ROOT/packaging/shell/dolphin/zipbox-archives.desktop" \
+    > "$STAGE/usr/share/kio/servicemenus/zipbox-archives.desktop"
+sed 's|@BINARY@|/usr/bin/zipbox|g' \
+    "$ROOT/packaging/shell/dolphin/zipbox-files.desktop" \
+    > "$STAGE/usr/share/kio/servicemenus/zipbox-files.desktop"
 chmod 644 "$STAGE/usr/share/kio/servicemenus/"*.desktop
 install -m 755 "$ROOT/packaging/shell/install.sh" \
-    "$STAGE/usr/share/doc/7zipshell/install-file-manager-menus.sh"
+    "$STAGE/usr/share/doc/zipbox/install-file-manager-menus.sh"
 
-gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/7zipshell/README.md.gz"
-install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/7zipshell/copyright"
+gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/zipbox/README.md.gz"
+install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/zipbox/copyright"
 
 # -- dependencies --------------------------------------------------------
 # Everything the binary links against, resolved by dpkg.
 # dpkg-shlibdeps needs a debian/control to work from, so give it one.
 BUILD="$(dirname "$STAGE")"
 mkdir -p "$BUILD/debian"
-printf 'Source: 7zipshell\n\nPackage: 7zipshell\nArchitecture: any\n' \
+printf 'Source: zipbox\n\nPackage: zipbox\nArchitecture: any\n' \
     > "$BUILD/debian/control"
 SHLIBS="$(cd "$BUILD" && \
-          { dpkg-shlibdeps -O -e"$STAGE/usr/bin/7zipShell" 2>/dev/null || true; } \
+          { dpkg-shlibdeps -O -e"$STAGE/usr/bin/zipbox" 2>/dev/null || true; } \
           | sed -n 's/^shlibs:Depends=//p')"
 rm -rf "$BUILD/debian"
 if [ -z "$SHLIBS" ]; then
@@ -110,7 +110,7 @@ fi
 SIZE="$(du -sk --exclude=DEBIAN "$STAGE" | cut -f1)"
 
 cat > "$STAGE/DEBIAN/control" <<EOF
-Package: 7zipshell
+Package: zipbox
 Version: $DEBVERSION
 Section: utils
 Priority: optional
@@ -118,14 +118,17 @@ Architecture: $ARCH
 Depends: $SHLIBS
 Recommends: desktop-file-utils
 Suggests: nautilus-python, zenity, dolphin
+Conflicts: 7zipshell
+Replaces: 7zipshell
+Provides: 7zipshell
 Installed-Size: $SIZE
 Maintainer: syukugai <syukugai@hotmail.com>
-Homepage: https://gitee.com/syukugai/7zipShell
+Homepage: https://gitee.com/syukugai/zipbox
 Description: 7-Zip File Manager clone for Linux (GTK edition)
- 7zipShell is a file manager modelled after the Windows 7-Zip File
+ zipbox is a file manager modelled after the Windows 7-Zip File
  Manager.  It browses archives directly and uses the official 7-Zip
  command line tool (7zz) as its compression engine, bundled in
- /usr/lib/7zipshell so no system-wide 7-Zip install is needed.
+ /usr/lib/zipbox so no system-wide 7-Zip install is needed.
  .
  Written in Rust with GTK 4.  Opens and extracts encrypted 7z archives
  with an interactive password prompt.
@@ -149,7 +152,7 @@ done
 
 # -- package -------------------------------------------------------------
 mkdir -p "$OUT"
-DEB="$OUT/7zipshell_${DEBVERSION}_${ARCH}.deb"
+DEB="$OUT/zipbox_${DEBVERSION}_${ARCH}.deb"
 dpkg-deb --root-owner-group --build "$STAGE" "$DEB"
 
 echo

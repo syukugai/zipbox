@@ -1,4 +1,4 @@
-//! 7zipShell - a 7-Zip File Manager clone for Linux.
+//! zipbox - a 7-Zip File Manager clone for Linux.
 //!
 //! The compression engine is the official 7-Zip command line tool; this
 //! binary is the interface around it.
@@ -40,8 +40,8 @@ fn main() {
     // RelmApp::run panics when GTK cannot reach a display; say what is
     // wrong instead of dumping a backtrace.
     if let Err(error) = gtk4::init() {
-        eprintln!("7zipShell: cannot open the display: {error}");
-        eprintln!("7zipShell: set DISPLAY (or WAYLAND_DISPLAY) and try again.");
+        eprintln!("zipbox: cannot open the display: {error}");
+        eprintln!("zipbox: set DISPLAY (or WAYLAND_DISPLAY) and try again.");
         std::process::exit(1);
     }
 
@@ -52,7 +52,7 @@ fn main() {
     // file name as an "open" request and refuse to show the window.
     let initial = std::env::args().nth(1).map(PathBuf::from);
 
-    let app = RelmApp::new("com.github.syukugai.SevenZipShell");
+    let app = RelmApp::new("com.github.syukugai.ZipBox");
     // Two instances may run at once (one per window the user opens).
     app.allow_multiple_instances(true);
     // Nothing is handed to GApplication as a file to open: the path goes
@@ -60,6 +60,6 @@ fn main() {
     // Pass just the program name as argv: GApplication would otherwise
     // read the real arguments and treat a file name as an "open" request,
     // which suppresses the activate handler that shows the window.
-    app.with_args(vec!["7zipShell".to_string()])
+    app.with_args(vec!["zipbox".to_string()])
         .run::<app::AppModel>(initial);
 }

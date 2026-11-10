@@ -3,7 +3,7 @@ Type=Service
 X-KDE-ServiceTypes=KonqPopupMenu/Plugin
 MimeType=application/x-7z-compressed;application/zip;application/x-zip-compressed;application/x-rar;application/x-rar-compressed;application/x-tar;application/x-gzip;application/x-bzip2;application/x-xz;application/x-lzma;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;application/x-cd-image;application/x-wim;application/vnd.ms-cab-compressed;application/x-7z-compressed-iso;
 Actions=open;extractHere;extractToName;extractDialog;test;addDialog;addQuick7z;addQuickZip;
-X-KDE-Submenu=7zipShell
+X-KDE-Submenu=zipbox
 Icon=package-x-generic
 
 [Desktop Action open]

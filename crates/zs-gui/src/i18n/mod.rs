@@ -192,8 +192,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Settings", "设置"),
     ("Opened in the editor", "已在编辑器中打开"),
     (
-        "Archive files are opened with 7zipShell when it is the default program for them.",
-        "当 7zipShell 是压缩包的默认程序时，双击即可打开。",
+        "Archive files are opened with zipbox when it is the default program for them.",
+        "当 zipbox 是压缩包的默认程序时，双击即可打开。",
     ),
     (
         "Set the default program in the file manager, or with xdg-mime.",
@@ -281,7 +281,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Store symbolic links", "存储符号链接"),
     ("%1 elapsed", "已用 %1"),
     ("%1 elapsed, about %2 left", "已用 %1，预计剩余 %2"),
-    // P5: the extraction window of the menus and its password box.    ("7zipShell failed", "7zipShell 出错"),
+    // P5: the extraction window of the menus and its password box.    ("zipbox failed", "zipbox 出错"),
     ("Done", "完成"),
     ("Extracting", "正在解压"),
     ("Elapsed time:", "已用时间："),

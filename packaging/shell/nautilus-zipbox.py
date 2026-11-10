@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""7zipShell integration for Nautilus (GNOME Files).
+"""zipbox integration for Nautilus (GNOME Files).
 
-One "7zipShell" submenu in the context menu, the verbs of the Windows
+One "zipbox" submenu in the context menu, the verbs of the Windows
 7-Zip shell extension (see docs/7ZIP-FM-SPEC.md §8.2).  Each item starts
-the 7zipShell binary with --menu, which then does the whole job itself:
+the zipbox binary with --menu, which then does the whole job itself:
 it asks for the password of an encrypted archive in its own window and
 reports the result in its own window.
 
@@ -24,8 +24,8 @@ import gi
 gi.require_version("Nautilus", "4.0")
 from gi.repository import GLib, GObject, Nautilus  # noqa: E402
 
-BINARY = "/usr/bin/7zipShell"
-LOG = os.path.expanduser("~/.cache/7zipShell/menu.log")
+BINARY = "/usr/bin/zipbox"
+LOG = os.path.expanduser("~/.cache/zipbox/menu.log")
 
 LANG = os.environ.get("LANGUAGE", os.environ.get("LANG", "")).lower()
 ZH = LANG.startswith("zh")
@@ -57,7 +57,7 @@ HASH_METHODS = [
 
 def find_binary():
     """The packaged binary, or a development build when running from source."""
-    for candidate in (BINARY, shutil.which("7zipShell")):
+    for candidate in (BINARY, shutil.which("zipbox")):
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
@@ -104,9 +104,9 @@ def unquote(uri):
     return _unquote(uri[len("file://"):])
 
 
-class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
+class ZipBoxExtension(GObject.GObject, Nautilus.MenuProvider):
     # The GType name is derived from the module name otherwise, and
-    # "7zipshell.py" starts with a digit, which GType refuses.
+    # "zipbox.py" starts with a digit, which GType refuses.
     __gtype_name__ = "ZsNautilusMenuExtension"
 
     def get_file_items(self, *args):
@@ -223,7 +223,7 @@ class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
                 )
             )
             item = Nautilus.MenuItem(
-                name="7zipshell.crc",
+                name="zipbox.crc",
                 label=T("CRC SHA", "CRC SHA"),
                 tip=T("Checksums", "校验值"),
             )
@@ -231,9 +231,9 @@ class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
             submenu.append_item(item)
 
         item = Nautilus.MenuItem(
-            name="7zipshell::top",
-            label="7zipShell",
-            tip=T("Compress or extract with 7zipShell", "用 7zipShell 压缩或解压"),
+            name="zipbox::top",
+            label="zipbox",
+            tip=T("Compress or extract with zipbox", "用 zipbox 压缩或解压"),
             icon="package-x-generic",
         )
         item.set_submenu(submenu)
@@ -245,7 +245,7 @@ class SevenZipShellExtension(GObject.GObject, Nautilus.MenuProvider):
         return []
 
     def _item(self, name, label, callback):
-        item = Nautilus.MenuItem(name=f"7zipshell::{name}", label=label, tip=label)
+        item = Nautilus.MenuItem(name=f"zipbox::{name}", label=label, tip=label)
 
         def on_activate(_item):
             try:

@@ -1,7 +1,7 @@
 //! The settings of the program, kept in one small file.
 //!
 //! The Windows 7-Zip File Manager stores these in the registry; here
-//! they live in `~/.config/7zipshell/config.toml` as `key = value`
+//! they live in `~/.config/zipbox/config.toml` as `key = value`
 //! lines, parsed by hand so the program keeps no dependencies.
 
 use std::path::PathBuf;
@@ -72,6 +72,15 @@ fn path() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| crate::jobs::home().join(".config"));
+    base.join("zipbox").join("config.toml")
+}
+
+/// Where the settings lived before the program was called zipbox.  A
+/// first run reads them from here; the save below writes the new name.
+fn legacy_path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate::jobs::home().join(".config"));
     base.join("7zipshell").join("config.toml")
 }
 
@@ -79,7 +88,13 @@ impl Config {
     /// Reads the file; anything missing or broken keeps its default.
     pub fn load() -> Config {
         let mut config = Config::default();
-        let Ok(text) = std::fs::read_to_string(path()) else {
+        let current = path();
+        let path = if current.exists() {
+            current
+        } else {
+            legacy_path()
+        };
+        let Ok(text) = std::fs::read_to_string(path) else {
             return config;
         };
         for line in text.lines() {
@@ -131,7 +146,7 @@ impl Config {
         }
         let line = |key: &str, value: String| format!("{key} = \"{value}\"\n");
         let flag = |key: &str, value: bool| format!("{key} = \"{value}\"\n");
-        let mut text = String::from("# 7zipShell settings\n");
+        let mut text = String::from("# zipbox settings\n");
         text.push_str(&line("left_folder", self.left_folder.clone()));
         text.push_str(&line("right_folder", self.right_folder.clone()));
         text.push_str(&line("active", self.active.to_string()));

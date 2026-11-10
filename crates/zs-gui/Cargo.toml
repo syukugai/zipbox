@@ -1,6 +1,6 @@
 [package]
 name = "zs-gui"
-description = "GTK interface for 7zipShell"
+description = "GTK interface for zipbox"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,5 +15,5 @@ relm4-components = "0.9"
 async-channel = "2"
 
 [[bin]]
-name = "7zipShell"
+name = "zipbox"
 path = "src/main.rs"

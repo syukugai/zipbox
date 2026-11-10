@@ -1,4 +1,4 @@
-# 功能对照：Windows 7-Zip File Manager ↔ 7zipShell（Rust/GTK4）
+# 功能对照：Windows 7-Zip File Manager ↔ zipbox（Rust/GTK4）
 
 基线：**7-Zip 26.05（2026-10-21）**，逐项依据见
 [`7ZIP-FM-SPEC.md`](7ZIP-FM-SPEC.md)。本文只记录**当前代码的真实状态**，
@@ -50,7 +50,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 单面板模式 | 有 | 有（隐藏另一面板，状态保留） | ✅ |
 | 面板状态栏 | 每面板 4 段 | 每面板 4 段（选中数/选中大小/焦点大小/焦点时间） | ✅ |
 | 进度 | 独立进度窗口 | 底部进度条 + 消息行 | ◐ |
-| 窗口标题 | 路径随面板变 | 恒为 `7zipShell`（路径看地址栏） | ◐ 有意偏离 |
+| 窗口标题 | 路径随面板变 | 恒为 `zipbox`（路径看地址栏） | ◐ 有意偏离 |
 | 路径栏显示开关 | 查看 ▸ Path Bar | 查看 ▸ 路径栏，两个面板同时显隐，落盘记忆 | ✅ |
 | 主题 | 无（跟随系统） | 手动浅/深切换 | ◐ Linux 增强 |
 
@@ -91,7 +91,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Open Root / Up / Refresh | `\` / Backspace / Ctrl+R | 有（作用于当前面板） | ◐ `\` 未绑 |
 | Folders History | Alt+F12 | 置灰（地址栏历史下拉已有） | ◐ |
 | Auto Refresh | 有 | 有（gio 文件监视，ChangesDoneHint 级刷新） | ✅ |
-| Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 有（10 槽位，落盘 `~/.config/7zipshell/favorites`） | ✅ |
+| Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 有（10 槽位，落盘 `~/.config/zipbox/favorites`） | ✅ |
 | Options | 有（6 页） | 六页对话框：System/7-Zip 为说明页；目录（工作目录）、编辑器（F4 程序）、设置（`..` 开关）、语言（下次启动生效）可用 | ◐ 无文件关联操作 |
 | Benchmark | 有 | 置灰 | ❌ |
 | Delete Temporary Files | 有 | 置灰 | ❌ |
@@ -204,7 +204,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 文件管理器右键 | 有 | 单份安装：Nautilus 扩展 + Dolphin service menu（归档/通用两个）；`packaging/shell/install.sh` 先清两处再装一处 | ✅ Dolphin 的 CRC 为平铺 |
 | 拖放 | 有 | 行拖拽（含拖拽图标：文件图标 + 名称/条数）；文件落盘复制/移动，归档条目落下即解压；对外拖出时后台解压、落下交付 `text/uri-list`（解压未完则等待） | ✅ |
 | 单实例 | — | 有 | ✅ |
-| 设置持久化 | 注册表 | `~/.config/7zipshell/config.toml`（窗口关闭时写盘） | ✅ |
+| 设置持久化 | 注册表 | `~/.config/zipbox/config.toml`（窗口关闭时写盘） | ✅ |
 | 中英文界面 | 有 | 中/英（含菜单/状态栏/对话框词条） | ✅ |
 | 深色模式 | 无 | 有 | ✅ Linux 增强 |
 
@@ -287,7 +287,7 @@ P1 一并修掉的历史问题：
 6. **排序默认名称升序**（与 7zFM 相同），目录优先、名称为次级键、自然序
    （数字按数值比较），均为 26.00 的行为。
 7. **自动刷新在 ChangesDoneHint 级**触发，写大文件时不会逐块刷新。
-8. **配置持久化**：`~/.config/7zipshell/config.toml`（key = value，手写
+8. **配置持久化**：`~/.config/zipbox/config.toml`（key = value，手写
    解析）保存面板路径、焦点面板、工具栏开关、视图模式、排序、时间戳
    精度、扁平/自动刷新、`..` 开关、编辑器、工作目录、语言；窗口关闭时
    写盘。Windows 版存注册表，等价。

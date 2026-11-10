@@ -734,11 +734,11 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
         // action: the GUI is a separate process, and the window it
         // opens is the feedback - no message box next to it.
         Action::Open(path) => {
-            let gui = std::env::current_exe().unwrap_or_else(|_| "7zipShell".into());
+            let gui = std::env::current_exe().unwrap_or_else(|_| "zipbox".into());
             match std::process::Command::new(gui).arg(&path).spawn() {
                 Ok(_) => return 0,
                 Err(error) => {
-                    finish(&format!("7zipShell: {error}"), true, menu_ui);
+                    finish(&format!("zipbox: {error}"), true, menu_ui);
                     return 1;
                 }
             }
@@ -759,7 +759,7 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
     let engine = match Engine::detect() {
         Ok(engine) => engine,
         Err(error) => {
-            eprintln!("7zipShell: {error}");
+            eprintln!("zipbox: {error}");
             return 1;
         }
     };
@@ -804,7 +804,7 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
         Attempt::NeedsPassword => {
             // Only the command line reaches here: menu mode asks for the
             // password inside the work instead.
-            eprintln!("7zipShell: the archive needs a password; run again with --password <pw>");
+            eprintln!("zipbox: the archive needs a password; run again with --password <pw>");
             1
         }
     }
@@ -849,7 +849,7 @@ fn finish(text: &str, error: bool, menu_ui: bool) {
     if menu_ui {
         show_message(text, error);
     } else if error {
-        eprintln!("7zipShell: {text}");
+        eprintln!("zipbox: {text}");
     } else {
         println!("{text}");
     }
@@ -929,7 +929,7 @@ fn perform(
         }
         Action::AddQuick { format, paths } => {
             let Some(request) = add_request(format, paths) else {
-                return Attempt::Failed("7zipShell: nothing to add".to_string());
+                return Attempt::Failed("zipbox: nothing to add".to_string());
             };
             match compress_add(engine, &request) {
                 Attempt::Done(text) => push!(text),
@@ -937,7 +937,7 @@ fn perform(
             }
         }
         // Handled in `run` before the engine is started.
-        Action::AddDialog(_) => return Attempt::Failed("7zipShell: nothing to do".to_string()),
+        Action::AddDialog(_) => return Attempt::Failed("zipbox: nothing to do".to_string()),
         Action::Crc { method, paths } => {
             for path in paths {
                 match crc(engine, method, path) {
@@ -966,7 +966,7 @@ fn perform(
             // Hand the path to the GUI by running it again without the
             // action: the GUI is a separate process, and the window it
             // opens is the feedback.
-            let gui = std::env::current_exe().unwrap_or_else(|_| "7zipShell".into());
+            let gui = std::env::current_exe().unwrap_or_else(|_| "zipbox".into());
             let _ = std::process::Command::new(gui).arg(path).spawn();
         }
         Action::AskPassword(_) | Action::Report { .. } => {}
@@ -1074,14 +1074,14 @@ fn extract_into(
         return record_or_fail(
             operation,
             archive,
-            format!("7zipShell: no such file: {}", archive.display()),
+            format!("zipbox: no such file: {}", archive.display()),
         );
     }
     if let Err(error) = std::fs::create_dir_all(target) {
         return record_or_fail(
             operation,
             archive,
-            format!("7zipShell: cannot create {}: {error}", target.display()),
+            format!("zipbox: cannot create {}: {error}", target.display()),
         );
     }
 
@@ -1199,7 +1199,7 @@ fn extract_into(
 /// Tests an archive and reports the result.
 fn test(engine: &Engine, archive: &Path, password: &str) -> Attempt {
     if !archive.is_file() {
-        return Attempt::Failed(format!("7zipShell: no such file: {}", archive.display()));
+        return Attempt::Failed(format!("zipbox: no such file: {}", archive.display()));
     }
     let request = SimpleRequest {
         archive: archive.to_path_buf(),
@@ -1287,11 +1287,11 @@ fn compress_add(engine: &Engine, request: &zs_engine::CompressRequest) -> Attemp
 /// the compression it was confirmed with.  Cancelled, nothing happens.
 fn add_dialog(paths: &[PathBuf], menu_ui: bool) -> i32 {
     let Some(request) = add_request("7z", paths) else {
-        finish("7zipShell: nothing to add", true, menu_ui);
+        finish("zipbox: nothing to add", true, menu_ui);
         return 1;
     };
     if gtk4::init().is_err() {
-        eprintln!("7zipShell: cannot open the display");
+        eprintln!("zipbox: cannot open the display");
         return 1;
     }
 
@@ -1351,7 +1351,7 @@ fn add_dialog(paths: &[PathBuf], menu_ui: bool) -> i32 {
 /// Computes and reports the hash of a file.
 fn crc(engine: &Engine, method: &str, path: &Path) -> Attempt {
     if !path.is_file() {
-        return Attempt::Failed(format!("7zipShell: no such file: {}", path.display()));
+        return Attempt::Failed(format!("zipbox: no such file: {}", path.display()));
     }
     let args: Vec<std::ffi::OsString> = vec![
         "h".into(),
@@ -1385,10 +1385,10 @@ fn crc(engine: &Engine, method: &str, path: &Path) -> Attempt {
             if output.exit_code == 0 && !hashes.is_empty() {
                 Attempt::Done(hashes.trim_end().to_string())
             } else {
-                Attempt::Failed(format!("7zipShell: cannot hash {}", path.display()))
+                Attempt::Failed(format!("zipbox: cannot hash {}", path.display()))
             }
         }
-        Err(error) => Attempt::Failed(format!("7zipShell: {}: {error}", path.display())),
+        Err(error) => Attempt::Failed(format!("zipbox: {}: {error}", path.display())),
     }
 }
 
@@ -1457,10 +1457,10 @@ fn method_for_ext(extension: &str) -> Option<&'static str> {
 fn crc_save(engine: &Engine, method: &str, path: &Path) -> Attempt {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !path.is_file() {
-        return Attempt::Failed(format!("7zipShell: no such file: {}", path.display()));
+        return Attempt::Failed(format!("zipbox: no such file: {}", path.display()));
     }
     let Some(hash) = hash_of(engine, method, &path) else {
-        return Attempt::Failed(format!("7zipShell: cannot hash {}", path.display()));
+        return Attempt::Failed(format!("zipbox: cannot hash {}", path.display()));
     };
     let file = PathBuf::from(format!("{}{}", path.display(), hash_ext(method)));
     let name = path
@@ -1470,10 +1470,7 @@ fn crc_save(engine: &Engine, method: &str, path: &Path) -> Attempt {
     let line = format!("{hash} *{name}\n");
     match std::fs::write(&file, line) {
         Ok(()) => Attempt::Done(format!("{} {}", file.display(), hash)),
-        Err(error) => Attempt::Failed(format!(
-            "7zipShell: cannot write {}: {error}",
-            file.display()
-        )),
+        Err(error) => Attempt::Failed(format!("zipbox: cannot write {}: {error}", file.display())),
     }
 }
 
@@ -1482,7 +1479,7 @@ fn crc_save(engine: &Engine, method: &str, path: &Path) -> Attempt {
 fn crc_check(engine: &Engine, path: &Path) -> Attempt {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !path.is_file() {
-        return Attempt::Failed(format!("7zipShell: no such file: {}", path.display()));
+        return Attempt::Failed(format!("zipbox: no such file: {}", path.display()));
     }
     let mut checked = false;
     let mut ok = true;
@@ -1523,10 +1520,7 @@ fn crc_check(engine: &Engine, path: &Path) -> Attempt {
         }
     }
     if !checked {
-        return Attempt::Failed(format!(
-            "7zipShell: no checksum file for {}",
-            path.display()
-        ));
+        return Attempt::Failed(format!("zipbox: no checksum file for {}", path.display()));
     }
     if ok {
         Attempt::Done(out.trim_end().to_string())
@@ -1667,14 +1661,14 @@ fn ask_password(message: &str, parent: Option<&gtk4::Window>) -> Option<String> 
 /// The result of a menu action, in a window of its own.
 fn show_message(text: &str, error: bool) {
     if gtk4::init().is_err() {
-        eprintln!("7zipShell: {text}");
+        eprintln!("zipbox: {text}");
         return;
     }
 
     let title = if error {
-        crate::i18n::t("7zipShell failed")
+        crate::i18n::t("zipbox failed")
     } else {
-        "7zipShell".to_string()
+        "zipbox".to_string()
     };
     let window = gtk4::Window::builder()
         .title(&title)

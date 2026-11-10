@@ -2097,7 +2097,7 @@ impl Component for AppModel {
                         self.cancel =
                             Some(jobs::spawn(notifier(&sender), move |_progress, cancel| {
                                 let temp = match std::env::temp_dir()
-                                    .join(format!("7zipshell-view-{}", std::process::id()))
+                                    .join(format!("zipbox-view-{}", std::process::id()))
                                 {
                                     path if std::fs::create_dir_all(&path).is_ok() => path,
                                     _ => {
@@ -2361,7 +2361,7 @@ impl Component for AppModel {
 
                 // 7-Zip stores a folder as an empty directory entry.
                 let staging =
-                    std::env::temp_dir().join(format!("7zipshell-{}-folder", std::process::id()));
+                    std::env::temp_dir().join(format!("zipbox-{}-folder", std::process::id()));
                 let _ = std::fs::remove_dir_all(&staging);
                 if std::fs::create_dir_all(staging.join(&name)).is_err() {
                     self.set_status(t("Cannot create a temporary folder"));
@@ -3618,7 +3618,7 @@ fn build(
     sender: &ComponentSender<AppModel>,
     engine: Option<Engine>,
 ) -> AppWidgets {
-    root.set_title(Some("7zipShell"));
+    root.set_title(Some("zipbox"));
     root.set_default_size(1180, 720);
 
     let outer = gtk::Box::new(gtk4::Orientation::Vertical, 0);
@@ -4575,7 +4575,7 @@ fn stage_files(files: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
         let working = parents.first().and_then(|parent| *parent)?.to_path_buf();
         return Some((working, names));
     }
-    let staging = std::env::temp_dir().join(format!("7zipshell-{}-add", std::process::id()));
+    let staging = std::env::temp_dir().join(format!("zipbox-{}-add", std::process::id()));
     let _ = std::fs::create_dir_all(&staging);
     ops::copy_items(files, &staging).ok()?;
     Some((staging, names))
@@ -4583,7 +4583,7 @@ fn stage_files(files: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
 
 /// Where the unpacked copies of dragged archive entries live.
 fn drag_staging_root() -> PathBuf {
-    std::env::temp_dir().join("7zipshell-drag")
+    std::env::temp_dir().join("zipbox-drag")
 }
 
 /// Removes staged drags that a run which ended abruptly left behind.
@@ -4977,7 +4977,7 @@ fn show_about(parent: &gtk::ApplicationWindow, about: bool) {
 
     let title = gtk::Label::new(None);
     title.set_markup(&format!(
-        "<big><b>7zipShell {}</b></big>",
+        "<big><b>zipbox {}</b></big>",
         env!("CARGO_PKG_VERSION")
     ));
     title.set_xalign(0.0);
@@ -5078,12 +5078,27 @@ fn bookmarks_path() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| jobs::home().join(".config"));
+    base.join("zipbox").join("favorites")
+}
+
+/// The old home of the Favorites file; read when the new one is not
+/// there yet, so an upgrade keeps the slots.
+fn legacy_bookmarks_path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| jobs::home().join(".config"));
     base.join("7zipshell").join("favorites")
 }
 
 fn load_bookmarks() -> Vec<Option<String>> {
     let mut slots: Vec<Option<String>> = vec![None; 10];
-    if let Ok(text) = std::fs::read_to_string(bookmarks_path()) {
+    let current = bookmarks_path();
+    let path = if current.exists() {
+        current
+    } else {
+        legacy_bookmarks_path()
+    };
+    if let Ok(text) = std::fs::read_to_string(path) {
         for (slot, line) in text.lines().take(10).enumerate() {
             let line = line.trim();
             if !line.is_empty() {

@@ -147,7 +147,12 @@ impl Engine {
         {
             for candidate in [
                 dir.join("7zz"),
-                dir.join("../lib/7zipshell/7zz"),
+                dir.join("../lib/zipbox/7zz"),
+                PathBuf::from("/usr/lib/zipbox/7zz"),
+                PathBuf::from("/usr/local/lib/zipbox/7zz"),
+                // Where the engine sat before the program was called
+                // zipbox: still useful on a machine that has not been
+                // reinstalled yet.
                 PathBuf::from("/usr/lib/7zipshell/7zz"),
                 PathBuf::from("/usr/local/lib/7zipshell/7zz"),
             ] {

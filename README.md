@@ -1,4 +1,4 @@
-# 7zipShell
+# zipbox
 
 7-Zip File Manager 的 Linux 复刻版 —— 用 Qt Widgets (C++) 编写，压缩引擎调用官方
 7-Zip 命令行（`7zz` / `7z`），界面与交互对齐 Windows 版 7-Zip File Manager。
@@ -23,7 +23,7 @@ compression engine is the official 7-Zip command line tool.
 - **分割 / 合并**（Split File… / Combine Files…）：任意文件按大小切成
   `.001 .002 …`，可逆合并，缺卷检测
 - **测试压缩包**、**基准测试**（`7z b`）
-- **自带 7-Zip 26.x 引擎**：`.deb` / AppImage 内置官方 `7zz`（`/usr/lib/7zipshell/7zz`），
+- **自带 7-Zip 26.x 引擎**：`.deb` / AppImage 内置官方 `7zz`（`/usr/lib/zipbox/7zz`），
   优先于系统里任何旧版 7-Zip，直接获得最新格式、哈希算法与安全修复
 - **右键菜单（支持多选）**：对齐 Windows 版 7-Zip 的右键操作 —— 打开 / 查看 / 编辑、
   提取...、解压到当前文件夹、解压到“<文件夹>”、解压到对方面板、测试压缩包、
@@ -38,7 +38,7 @@ compression engine is the official 7-Zip command line tool.
 - **选择操作**：全选 / 取消全选 / 反选 / 按掩码选择（Num+ / Num-）
 - **文件管理器右键集成**：在 Nautilus（GNOME 文件）和 Dolphin（KDE）中选中文件/文件夹
   后可直接“解压到当前文件夹 / 解压到... / 测试压缩包 / 添加到压缩包... / 压缩到当前文件夹
-  / CRC 校验值”，操作在 7zipShell 的对话框中执行，不打开主窗口
+  / CRC 校验值”，操作在 zipbox 的对话框中执行，不打开主窗口
 - **主题**：跟随系统 / 浅色 / 深色
 - **自解压包**（`.run`）：`文件 > 创建自解压包...`，用 `/bin/sh` + `tar` 自解压，目标机无需安装 7-Zip
 - **双语**：默认英文，可切换简体中文（`View > Language`，**即时生效**，无需重启）
@@ -74,7 +74,7 @@ cmake -S . -B build -G Ninja \
       -DCMAKE_PREFIX_PATH=/path/to/qt/6.x/gcc_64 \
       -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-./build/7zipShell
+./build/zipbox
 ```
 
 运行测试：
@@ -83,7 +83,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-开发辅助：`./build/7zipShell --screenshot out.png` 渲染主窗口并保存 PNG
+开发辅助：`./build/zipbox --screenshot out.png` 渲染主窗口并保存 PNG
 （用于无头环境下的 UI 冒烟检查）。
 
 ## 安装 / Install
@@ -92,7 +92,7 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix ~/.local
 ```
 
-安装内容：可执行文件、`share/applications/7zipShell.desktop`（文件管理器右键
+安装内容：可执行文件、`share/applications/zipbox.desktop`（文件管理器右键
 “打开方式”集成）、图标、翻译文件。
 
 打包为 AppImage：
@@ -111,27 +111,27 @@ cmake --install build --prefix ~/.local
 用 `IMAGE=` 指定与目标系统一致的镜像（默认 `ubuntu:24.04`，即 Ubuntu 24.04 /
 Linux Mint 22 等）。
 
-产物：`dist/7zipshell_<版本>_<架构>.deb`（主机只需 Docker，无需安装 Qt 开发库）。
+产物：`dist/zipbox_<版本>_<架构>.deb`（主机只需 Docker，无需安装 Qt 开发库）。
 
 ```bash
-sudo apt install ./dist/7zipshell_0.1.0-1_amd64.deb
-sudo apt remove 7zipshell
+sudo apt install ./dist/zipbox_0.1.0-1_amd64.deb
+sudo apt remove zipbox
 ```
 
 安装内容：
 
 | 路径 | 说明 |
 | --- | --- |
-| `/usr/bin/7zipShell` | 主程序 |
-| `/usr/share/applications/7zipShell.desktop` | 桌面启动项 |
-| `/usr/share/icons/hicolor/.../7zipShell.png` | 图标 |
-| `/usr/lib/7zipshell/7zz` | 内置 7-Zip 26.x 引擎 |
-| `/usr/share/7zipShell/translations/*.qm` | 界面翻译 |
-| `/usr/share/nautilus-python/extensions/nautilus_7zipshell.py` | Nautilus 右键菜单（全局） |
-| `/usr/share/kio/servicemenus/7zipShell.desktop` | Dolphin 右键菜单（全局） |
-| `/usr/share/7zipShell/packaging/` | 按用户安装脚本（可选） |
+| `/usr/bin/zipbox` | 主程序 |
+| `/usr/share/applications/zipbox.desktop` | 桌面启动项 |
+| `/usr/share/icons/hicolor/.../zipbox.png` | 图标 |
+| `/usr/lib/zipbox/7zz` | 内置 7-Zip 26.x 引擎 |
+| `/usr/share/zipbox/translations/*.qm` | 界面翻译 |
+| `/usr/share/nautilus-python/extensions/nautilus_zipbox.py` | Nautilus 右键菜单（全局） |
+| `/usr/share/kio/servicemenus/zipbox.desktop` | Dolphin 右键菜单（全局） |
+| `/usr/share/zipbox/packaging/` | 按用户安装脚本（可选） |
 
-内置引擎：`/usr/lib/7zipshell/7zz`（官方 7-Zip 26.x），`7zip` 只作为兜底放在
+内置引擎：`/usr/lib/zipbox/7zz`（官方 7-Zip 26.x），`7zip` 只作为兜底放在
 Recommends 里，不装也不影响使用。
 
 依赖：`libxcb-cursor0`、`libqt6svg6`；推荐 `python3-nautilus`、
@@ -144,11 +144,11 @@ Recommends 里，不装也不影响使用。
 
 ## 文件管理器集成 / File manager integration
 
-在文件管理器右键菜单里加入 **7zipShell** 子菜单（压缩、解压、测试、CRC）：
+在文件管理器右键菜单里加入 **zipbox** 子菜单（压缩、解压、测试、CRC）：
 
 ```bash
 ./packaging/install-file-manager-integration.sh            # 自动查找可执行文件
-./packaging/install-file-manager-integration.sh --binary ~/.local/bin/7zipShell
+./packaging/install-file-manager-integration.sh --binary ~/.local/bin/zipbox
 ./packaging/install-file-manager-integration.sh --force    # 覆盖系统级菜单
 ./packaging/install-file-manager-integration.sh --uninstall
 ```
@@ -163,13 +163,13 @@ Recommends 里，不装也不影响使用。
 
 - **Nautilus (GNOME Files)**
   - 装有 `python3-nautilus` + `gir1.2-nautilus-4.0` 时：右键出现同级
-    **7zipShell** 菜单（文件和空白处都有）。安装后执行一次 `nautilus -q` 重启。
-  - 未安装时自动退化为 Nautilus 脚本：右键 → 脚本/Scripts → **7zipShell**。
+    **zipbox** 菜单（文件和空白处都有）。安装后执行一次 `nautilus -q` 重启。
+  - 未安装时自动退化为 Nautilus 脚本：右键 → 脚本/Scripts → **zipbox**。
     无需 root，立即生效。安装扩展的命令：
     `sudo apt install python3-nautilus gir1.2-nautilus-4.0`
-  - 扩展目录：`~/.local/share/nautilus-python/extensions/nautilus_7zipshell.py`
+  - 扩展目录：`~/.local/share/nautilus-python/extensions/nautilus_zipbox.py`
     （GNOME 43 及更新版本；旧版本使用 `~/.local/share/nautilus/python-extensions/`）。
-- **Dolphin (KDE)**：右键 → **7zipShell**（service menu，无需 root）。
+- **Dolphin (KDE)**：右键 → **zipbox**（service menu，无需 root）。
 - 其他文件管理器（Nemo / Caja / Thunar）可自定义动作，调用同样的命令行：
   `--extract-here`、`--extract-to DIR`、`--extract-dialog`、`--add-quick`、
   `--add-to ARCHIVE`、`--add-dialog`、`--test`、`--crc CRC32|CRC64|SHA1|SHA256|BLAKE2sp|…`、`--open`。
@@ -179,7 +179,7 @@ Recommends 里，不装也不影响使用。
 
 ```
 src/
-├── app/AppSettings.*        # QSettings 配置（~/.config/7zipShell/7zipShell.ini）
+├── app/AppSettings.*        # QSettings 配置（~/.config/zipbox/zipbox.ini）
 ├── engine/
 │   ├── SltParser.*          # 解析 `7z l -slt -ba` 机器可读输出（增量式）
 │   ├── SevenZ.*             # 7-Zip 探测、列目录、分卷识别

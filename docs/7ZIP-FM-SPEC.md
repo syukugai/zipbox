@@ -1,6 +1,6 @@
 # Windows 7-Zip File Manager 规格（复刻基线）
 
-本文是 7zipShell（Linux / GTK4 + Rust）的**实现依据**。所有条目均从
+本文是 zipbox（Linux / GTK4 + Rust）的**实现依据**。所有条目均从
 7-Zip 26.05 源码核对得到，不是凭印象写的功能清单。
 
 - 基线版本：**7-Zip 26.05（2026-10-21）**
@@ -169,7 +169,7 @@ Rename / Move To / Delete / Comment / Create Folder / Create File
 | （设置槽位） | Alt+Shift+0..Alt+Shift+9 | 保存当前路径到槽位（不经过菜单） |
 
 槽位内容存 `%APPDATA%\7-Zip\7zFM\Favorites`（10 行文本）。我们存
-`~/.config/7zipshell/favorites`。路径过长时中间用 ` ... ` 截断（最长 100 字符）。
+`~/.config/zipbox/favorites`。路径过长时中间用 ` ... ` 截断（最长 100 字符）。
 
 ### 2.5 Tools（IDM_TOOLS=504）
 
@@ -518,7 +518,7 @@ Alternate streams
 ## 10. 持久化配置（注册表 → `config.toml`）
 
 7zFM 存在注册表 `HKCU\Software\7-Zip\FM`，我们存
-`~/.config/7zipshell/config.toml`：
+`~/.config/zipbox/config.toml`：
 
 | Windows 键 | 内容 | 我们的字段 |
 |---|---|---|
@@ -541,7 +541,7 @@ Alternate streams
 
 ## 11. 命令行与文件关联（现有实现沿用）
 
-`7zipShell [路径]` 打开 GUI；无窗口动作：
+`zipbox [路径]` 打开 GUI；无窗口动作：
 
 | 参数 | 行为 |
 |---|---|

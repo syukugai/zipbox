@@ -529,7 +529,7 @@ pub fn show_error_dialog(parent: &gtk4::ApplicationWindow, message: &str) {
         .transient_for(parent)
         .modal(true)
         .destroy_with_parent(true)
-        .title(t("7zipShell failed"))
+        .title(t("zipbox failed"))
         .default_width(560)
         .build();
 
@@ -712,12 +712,12 @@ fn page_for(
             let exe = std::env::current_exe()
                 .map(|path| path.display().to_string())
                 .unwrap_or_else(|_| t("unknown"));
-            outer.append(&value_row(&t("Program"), "7zipShell"));
+            outer.append(&value_row(&t("Program"), "zipbox"));
             outer.append(&value_row(&t("Version"), env!("CARGO_PKG_VERSION")));
             outer.append(&value_row(&t("Program file"), &exe));
             outer.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
             outer.append(&text(&t(
-                "Archive files are opened with 7zipShell when it is the default program for them.",
+                "Archive files are opened with zipbox when it is the default program for them.",
             )));
             outer.append(&text(&t(
                 "Set the default program in the file manager, or with xdg-mime.",
