@@ -1,227 +1,249 @@
 # zipbox
 
-7-Zip File Manager 的 Linux 复刻版 —— 用 Qt Widgets (C++) 编写，压缩引擎调用官方
-7-Zip 命令行（`7zz` / `7z`），界面与交互对齐 Windows 版 7-Zip File Manager。
+7-Zip File Manager 的 Linux 复刻版 —— **Rust + GTK 4** 编写，压缩 / 解压由官方
+7-Zip 命令行工具（`7zz` / `7z`）完成，界面与交互对齐 Windows 版 7-Zip File
+Manager。
 
-A Linux clone of the 7-Zip File Manager, built with Qt Widgets (C++). The
+A Linux clone of the 7-Zip File Manager, written in Rust with GTK 4. The
 compression engine is the official 7-Zip command line tool.
+
+> 仓库里 `src/`、`CMakeLists.txt` 是旧的 Qt 实现，仅作历史保留（`v1.0.0`）。
+> 当前版本全部在 `crates/` 下。
 
 ## 功能 / Features
 
-- **文件管理器**：双栏面板（F9 切换）、驱动器/挂载点下拉框、地址栏、列排序、多选、
-  目录导航（Back / Up / Home / Root / Refresh）
-- **压缩包浏览**：直接进入压缩包内部浏览目录树（7z / zip / tar / rar / iso / cab / wim…），
-  从任意分卷（`.001` / `.partN.rar`）打开；Backspace / Ctrl+PgUp 退出压缩包
-- **压缩**：7z / zip / tar / wim / gzip / bzip2 / xz，压缩等级、压缩算法（LZMA2 /
-  LZMA / PPMd / BZip2 / Deflate / Deflate64 / Copy）、字典大小、PPMd 字长、线程数、
-  固实压缩、分卷、四种更新模式、排除掩码、压缩后删除源文件、AES-256 加密、
-  加密文件名
-- **解压**：目标目录、四种覆盖模式（覆盖 / 跳过 / 自动重命名解压文件 / 自动重命名
-  已存在文件）、还原路径、包含掩码、密码
-- **压缩包编辑**：删除条目（Del / F8）、重命名（F2，改目录名带动子项）、新建文件夹
-  （F7）、向压缩包子目录添加文件；支持 7z / zip / tar / wim
-- **分割 / 合并**（Split File… / Combine Files…）：任意文件按大小切成
-  `.001 .002 …`，可逆合并，缺卷检测
-- **测试压缩包**、**基准测试**（`7z b`）
-- **自带 7-Zip 26.x 引擎**：`.deb` / AppImage 内置官方 `7zz`（`/usr/lib/zipbox/7zz`），
-  优先于系统里任何旧版 7-Zip，直接获得最新格式、哈希算法与安全修复
-- **右键菜单（支持多选）**：对齐 Windows 版 7-Zip 的右键操作 —— 打开 / 查看 / 编辑、
-  提取...、解压到当前文件夹、解压到“<文件夹>”、解压到对方面板、测试压缩包、
-  添加到压缩包...、添加到“<名称>.7z”、复制 / 移动 / 删除 / 重命名、新建文件夹、
-  属性、CRC SHA（CRC32 / CRC64 / SHA-1 / SHA-256 / BLAKE2sp，引擎 ≥ 24.09 时另有
-  SHA-384 / SHA-512）、复制路径；多选时可批量压缩、逐个解压、
-  批量测试（自动排队执行）
-- **拖放**：从面板拖出文件（压缩包内条目自动解压到临时目录）、拖入文件夹复制/移动
-  （Ctrl 强制复制、Shift 强制移动）、拖进压缩包即添加条目
-- **查看器（F3）**：文本 / 十六进制，支持查看压缩包内文件（`7z e -so` 流式读取）
-- **属性（Alt+Enter）**、重命名（F2）、删除（F8 / Del）、新建文件夹（F7）、移动（F6）
-- **选择操作**：全选 / 取消全选 / 反选 / 按掩码选择（Num+ / Num-）
-- **文件管理器右键集成**：在 Nautilus（GNOME 文件）和 Dolphin（KDE）中选中文件/文件夹
-  后可直接“解压到当前文件夹 / 解压到... / 测试压缩包 / 添加到压缩包... / 压缩到当前文件夹
-  / CRC 校验值”，操作在 zipbox 的对话框中执行，不打开主窗口
-- **主题**：跟随系统 / 浅色 / 深色
-- **自解压包**（`.run`）：`文件 > 创建自解压包...`，用 `/bin/sh` + `tar` 自解压，目标机无需安装 7-Zip
-- **双语**：默认英文，可切换简体中文（`View > Language`，**即时生效**，无需重启）
+**文件管理**
+
+- 双面板（`F9` 切换），每面板独立的视图、排序、路径与历史；`Tab` 在面板间切换焦点
+- 路径栏：前进 / 后退历史、已挂载驱动器下拉、可直接输入路径
+- 视图：大图标 / 小图标 / 列表 / 详细信息，每个面板状态栏右端一键切换
+- 排序：名称 / 类型 / 日期 / 大小 / 不排序，时间戳五档精度并可切换 UTC
+- 扁平视图、显示隐藏文件、自动刷新、`..` 上级项、工具栏可配置
+- 收藏夹 10 个位置（`Alt+0`…`Alt+9` 打开，`Alt+Shift+0`…`Alt+Shift+9` 存入）
+- 明 / 暗主题切换（标题栏右侧按钮）
+- 界面语言：英文 / 简体中文，切换后程序自动重启生效
+
+**压缩包**
+
+- 直接进入压缩包浏览（7z / zip / tar / rar / iso / cab / wim / gz / bz2 / xz …），
+  支持从任意分卷（`.001` / `.partN.rar`）打开；`退格` 或 `Ctrl+PgUp` 退出
+- 解压：解压到当前文件夹、解压到同名文件夹、解压文件…（目标目录、四种覆盖方式、
+  路径模式、掩码、密码）
+- 压缩：添加到压缩包…（格式、压缩等级、方法、字典、字长、线程、固实块、分卷、
+  更新模式、路径模式、压缩后删除源文件、AES-256 加密、加密文件名、附加参数）；
+  “添加到 .7z / .zip” 不弹对话框
+- 在压缩包内编辑：删除条目、`F2` 重命名、`F7` 新建文件夹；拖入或复制文件即加入压缩包
+- 测试压缩包；分割文件…（`.001`、`.002`…）与合并文件…（缺卷会提示）
+- 符号链接 / 硬链接创建
+- 拖放：拖出（压缩包内的条目先解到临时目录，再交给目标程序）、拖入（复制到文件夹
+  或加入打开的压缩包）
+
+**引擎与集成**
+
+- 自带 7-Zip 26.x 引擎：`.deb` 内置官方 `7zz`（`/usr/lib/zipbox/7zz`），优先于
+  系统里任何旧版，直接获得最新格式与安全修复
+- 命令行动作（`--extract-here`、`--test`、`--crc` 等），供文件管理器菜单与脚本使用
+- Nautilus（GNOME 文件）与 Dolphin（KDE）右键菜单子项 **zipbox**，安装 / 卸载时
+  自动重启正在运行的文件管理器，菜单立即生效
 
 ## 快捷键 / Shortcuts
 
+列表键作用于活动面板；菜单右侧标注同样的组合。
+
 | 键 | 功能 | 键 | 功能 |
 |---|---|---|---|
-| F2 | 重命名 | Ctrl+O | 打开压缩包 |
-| F3 | 查看 | Ctrl+W | 关闭压缩包 |
-| F4 | 编辑（调用系统编辑器） | Ctrl+A | 全选 |
-| F5 | 提取 / 复制 | Ctrl+D | 取消全选 |
-| F6 | 移动 | Ctrl+I | 反选 |
-| F7 | 新建文件夹 | Ctrl+R | 刷新 |
-| F8 / Del | 删除 | Ctrl+T | 测试压缩包 |
-| F9 | 双面板切换 | Alt+F5 | 添加到压缩包 |
-| Alt+Enter | 属性 | Ctrl+PgDn / Enter | 打开内部（进入压缩包） |
-| Backspace | 上级目录 / 退出压缩包 | Ctrl+PgUp | 打开外部（退出压缩包） |
-| Num+ / Num- | 按掩码选择 / 取消 | Ctrl+Q | 退出 |
+| `Enter` / 双击 | 打开光标项（文件夹 / 压缩包 / 文件） | `F2` | 重命名 |
+| `Ctrl+PgDn` | 打开压缩包内的文件夹 | `F3` | 查看 |
+| `退格` / `Ctrl+PgUp` | 上一级 / 退出压缩包 | `F4` | 编辑（`Shift+F4` 新建文件） |
+| `Tab` | 焦点移到另一个面板 | `F5` / `F6` | 复制到… / 移动到… |
+| `F9` | 单面板 / 双面板 | `F7` | 新建文件夹 |
+| `Ctrl+L` | 输入到活动面板地址栏 | `Delete` | 删除（压缩包内为移除条目） |
+| `Alt+F1` / `Alt+F2` | 输入到左 / 右面板地址栏 | `Alt+Enter` | 属性 |
+| `Alt+Up` | 在另一个面板显示此文件夹 | `Ctrl+N` | 新建文件 |
+| `Alt+Left` / `Alt+Right` | 在另一个面板打开光标项 | `Ctrl+A` | 全选 |
+| `Alt+0`…`Alt+9` | 前往收藏夹位置 | `Num+` / `Num-` / `Num*` | 按掩码选择 / 取消 / 反选 |
+| `Alt+Shift+0`…`Alt+Shift+9` | 把当前文件夹存入收藏夹 | `Shift+Num+` / `Shift+Num-` | 全选 / 全不选 |
+| `Ctrl+1`…`Ctrl+4` | 大图标 / 小图标 / 列表 / 详细信息 | `Alt+Num+` / `Alt+Num-` | 按类型选择 / 取消 |
+| `Ctrl+F3`…`Ctrl+F7` | 按名称 / 类型 / 日期 / 大小排序 / 不排序 | `Ctrl+H` | 显示隐藏文件 |
+| `Ctrl+R` | 刷新 | `F1` | 帮助 |
+| `Alt+F` `E` `V` `A` `T` `H` | 打开 文件 / 编辑 / 查看 / 收藏夹 / 工具 / 帮助 菜单 | `Ctrl+W` | 关闭窗口 |
+
+程序内 `F1` 打开的帮助窗口里有同样的表格和更详细的说明（中英双语）。
+
+## 命令行 / Command line
+
+```bash
+zipbox [PATH...]                     # 打开窗口；给出路径则直接打开
+zipbox [--password PW] ACTION [PATH...]
+
+--extract-here PATHS                 # 解压到压缩包所在目录
+--extract-to-name PATHS              # 每个压缩包解到各自的文件夹
+--extract-dialog PATHS               # 用对话框解压
+--test PATHS                         # 测试压缩包
+--add-dialog PATHS                   # 对 PATHS 打开“添加到压缩包”对话框
+--add-quick 7z|zip PATHS             # 压缩为 PATHS[0].7z 或 .zip
+--open PATH                          # 在窗口中显示 PATH
+--crc METHOD PATHS                   # 输出校验值
+--crc-save METHOD PATHS              # 在每个文件旁写入 <文件>.<方法>
+--crc-check PATHS                    # 校验 PATHS 中的 .sha256/.md5 文件
+--menu                               # 文件管理器菜单使用的对话框
+--help / --version
+```
+
+`METHOD`：`CRC32` `CRC64` `XXH64` `MD5` `SHA1` `SHA256` `SHA384` `SHA512`
+`SHA3-256` `BLAKE2sp`（`-h` 是校验动作，不是 help）。
+
+```bash
+zipbox ~/Downloads/photo.7z
+zipbox --extract-here ~/Downloads/*.7z
+zipbox --crc SHA256 ~/Downloads/photo.7z
+```
 
 ## 依赖 / Requirements
 
-- Qt 6.5+（Widgets、Concurrent、LinguistTools）
-- CMake ≥ 3.22、Ninja 或 Make、GCC 13+ / Clang 16+
-- 7-Zip 命令行（Ubuntu：`sudo apt install 7zip`，提供 `/usr/bin/7zz`）。
-  源码构建时用系统里的 7-Zip；打包（`.deb` / AppImage）会自动附带官方
-  7-Zip **26.x** 引擎，也可在 `Tools > Options > Engine` 中手动指定路径
+- GTK 4.14+、glib、graphene（`.deb` 的 `Depends` 由 `dpkg-shlibdeps` 自动生成）
+- Rust 1.80+（`cargo`）
+- 7-Zip 命令行：`.deb` 自带 `/usr/lib/zipbox/7zz`；从源码运行时装系统包
+  （`sudo apt install 7zip`）或用 `SEVENZIP_GUI_BINARY` 指定
 
 ## 构建 / Build
 
 ```bash
-cmake -S . -B build -G Ninja \
-      -DCMAKE_PREFIX_PATH=/path/to/qt/6.x/gcc_64 \
-      -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-./build/zipbox
+cargo build --release          # → target/release/zipbox
+cargo test                     # 单元测试
+cargo fmt --check
+cargo clippy --all-targets
 ```
 
-运行测试：
+无头环境检查界面（Xvfb）：
 
 ```bash
-ctest --test-dir build --output-on-failure
+Xvfb :99 -screen 0 1280x800x24 &
+DISPLAY=:99 ./target/release/zipbox
 ```
-
-开发辅助：`./build/zipbox --screenshot out.png` 渲染主窗口并保存 PNG
-（用于无头环境下的 UI 冒烟检查）。
 
 ## 安装 / Install
-
-```bash
-cmake --install build --prefix ~/.local
-```
-
-安装内容：可执行文件、`share/applications/zipbox.desktop`（文件管理器右键
-“打开方式”集成）、图标、翻译文件。
-
-打包为 AppImage：
-
-```bash
-./packaging/appimage.sh      # 需要 linuxdeploy + linuxdeploy-plugin-qt
-```
 
 ### Ubuntu 安装包 / .deb
 
 ```bash
-./packaging/build-deb.sh                 # 默认在 ubuntu:24.04 容器里构建
-./packaging/build-deb.sh --native        # 在本机构建（需要 qt6-base-dev 等）
-```
-
-用 `IMAGE=` 指定与目标系统一致的镜像（默认 `ubuntu:24.04`，即 Ubuntu 24.04 /
-Linux Mint 22 等）。
-
-产物：`dist/zipbox_<版本>_<架构>.deb`（主机只需 Docker，无需安装 Qt 开发库）。
-
-```bash
-sudo apt install ./dist/zipbox_0.1.0-1_amd64.deb
+./packaging/build-deb-rust.sh      # 产物：dist/zipbox_<版本>_<架构>.deb
+sudo apt install ./dist/zipbox_<版本>_<架构>.deb
 sudo apt remove zipbox
 ```
+
+构建脚本会下载官方 7-Zip 26.05 引擎并打进包里（`ENGINE_TARBALL=` 可复用已下载的
+tarball），`DEBVERSION=` 可覆盖版本号。包名 `zipbox` 带 `Conflicts/Replaces/
+Provides: 7zipshell`，可直接替换旧的 `7zipshell` 包。
 
 安装内容：
 
 | 路径 | 说明 |
-| --- | --- |
+|---|---|
 | `/usr/bin/zipbox` | 主程序 |
-| `/usr/share/applications/zipbox.desktop` | 桌面启动项 |
-| `/usr/share/icons/hicolor/.../zipbox.png` | 图标 |
 | `/usr/lib/zipbox/7zz` | 内置 7-Zip 26.x 引擎 |
-| `/usr/share/zipbox/translations/*.qm` | 界面翻译 |
-| `/usr/share/nautilus-python/extensions/nautilus_zipbox.py` | Nautilus 右键菜单（全局） |
-| `/usr/share/kio/servicemenus/zipbox.desktop` | Dolphin 右键菜单（全局） |
-| `/usr/share/zipbox/packaging/` | 按用户安装脚本（可选） |
+| `/usr/lib/zipbox/refresh-file-managers.sh` | 重启文件管理器的辅助脚本 |
+| `/usr/share/applications/zipbox.desktop` | 桌面启动项、压缩包默认打开方式 |
+| `/usr/share/icons/hicolor/scalable/apps/zipbox.svg` | 图标 |
+| `/usr/share/nautilus-python/extensions/zipbox.py` | Nautilus 右键菜单 |
+| `/usr/share/kio/servicemenus/zipbox-*.desktop` | Dolphin 右键菜单 |
+| `/usr/share/man/man1/zipbox.1.gz` | 手册页（`man zipbox`） |
+| `/usr/share/doc/zipbox/` | README、版权、按用户安装脚本 |
 
-内置引擎：`/usr/lib/zipbox/7zz`（官方 7-Zip 26.x），`7zip` 只作为兜底放在
-Recommends 里，不装也不影响使用。
+`postinst` / `postrm` 会刷新 desktop / mime / 图标缓存，并在**原用户会话**里重启
+正在运行的 Nautilus（`nautilus --quit`）与 KDE 菜单缓存（`kbuildsycoca`），装完
+右键菜单立即可用，无需注销。
 
-依赖：`libxcb-cursor0`、`libqt6svg6`；推荐 `python3-nautilus`、
-`gir1.2-nautilus-4.0`（Nautilus 菜单）与 `kio`（Dolphin 菜单）。`.deb` 安装
-完成后会自动重启正在运行的文件管理器，让菜单立即出现；手动安装时执行一次
-`nautilus -q` 即可。
+### 手动安装 / Make-less install
 
-从国内构建时，构建脚本默认把容器内的 apt 源换成
-`https://mirrors.aliyun.com/ubuntu`（`archive.ubuntu.com` 经常很慢）；用
-`APT_MIRROR= ./packaging/build-deb.sh` 可恢复官方源，或指定其他镜像。
+```bash
+install -m 755 target/release/zipbox ~/.local/bin/zipbox
+install -m 644 packaging/zipbox.desktop ~/.local/share/applications/
+```
 
 ## 文件管理器集成 / File manager integration
 
-在文件管理器右键菜单里加入 **zipbox** 子菜单（压缩、解压、测试、CRC）：
+`.deb` 已包含系统级菜单；只想装菜单（不装包）时：
 
 ```bash
-./packaging/install-file-manager-integration.sh            # 自动查找可执行文件
-./packaging/install-file-manager-integration.sh --binary ~/.local/bin/zipbox
-./packaging/install-file-manager-integration.sh --force    # 覆盖系统级菜单
-./packaging/install-file-manager-integration.sh --uninstall
+sh packaging/shell/install.sh                 # root 装系统级，普通用户装用户级
+sh packaging/shell/install.sh --uninstall     # 清理所有新旧副本
+BINARY=/path/to/zipbox sh packaging/shell/install.sh
 ```
 
-如果已经通过 `.deb` 安装了系统级菜单，本脚本检测到之后只做提示、不再写用户级
-文件（否则右键菜单会出现两份）。要让菜单改用当前构建的可执行文件，加
-`--force`。
+脚本会先清掉所有历史安装名（`7zipshell` 与 `zipbox`）再装一份，避免菜单重复。
+装完自动调用 `refresh-file-managers.sh` 重启正在运行的文件管理器；也可手动执行：
 
-如果可执行文件需要额外的私有库（例如源码构建时 `~/local-libs` 里的
-`libxcb-cursor.so.0`），用 `--libdir ~/local-libs` 或把目录放在二进制旁边，
-安装脚本会自动补进 `LD_LIBRARY_PATH`；正式打包的版本不需要。
-
-- **Nautilus (GNOME Files)**
-  - 装有 `python3-nautilus` + `gir1.2-nautilus-4.0` 时：右键出现同级
-    **zipbox** 菜单（文件和空白处都有）。用 `.deb` 安装时，安装程序会自动
-    重启正在运行的 Nautilus（`nautilus --quit`，下次打开文件窗口时自动回来）；
-    手动安装时执行一次 `nautilus -q`。
-  - 未安装时自动退化为 Nautilus 脚本：右键 → 脚本/Scripts → **zipbox**。
-    无需 root，立即生效。安装扩展的命令：
-    `sudo apt install python3-nautilus gir1.2-nautilus-4.0`
-  - 扩展目录：`~/.local/share/nautilus-python/extensions/nautilus_zipbox.py`
-    （GNOME 43 及更新版本；旧版本使用 `~/.local/share/nautilus/python-extensions/`）。
-- **Dolphin (KDE)**：右键 → **zipbox**（service menu，无需 root）。
-- 其他文件管理器（Nemo / Caja / Thunar）可自定义动作，调用同样的命令行：
-  `--extract-here`、`--extract-to DIR`、`--extract-dialog`、`--add-quick`、
-  `--add-to ARCHIVE`、`--add-dialog`、`--test`、`--crc CRC32|CRC64|SHA1|SHA256|BLAKE2sp|…`、`--open`。
-  这些命令只弹出操作对话框，不显示主窗口，结束后自动退出。
-
-## 架构 / Architecture
-
-```
-src/
-├── app/AppSettings.*        # QSettings 配置（~/.config/zipbox/zipbox.ini）
-├── engine/
-│   ├── SltParser.*          # 解析 `7z l -slt -ba` 机器可读输出（增量式）
-│   ├── SevenZ.*             # 7-Zip 探测、列目录、分卷识别
-│   ├── ArchiveJob.*         # 异步压缩/解压/测试/删除/重命名任务，进度解析
-│   ├── FileSplitter.*       # 分割 / 合并（.001 .002 … 原始字节分卷）
-│   └── FileScanner.*        # 本地目录扫描、类型名、挂载点
-├── ui/
-│   ├── MainWindow.*         # 菜单/工具栏/双栏编排、任务启动
-│   ├── FilePanel.*          # 单侧面板（本地 / 压缩包两种模式）
-│   ├── FileTableModel.*     # 虚拟化表格模型
-│   ├── dialogs/             # 压缩/解压/密码/进度/属性/基准/选项
-│   └── viewers/FileViewer.* # F3 文本/十六进制查看器
-tests/                       # QTest：slt 解析器 + 引擎端到端往返
+```bash
+sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 ```
 
-设计要点：
+菜单动作：打开压缩包、解压到当前文件夹、解压到同名文件夹、解压文件…、测试压缩包、
+添加到压缩包…、添加到 “<名称>.7z” / “.zip”、CRC / 哈希（SHA-256 等）、
+校验校验文件。这些动作在 zipbox 自己的对话框里执行，不打开主窗口。
 
-- **引擎层全部走 `7zz` 命令行**，功能与 7-Zip 100% 对齐（含加密、分卷、全部更新模式），
-  输出用 `-slt` 机器格式解析，强制 UTF-8 控制台编码避免中文文件名乱码
-- **stdin 永远关闭**，防止加密包在无密码时 7-Zip 阻塞等待控制台输入
-  （此时会弹出密码框并自动重试一次）
-- **大目录/大压缩包不卡界面**：解析在 `QtConcurrent` 工作线程进行，
-  表格用 `QAbstractTableModel` 虚拟化
-- Linux 上无盘符，驱动器栏映射挂载点（`/`、`$HOME`、`/media/*`、`/mnt/*`）
+## 配置 / Configuration
 
-## 与原版的差异 / Known differences
+设置文件：`~/.config/zipbox/config.toml`（`XDG_CONFIG_HOME` 可改），收藏夹：
+`~/.config/zipbox/favorites`。键与默认值：
 
-逐项对照表见 **[docs/FEATURE-PARITY.md](docs/FEATURE-PARITY.md)**（✅ / ◐ / ❌ / ⛔
-与 Windows 版 7-Zip File Manager 的完整功能对照）。当前主要差异：
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `left_folder` / `right_folder` | 空 | 上次的两个面板目录 |
+| `active` | `0` | 活动面板：0 左、1 右 |
+| `two_panels` | `true` | 单 / 双面板 |
+| `view_mode_left` / `view_mode_right` | `3` | 0 大图标、1 小图标、2 列表、3 详细信息 |
+| `sort_left` / `sort_right` | `0` | 0 名称、1 类型、2 日期、3 大小、4 不排序 |
+| `sort_asc_left` / `sort_asc_right` | `true` | 升序 |
+| `toolbar_archive` / `toolbar_standard` | `true` | 工具栏组 |
+| `toolbar_large` / `toolbar_text` | `false` / `true` | 大按钮 / 按钮文字 |
+| `show_path_bar` / `show_parent` | `true` | 地址栏 / `..` 项 |
+| `timestamp_level` | `1` | 时间戳精度 0–4 |
+| `timestamp_utc` | `false` | 显示 UTC 时间 |
+| `auto_refresh` / `flat` / `show_hidden` | `false` | 视图选项 |
+| `editor` / `work_dir` | 空 | F4 的编辑器 / 工作目录 |
+| `language` | 空 | `en`、`zh_CN`，空 = 跟随系统 |
 
-- **压缩包注释**无法实现：官方 7-Zip 命令行没有 `c` 命令 / `-z` 开关
-- **压缩包内复制 / 移动条目**暂未实现（需解压后重新添加，排期中）
-- **拖放**（拖入面板添加、拖出解压）与 **目录树（F12）** 暂未实现
-- F4 编辑压缩包内文件暂不支持（需解压后编辑再回写）
-- 自解压 SFX 模块（Windows 用 `7zS.sfx`）尚未打包内置；计划提供 Linux `.run` 自解压包
-- 应用内右键菜单已对齐 Windows 版 7-Zip（含多选与 CRC SHA）；文件管理器
-  （Nautilus / Dolphin / Thunar）里的系统右键菜单需单独安装扩展
+环境变量：
+
+- `SEVENZIP_GUI_BINARY` —— 指定 7-Zip 可执行文件，跳过自动查找
+- `ZS_LANG` —— `en` / `zh_CN`，覆盖设置里的语言
+- `XDG_CONFIG_HOME` —— 设置目录
+
+升级自 1.x（`7zipshell`）时，首次启动会自动读取旧的
+`~/.config/7zipshell/config.toml` 与 `favorites`。
+
+## 疑难解答 / Troubleshooting
+
+- **找不到 7-Zip 引擎**：所有压缩包操作都走 7-Zip 命令行。`.deb` 自带
+  `/usr/lib/zipbox/7zz`；源码运行时安装 `7zip`，或用 `SEVENZIP_GUI_BINARY`
+  指定路径（`工具 > 选项 > 7-Zip` 里能看到当前使用的引擎与版本）。
+- **提示输入密码**：加密压缩包每次操作询问一次；文件管理器菜单的动作会单独弹出
+  密码窗口，避免被其他窗口挡住。
+- **改了语言没生效**：`工具 > 选项 > 语言` 保存后程序会自动重启；也可以
+  `ZS_LANG=zh_CN zipbox` 直接指定。
+- **想恢复默认设置**：删除 `~/.config/zipbox/` 即可。
+- **拖出的临时文件**：压缩包条目拖出时解到 `/tmp` 下的临时目录，拖放结束即删除。
+- **尚未接通的菜单项**（为对齐 Windows 版保留）：在外部打开、打开内部 `*` / `#`、
+  CRC 子菜单、基准测试、删除临时文件、文件夹历史、比较文件、注释、备用数据流。
+  哈希功能请用命令行（`--crc`）或文件管理器右键菜单。
+
+## 开发 / Development
+
+```
+crates/zs-engine/     7-Zip 引擎封装：参数拼装、列表解析、错误摘要
+crates/zs-gui/        GTK4 界面（Relm4）：面板、菜单、对话框、任务
+  src/app.rs          组件与全部命令
+  src/help.rs         F1 帮助窗口与关于框
+  src/menu.rs         菜单、动作、快捷键表
+  src/dialogs.rs      各类对话框（选项、属性、查看器…）
+  src/cli.rs          命令行动作
+docs/                 实现依据（7-Zip 26.05 规格）与功能对照表
+packaging/            deb / 文件管理器菜单 / 图标
+```
+
+提交前：`cargo fmt --check && cargo clippy --all-targets && cargo test`。
 
 ## 许可 / License
 
-本项目代码按 MIT 许可。7-Zip 引擎由 Igor Pavlov 创建，
-请遵循其原始许可（LGPL + unRAR restriction）。
+MIT，见 [LICENSE](LICENSE)。7-Zip 由 Igor Pavlov 制作，引擎按其许可分发。

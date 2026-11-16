@@ -13,6 +13,7 @@ mod dialogs;
 mod drag;
 mod extract_dialog;
 mod file_item;
+mod help;
 mod i18n;
 mod jobs;
 mod menu;
@@ -27,6 +28,18 @@ fn main() {
     // a command line action never touches the graphics stack (and never
     // reports its warnings as part of the result).
     let args: Vec<String> = std::env::args().skip(1).collect();
+
+    // --help and --version are answered here: they must also work on a
+    // machine without a display.  (-h is taken: it is the checksum
+    // action of the file manager menus.)
+    if args.iter().any(|arg| arg == "--help") {
+        print!("{}", USAGE.replace("{version}", env!("CARGO_PKG_VERSION")));
+        return;
+    }
+    if args.iter().any(|arg| arg == "--version") {
+        println!("zipbox {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
 
     // The settings choose the interface language, and every window
     // speaks through `t` as it is built: read them first, so the choice
@@ -63,3 +76,43 @@ fn main() {
     app.with_args(vec!["zipbox".to_string()])
         .run::<app::AppModel>(initial);
 }
+
+/// The `--help` text.  English, like the command line actions' own
+/// output: terminals are read while the GUI language may be Chinese.
+const USAGE: &str = "\
+zipbox {version} - the 7-Zip File Manager for Linux
+
+USAGE:
+    zipbox [PATH...]                    open the window, a path is opened at once
+    zipbox [--password PW] ACTION [PATH...]
+
+ACTIONS:
+    --extract-here PATHS                extract into the folder the archive sits in
+    --extract-to-name PATHS             extract each archive into a folder of its own
+    --extract-dialog PATHS              extract with the dialog
+    --test PATHS                        test the archives
+    --add-dialog PATHS                  open \"Add to Archive\" over PATHS
+    --add-quick 7z|zip PATHS            compress into PATHS[0].7z or .zip
+    --open PATH                         show PATH in the window
+    --crc METHOD PATHS                  print the checksums
+    --crc-save METHOD PATHS             write <file>.<method> next to each file
+    --crc-check PATHS                   verify the .sha256/.md5 files in PATHS
+    --menu                              the dialogs of a file manager menu
+    --help                              this text
+    --version                           print the version
+
+METHODS:
+    CRC32 CRC64 XXH64 MD5 SHA1 SHA256 SHA384 SHA512 SHA3-256 BLAKE2sp
+
+EXAMPLES:
+    zipbox ~/Downloads/photo.7z
+    zipbox --extract-here ~/Downloads/*.7z
+    zipbox --crc SHA256 ~/Downloads/photo.7z
+
+ENVIRONMENT:
+    SEVENZIP_GUI_BINARY   the 7-Zip binary to use
+    ZS_LANG               en or zh_CN, overrides the language in the settings
+    XDG_CONFIG_HOME       where the settings live (~/.config/zipbox)
+
+F1 opens the help window; Tools > Options holds the settings.
+";

@@ -54,6 +54,7 @@ mkdir -p "$STAGE/usr/lib/zipbox"
 mkdir -p "$STAGE/usr/share/applications"
 mkdir -p "$STAGE/usr/share/icons/hicolor/scalable/apps"
 mkdir -p "$STAGE/usr/share/doc/zipbox"
+mkdir -p "$STAGE/usr/share/man/man1"
 
 install -m 755 "$BIN" "$STAGE/usr/bin/zipbox"
 
@@ -93,6 +94,7 @@ install -m 755 "$ROOT/packaging/shell/refresh-file-managers.sh" \
     "$STAGE/usr/lib/zipbox/refresh-file-managers.sh"
 
 gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/zipbox/README.md.gz"
+gzip -9n -c "$ROOT/packaging/zipbox.1" > "$STAGE/usr/share/man/man1/zipbox.1.gz"
 install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/zipbox/copyright"
 
 # -- dependencies --------------------------------------------------------

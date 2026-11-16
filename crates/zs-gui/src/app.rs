@@ -1529,8 +1529,8 @@ impl Component for AppModel {
                 }),
                 Command::Quit => root.close(),
                 Command::Theme => sender.input(Msg::ToggleTheme),
-                Command::Help => show_about(root, false),
-                Command::About => show_about(root, true),
+                Command::Help => crate::help::show_help(root),
+                Command::About => crate::help::show_about(root),
                 Command::TwoPanels => sender.input(Msg::SetTwoPanels(!self.two_panels)),
                 Command::Sort(key) => sender.input(Msg::SortMenu(key)),
                 Command::ViewMode(mode) => sender.input(Msg::SetViewMode(mode)),
@@ -4953,67 +4953,6 @@ fn show_create_folder_dialog(
 
     entry.select_region(0, -1);
     entry.grab_focus();
-    dialog.present();
-}
-
-/// Help and About share one window; 7zFM opens a .chm for the first one.
-fn show_about(parent: &gtk::ApplicationWindow, about: bool) {
-    let dialog = gtk::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title(if about {
-            t("About 7-Zip")
-        } else {
-            t("Contents")
-        })
-        .default_width(520)
-        .build();
-
-    let outer = gtk::Box::new(gtk4::Orientation::Vertical, 10);
-    outer.set_margin_top(16);
-    outer.set_margin_bottom(16);
-    outer.set_margin_start(16);
-    outer.set_margin_end(16);
-
-    let title = gtk::Label::new(None);
-    title.set_markup(&format!(
-        "<big><b>zipbox {}</b></big>",
-        env!("CARGO_PKG_VERSION")
-    ));
-    title.set_xalign(0.0);
-    outer.append(&title);
-
-    let body = if about {
-        t("A 7-Zip File Manager for Linux, built with GTK4 and Rust.\nCompression is done by the official 7-Zip command line tool.").to_string()
-    } else {
-        [
-            t("Enter  Open"),
-            t("Backspace  Up one level"),
-            t("Tab  Switch panel"),
-            t("F9  One or two panels"),
-            t("Alt+F1 / Alt+F2  Focus the path bar"),
-            t("Ctrl+R  Refresh"),
-            t("F7  Create folder"),
-            t("Delete  Delete (inside an archive)"),
-            t("Ctrl+A  Select all"),
-        ]
-        .join("\n")
-    };
-    let text = gtk::Label::new(Some(&body));
-    text.set_xalign(0.0);
-    text.set_wrap(true);
-    text.add_css_class("monospace");
-    outer.append(&text);
-
-    let ok = gtk::Button::with_label(&t("OK"));
-    ok.set_halign(gtk::Align::End);
-    ok.add_css_class("suggested-action");
-    let dialog_clone = dialog.clone();
-    ok.connect_clicked(move |_| dialog_clone.close());
-    outer.append(&ok);
-
-    dialog.set_child(Some(&outer));
-    dialog.set_default_widget(Some(&ok));
     dialog.present();
 }
 

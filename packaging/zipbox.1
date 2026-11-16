@@ -1,0 +1,151 @@
+.TH ZIPBOX 1 "2026-11-16" "zipbox 2.0" "User Commands"
+.SH NAME
+zipbox \- 7-Zip File Manager for Linux
+.SH SYNOPSIS
+.B zipbox
+.RI [ PATH ...]
+.br
+.B zipbox
+.RB [ \-\-password
+.IR PW ]
+.RB [ \-\-menu ]
+.I ACTION
+.RI [ PATH ...]
+.SH DESCRIPTION
+.B zipbox
+is a two\-panel file manager modelled on the 7\-Zip File Manager of
+Windows: it browses folders and archives in the same window and edits
+archives in place.
+.PP
+All archive work is done by the official 7\-Zip command line tool.  The
+Debian package carries its own copy in
+.I /usr/lib/zipbox/7zz
+so no system\-wide 7\-Zip installation is needed.  The engine in use is
+shown under
+.IR "Tools > Options > 7\-Zip" .
+.PP
+Run without an action,
+.B zipbox
+opens the window; any paths on the command line are opened at once.
+With an action it runs without a window, reports on the terminal and
+sets the exit code, which is what the Nautilus and Dolphin menus use.
+.SH OPTIONS
+.TP
+.B \-\-password \fIPW\fR
+The password for an encrypted archive.  Only meaningful together with
+an action.
+.TP
+.B \-\-menu
+Tells the action that it was started from a file manager menu: the
+password prompt then opens a window of its own, because a dialog behind
+other windows is easy to miss.
+.TP
+.B \-\-help
+Print the list of actions and exit.
+.TP
+.B \-\-version
+Print the version and exit.
+.SH ACTIONS
+.TP
+.B \-\-extract\-here \fIPATHS\fR
+Extract each archive into the folder the archive sits in.
+.TP
+.B \-\-extract\-to\-name \fIPATHS\fR
+Extract each archive into a folder named after it.
+.TP
+.B \-\-extract\-dialog \fIPATHS\fR
+Extract through the graphical "Extract" dialog.
+.TP
+.B \-\-test \fIPATHS\fR
+Test the archives and report the result.
+.TP
+.B \-\-add\-dialog \fIPATHS\fR
+Open "Add to Archive" over the given files.
+.TP
+.B \-\-add\-quick \fI7z\fR|\fIzip\fR \fIPATHS\fR
+Compress the files into
+.IR PATHS[0] .7z
+or
+.IR PATHS[0] .zip
+without a dialog.
+.TP
+.B \-\-open \fIPATH\fR
+Open
+.I PATH
+in the window.
+.TP
+.B \-\-crc \fIMETHOD\fR \fIPATHS\fR
+Print the checksum of each file.  Also reaches this action as
+.BR \-h .
+.TP
+.B \-\-crc\-save \fIMETHOD\fR \fIPATHS\fR
+Write a hash file next to each file, named
+.IR file .method .
+.TP
+.B \-\-crc\-check \fIPATHS\fR
+Verify the
+.I .sha256
+/
+.I .md5
+files among
+.IR PATHS .
+.SH HASH METHODS
+.BR CRC32 ,
+.BR CRC64 ,
+.BR XXH64 ,
+.BR MD5 ,
+.BR SHA1 ,
+.BR SHA256 ,
+.BR SHA384 ,
+.BR SHA512 ,
+.BR SHA3\-256 ,
+.BR BLAKE2sp .
+.SH ENVIRONMENT
+.TP
+.B SEVENZIP_GUI_BINARY
+The 7\-Zip binary to use; skips the automatic search.
+.TP
+.B ZS_LANG
+.I en
+or
+.IR zh_CN ;
+overrides the language in the settings.
+.TP
+.B XDG_CONFIG_HOME
+Where the settings live.  The default is
+.IR ~/.config/zipbox .
+.SH FILES
+.TP
+.I ~/.config/zipbox/config.toml
+Window, panel, view, toolbar and editor settings, and the language.
+.TP
+.I ~/.config/zipbox/favorites
+The ten Favorites slots.
+.TP
+.I /usr/lib/zipbox/7zz
+The bundled 7\-Zip engine.
+.SH EXAMPLES
+.nf
+zipbox ~/Downloads/photo.7z
+zipbox \-\-extract\-here ~/Downloads/*.7z
+zipbox \-\-crc SHA256 ~/Downloads/photo.7z
+.fi
+.SH NOTES
+F1 opens the help window inside the program; it covers the same ground
+as this page, with more detail on the dialogs and the menus.  Tools >
+Options holds the settings, including the language.
+.PP
+Some menu entries are kept for parity with the Windows version and are
+not connected to the engine yet: Open Outside, Open Inside * and #, the
+CRC submenu of the File menu, Benchmark, Delete Temporary Files,
+Folders History, Diff, Comment and Alternate streams.  Checksums are
+available through
+.B \-\-crc
+and the file manager menus.
+.SH SEE ALSO
+.BR 7z (1),
+.BR zip (1),
+.BR tar (1)
+.SH LICENSE
+MIT.  7\-Zip is created by Igor Pavlov and is distributed under its own
+licence.

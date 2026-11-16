@@ -1,0 +1,556 @@
+//! The Help window (F1) and the About box.
+//!
+//! Both are plain GTK windows.  The text is written in English and
+//! translated by [`t`], like every other string of the interface, so the
+//! window follows the language of the settings.
+
+use gtk::prelude::*;
+use gtk4 as gtk;
+
+use crate::i18n::t;
+
+/// One page of the help window: a scrolling column of headings,
+/// paragraphs and commands.
+struct Page {
+    column: gtk::Box,
+    scroll: gtk::ScrolledWindow,
+}
+
+impl Page {
+    fn new() -> Page {
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        column.set_margin_top(14);
+        column.set_margin_bottom(14);
+        column.set_margin_start(16);
+        column.set_margin_end(16);
+
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::Automatic)
+            .child(&column)
+            .build();
+        scroll.set_vexpand(true);
+
+        Page { column, scroll }
+    }
+
+    /// A section title, in bold.
+    fn heading(&self, text: &str) {
+        let label = gtk::Label::new(None);
+        label.set_markup(&format!(
+            "<b>{}</b>",
+            gtk::glib::markup_escape_text(&t(text))
+        ));
+        label.set_xalign(0.0);
+        label.set_margin_top(12);
+        self.column.append(&label);
+    }
+
+    fn body(&self, text: &str) {
+        self.paragraph(&t(text), 0);
+    }
+
+    fn bullet(&self, text: &str) {
+        self.paragraph(&format!("•  {}", t(text)), 12);
+    }
+
+    fn paragraph(&self, text: &str, indent: i32) {
+        let label = gtk::Label::new(Some(text));
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+        label.set_selectable(true);
+        label.set_margin_start(indent);
+        label.set_margin_end(10);
+        self.column.append(&label);
+    }
+
+    /// A command or path, in the monospace font and selectable.
+    fn command(&self, text: &str) {
+        let label = gtk::Label::new(Some(text));
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+        label.set_selectable(true);
+        label.set_margin_start(12);
+        label.add_css_class("monospace");
+        self.column.append(&label);
+    }
+
+    /// A command and its description: the command in monospace, the
+    /// description translated.
+    fn command_pair(&self, command: &str, text: &str) {
+        self.command(&format!("{command:<28}{}", t(text)));
+    }
+
+    fn widget(&self) -> &gtk::ScrolledWindow {
+        &self.scroll
+    }
+}
+
+/// Help (F1): one tab per topic.
+pub fn show_help(parent: &gtk::ApplicationWindow) {
+    let window = gtk::Window::builder()
+        .transient_for(parent)
+        .title(t("Contents"))
+        .default_width(900)
+        .default_height(680)
+        .build();
+
+    let outer = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    outer.set_margin_top(12);
+    outer.set_margin_bottom(12);
+    outer.set_margin_start(12);
+    outer.set_margin_end(12);
+
+    let heading = gtk::Label::new(None);
+    heading.set_markup(&format!(
+        "<big><b>zipbox {} — {}</b></big>",
+        env!("CARGO_PKG_VERSION"),
+        gtk::glib::markup_escape_text(&t("Help"))
+    ));
+    heading.set_xalign(0.0);
+    outer.append(&heading);
+
+    let hint = gtk::Label::new(Some(&t("F1 opens this window, Esc closes it.")));
+    hint.set_xalign(0.0);
+    hint.add_css_class("dim-label");
+    outer.append(&hint);
+
+    let tabs = gtk::Notebook::new();
+    tabs.set_vexpand(true);
+    for (name, page) in [
+        (t("Quick Start"), quick_start()),
+        (t("Archives"), archives()),
+        (t("Shortcuts"), shortcuts()),
+        (t("Command Line"), command_line()),
+        (t("Troubleshooting"), troubleshooting()),
+    ] {
+        tabs.append_page(page.widget(), Some(&gtk::Label::new(Some(&name))));
+    }
+    outer.append(&tabs);
+
+    let close = gtk::Button::with_label(&t("Close"));
+    close.set_halign(gtk::Align::End);
+    close.add_css_class("suggested-action");
+    {
+        let window = window.clone();
+        close.connect_clicked(move |_| window.close());
+    }
+    outer.append(&close);
+
+    window.set_child(Some(&outer));
+    window.set_default_widget(Some(&close));
+    escape_closes(&window);
+    window.present();
+}
+
+fn quick_start() -> Page {
+    let page = Page::new();
+    page.body(
+        "zipbox is a two-panel file manager modelled on the 7-Zip File Manager of \
+         Windows. The panel with the keyboard focus is the active one, and every \
+         command works on it.",
+    );
+
+    page.heading("Getting around");
+    page.bullet(
+        "Enter or a double click opens the item under the cursor: a folder, an archive or a file.",
+    );
+    page.bullet(
+        "An archive opens inside the panel and its contents replace the folder \
+         listing; Backspace or Ctrl+PgUp goes back out.",
+    );
+    page.bullet(
+        "The two arrows left of the path bar walk through the history of that panel; \
+         the button on its right lists the mounted drives.",
+    );
+    page.bullet(
+        "Type a path and press Enter to go there. Ctrl+L puts the cursor into the \
+         active path bar, Alt+F1 and Alt+F2 into the left and the right one.",
+    );
+
+    page.heading("Two panels");
+    page.bullet(
+        "F9 shows one panel or two. With two panels a command still runs on the active one only.",
+    );
+    page.bullet(
+        "Alt+Up shows the folder of the active panel in the other one; Alt+Left and \
+         Alt+Right open the item under the cursor there, a folder or an archive.",
+    );
+    page.bullet("Tab moves the focus to the other panel.");
+
+    page.heading("Favorites");
+    page.bullet(
+        "Alt+0 ... Alt+9 opens a Favorites slot, Alt+Shift+0 ... Alt+Shift+9 stores \
+         the current folder in one.",
+    );
+
+    page.heading("The menu bar and the toolbars");
+    page.bullet(
+        "The menus carry the access keys of Windows: Alt+F opens File, Alt+E Edit, \
+         Alt+V View, Alt+A Favorites, Alt+T Tools and Alt+H Help.",
+    );
+    page.bullet(
+        "The toolbar has Add, Extract and Test as well as Copy, Move, Delete and \
+         Info; View > Toolbars decides which buttons appear.",
+    );
+    page.bullet("The right end of each status bar switches that panel between large icons, small icons, a list and details.");
+    page
+}
+
+fn archives() -> Page {
+    let page = Page::new();
+
+    page.heading("Extracting archives");
+    page.bullet(
+        "Extract Here writes into the folder the archive sits in, Extract to Folder \
+         into a folder named after the archive, and Extract files... asks for the \
+         target, the overwrite mode, the path mode, a mask and the password.",
+    );
+    page.bullet(
+        "The overwrite modes are: overwrite the files on disk, skip them, rename the \
+         extracted files, or rename the files already there.",
+    );
+
+    page.heading("Creating");
+    page.bullet(
+        "Add to Archive... compresses the selection: name and format, level, method, \
+         dictionary, word size, threads, solid block, volumes, update mode, path \
+         mode, delete the sources, AES-256 with encrypted file names, and extra \
+         parameters.",
+    );
+    page.bullet(
+        "Add to .7z and Add to .zip skip the dialog and name the archive after the first item.",
+    );
+    page.bullet("Files copied or dragged onto a panel that shows an archive are added to it.");
+
+    page.heading("Changing an archive");
+    page.bullet(
+        "Delete removes the selected entries from the archive, Rename (F2) renames \
+         one, Create Folder (F7) adds a folder. The engine writes the change into \
+         archives of a writable format such as 7z, zip, tar and wim.",
+    );
+
+    page.heading("Testing, hashes, volumes");
+    page.bullet(
+        "Test Archive runs the engine's test over every selected archive. Split \
+         file... cuts a file into .001, .002, ... volumes and Combine files... joins \
+         them back, naming the volume it misses.",
+    );
+    page.bullet("Link... creates a symbolic or hard link next to the selected file.");
+    page.bullet(
+        "The CRC submenu of the File menu is a placeholder for now; checksums work \
+         through the command line (--crc) and the file manager menus.",
+    );
+    page
+}
+
+fn shortcuts() -> Page {
+    let page = Page::new();
+    page.body("The keys of the file lists work on the active panel; the menus show their key on the right.");
+
+    let groups: &[(&str, &[(&str, &str)])] = &[
+        (
+            "Panels and navigation",
+            &[
+                ("Enter", "Open the item under the cursor"),
+                ("Ctrl+PgDn", "Open the folder inside the archive"),
+                ("Backspace / Ctrl+PgUp", "One level up; leave the archive"),
+                ("Tab", "Focus the other panel"),
+                ("F9", "One panel / two panels"),
+                ("Ctrl+L", "Type into the active path bar"),
+                ("Alt+F1 / Alt+F2", "Type into the left / right path bar"),
+                ("Alt+Up", "Show this folder in the other panel"),
+                (
+                    "Alt+Left / Alt+Right",
+                    "Open the cursor item in the other panel",
+                ),
+                ("Alt+0 ... Alt+9", "Go to a Favorites slot"),
+                ("Alt+Shift+0 ... Alt+Shift+9", "Store the folder in a slot"),
+            ],
+        ),
+        (
+            "Files and folders",
+            &[
+                ("F2", "Rename"),
+                ("F3", "View"),
+                ("F4", "Edit; Shift+F4 creates a file"),
+                ("F5", "Copy To..."),
+                ("F6", "Move To..."),
+                ("F7", "Create Folder"),
+                ("Delete", "Delete; in an archive, remove the entry"),
+                ("Alt+Enter", "Properties"),
+                ("Ctrl+N", "Create File"),
+            ],
+        ),
+        (
+            "Selection",
+            &[
+                ("Ctrl+A", "Select All"),
+                ("Num+", "Select by mask"),
+                ("Num-", "Deselect by mask"),
+                ("Num*", "Invert Selection"),
+                ("Shift+Num+ / Shift+Num-", "Select all / deselect all"),
+                ("Alt+Num+ / Alt+Num-", "Select / deselect by type"),
+            ],
+        ),
+        (
+            "Views and sorting",
+            &[
+                (
+                    "Ctrl+1 ... Ctrl+4",
+                    "Large icons, small icons, list, details",
+                ),
+                (
+                    "Ctrl+F3 ... Ctrl+F7",
+                    "Sort by name, type, date, size, unsorted",
+                ),
+                ("Ctrl+H", "Show Hidden Files"),
+                ("Ctrl+R", "Refresh"),
+                ("F1", "This help window"),
+            ],
+        ),
+        (
+            "Window",
+            &[
+                (
+                    "Alt+F E V A T H",
+                    "Open the File, Edit, View, Favorites, Tools, Help menu",
+                ),
+                ("Ctrl+W", "Close the window"),
+            ],
+        ),
+    ];
+
+    for (heading, rows) in groups {
+        page.heading(heading);
+        let grid = gtk::Grid::builder()
+            .column_spacing(24)
+            .row_spacing(3)
+            .build();
+        for (row, (key, action)) in rows.iter().enumerate() {
+            let key_label = gtk::Label::new(Some(*key));
+            key_label.set_xalign(0.0);
+            key_label.add_css_class("monospace");
+
+            let action_label = gtk::Label::new(Some(t(action).as_str()));
+            action_label.set_xalign(0.0);
+            action_label.set_hexpand(true);
+
+            grid.attach(&key_label, 0, row as i32, 1, 1);
+            grid.attach(&action_label, 1, row as i32, 1, 1);
+        }
+        page.column.append(&grid);
+    }
+    page
+}
+
+fn command_line() -> Page {
+    let page = Page::new();
+    page.body(
+        "The program is a file manager first; the actions below let the file manager \
+         menus and scripts work without a window. They report on the terminal and \
+         set the exit code.",
+    );
+
+    page.heading("Syntax");
+    page.command("zipbox [PATH...]");
+    page.command("zipbox [--password PW] ACTION [PATH...]");
+
+    page.heading("Actions");
+    for (command, text) in [
+        (
+            "--extract-here PATHS",
+            "extract into the folder the archive sits in",
+        ),
+        (
+            "--extract-to-name PATHS",
+            "extract each archive into a folder of its own",
+        ),
+        ("--extract-dialog PATHS", "extract with the dialog"),
+        ("--test PATHS", "test the archives"),
+        ("--add-dialog PATHS", "open \"Add to Archive\" over PATHS"),
+        (
+            "--add-quick 7z|zip PATHS",
+            "compress into PATHS[0].7z or .zip",
+        ),
+        ("--open PATH", "show PATH in the window"),
+        ("--crc METHOD PATHS", "print the checksums"),
+        (
+            "--crc-save METHOD PATHS",
+            "write <file>.<method> next to each file",
+        ),
+        (
+            "--crc-check PATHS",
+            "verify the .sha256/.md5 files in PATHS",
+        ),
+        ("--menu", "the dialogs of a file manager menu"),
+        ("--help", "this list"),
+        ("--version", "print the version"),
+    ] {
+        page.command_pair(command, text);
+    }
+
+    page.heading("Hash methods");
+    page.command("CRC32 CRC64 XXH64 MD5 SHA1 SHA256 SHA384 SHA512 SHA3-256 BLAKE2sp");
+
+    page.heading("Example");
+    page.command("zipbox --extract-here ~/Downloads/*.7z");
+    page.command("zipbox --crc SHA256 ~/Downloads/photo.7z");
+
+    page.heading("Environment");
+    page.bullet("SEVENZIP_GUI_BINARY overrides the engine the search finds.");
+    page.bullet("ZS_LANG (en, zh_CN) overrides the language of the settings.");
+    page.bullet("XDG_CONFIG_HOME moves the settings away from ~/.config.");
+    page
+}
+
+fn troubleshooting() -> Page {
+    let page = Page::new();
+
+    page.heading("The 7-Zip engine was not found");
+    page.body(
+        "Every archive operation runs through the 7-Zip command line tool. The .deb \
+         carries its own copy in /usr/lib/zipbox/7zz; otherwise install it (sudo apt \
+         install 7zip) or set the path under Tools > Options > 7-Zip.",
+    );
+
+    page.heading("A password is asked");
+    page.body(
+        "Encrypted archives ask once per command. The actions of the file manager \
+         menus open their own password window, because a dialog behind other windows \
+         is easy to miss.",
+    );
+
+    page.heading("Where the settings live");
+    page.body(
+        "The settings are ~/.config/zipbox/config.toml (folders, view modes, sort \
+         order, toolbars, editor, language) and ~/.config/zipbox/favorites. Deleting \
+         them restores the defaults.",
+    );
+
+    page.heading("Temporary files");
+    page.body(
+        "Entries dragged out of an archive are unpacked into a temporary folder under \
+         /tmp and removed when the drag ends.",
+    );
+
+    page.heading("Entries that do not act yet");
+    page.body(
+        "Kept for parity with the Windows version, not connected to the engine yet: \
+         Open Outside, Open Inside * and #, the CRC submenu, Benchmark, Delete \
+         Temporary Files, Folders History, Diff, Comment and Alternate streams.",
+    );
+
+    page.heading("The language");
+    page.body(
+        "Tools > Options > Language switches between English and Simplified Chinese; \
+         the program restarts itself to apply the change.",
+    );
+    page
+}
+
+/// About: the program, its licence and the engine it drives.
+pub fn show_about(parent: &gtk::ApplicationWindow) {
+    let window = gtk::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("About 7-Zip"))
+        .default_width(560)
+        .build();
+
+    let outer = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let title = gtk::Label::new(None);
+    title.set_markup(&format!(
+        "<big><b>zipbox {}</b></big>",
+        env!("CARGO_PKG_VERSION")
+    ));
+    title.set_xalign(0.0);
+    outer.append(&title);
+
+    for text in [
+        "A 7-Zip File Manager for Linux, built with GTK4 and Rust.",
+        "Compression is done by the official 7-Zip command line tool.",
+    ] {
+        let label = gtk::Label::new(Some(&t(text)));
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+        outer.append(&label);
+    }
+
+    outer.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+
+    match zs_engine::job::Engine::detect() {
+        Ok(engine) => {
+            let version = engine.version().unwrap_or_else(|_| t("unknown"));
+            let line = format!(
+                "{}: {} ({})",
+                t("7-Zip engine"),
+                engine.path().display(),
+                version
+            );
+            let label = gtk::Label::new(Some(&line));
+            label.set_xalign(0.0);
+            label.set_wrap(true);
+            label.set_selectable(true);
+            label.add_css_class("monospace");
+            outer.append(&label);
+        }
+        Err(_) => {
+            let label = gtk::Label::new(Some(&t("7-Zip engine not found")));
+            label.set_xalign(0.0);
+            label.set_wrap(true);
+            outer.append(&label);
+        }
+    }
+
+    for text in [
+        "7-Zip is created by Igor Pavlov.",
+        "Licensed under the MIT license.",
+    ] {
+        let label = gtk::Label::new(Some(&t(text)));
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+        outer.append(&label);
+    }
+
+    let home = gtk::LinkButton::with_label(
+        "https://gitee.com/syukugai/zipbox",
+        "https://gitee.com/syukugai/zipbox",
+    );
+    home.set_halign(gtk::Align::Start);
+    outer.append(&home);
+
+    let ok = gtk::Button::with_label(&t("OK"));
+    ok.set_halign(gtk::Align::End);
+    ok.add_css_class("suggested-action");
+    {
+        let window = window.clone();
+        ok.connect_clicked(move |_| window.close());
+    }
+    outer.append(&ok);
+
+    window.set_child(Some(&outer));
+    window.set_default_widget(Some(&ok));
+    escape_closes(&window);
+    window.present();
+}
+
+/// Esc closes the window, like the close button.
+fn escape_closes(window: &gtk::Window) {
+    let keys = gtk::EventControllerKey::new();
+    let window_clone = window.clone();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gtk::gdk::Key::Escape {
+            window_clone.close();
+            gtk::glib::Propagation::Stop
+        } else {
+            gtk::glib::Propagation::Proceed
+        }
+    });
+    window.add_controller(keys);
+}
