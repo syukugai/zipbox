@@ -453,7 +453,8 @@ fn troubleshooting() -> Page {
          on Gitee. When it is newer, the window shows its release notes and can \
          download the package. A copy installed from the .deb asks for the \
          administrator password and installs it; a copy installed in any other way \
-         only downloads the package and opens it. The start-up check is turned on in \
+         only downloads the package and opens it. Check Again asks the server again \
+         without closing the window. The start-up check is turned on in \
          Tools > Options > Settings and runs at most once a day.",
     );
     page

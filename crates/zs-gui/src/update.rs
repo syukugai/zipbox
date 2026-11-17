@@ -394,11 +394,14 @@ fn download_path(name: &str) -> PathBuf {
 struct Widgets {
     window: gtk::Window,
     status: gtk::Label,
+    /// One line under the status: what the buttons will do.
+    note: gtk::Label,
     notes: gtk::TextView,
     spinner: gtk::Spinner,
     install: gtk::Button,
     open: gtk::Button,
     restart: gtk::Button,
+    check_again: gtk::Button,
     release_page: gtk::LinkButton,
     /// The release the buttons work on, once the check has answered.
     release: RefCell<Option<Release>>,
@@ -409,13 +412,27 @@ struct Widgets {
 /// Help ▸ Check for Updates...: opens the window and asks at once.
 pub fn check(parent: &gtk::ApplicationWindow) {
     let widgets = build(parent);
-    widgets.status.set_text(&t("Checking for updates..."));
-    widgets.spinner.start();
     widgets.window.present();
+    start_check(&widgets);
+}
+
+/// Asks the server again, resetting the window to its starting state.
+fn start_check(widgets: &Rc<Widgets>) {
+    widgets.status.set_text(&t("Checking for updates..."));
+    widgets.note.set_visible(false);
+    widgets.notes.buffer().set_text("");
+    widgets.install.set_visible(false);
+    widgets.open.set_visible(false);
+    widgets.restart.set_visible(false);
+    widgets.check_again.set_sensitive(false);
+    widgets.spinner.start();
+    widgets.release.replace(None);
+    widgets.package.replace(None);
 
     let answer = widgets.clone();
     watch(fetch_release, move |result| {
         answer.spinner.stop();
+        answer.check_again.set_sensitive(true);
         match result {
             Ok(release) => {
                 if is_newer(&release.version, env!("CARGO_PKG_VERSION")) {
@@ -492,17 +509,31 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
         Some(_) => {
             // A copy outside the package manager only downloads: apt-get
             // would not know the file it was given is the running program.
-            let label = if installed_by_package_manager() {
-                t("Download and Install")
+            let from_package = installed_by_package_manager();
+            let (label, note) = if from_package {
+                (
+                    t("Download and Install"),
+                    t("The package is downloaded and installed after the administrator password is asked."),
+                )
             } else {
-                t("Download Package")
+                (
+                    t("Download Package"),
+                    t("The package is only downloaded; install it with your package manager."),
+                )
             };
             widgets.install.set_label(&label);
             widgets.install.set_visible(true);
+            widgets.note.set_text(&note);
+            widgets.note.set_visible(true);
         }
         None => {
-            // No package for this architecture (yet).
+            // No package for this architecture (yet): the release page
+            // is the way to get something to install.
             widgets.install.set_visible(false);
+            widgets.note.set_text(&t(
+                "This release has no package for this system. Use the Release Page.",
+            ));
+            widgets.note.set_visible(true);
         }
     }
 }
@@ -517,6 +548,114 @@ fn show_newest(widgets: &Rc<Widgets>) {
         .release_page
         .set_uri(&format!("{}/releases", PROJECT));
     widgets.install.set_visible(false);
+    widgets.open.set_visible(false);
+    widgets.restart.set_visible(false);
+    widgets.note.set_text(&t("There is nothing to install."));
+    widgets.note.set_visible(true);
+}
+
+/// Waits for the window to have a size, then centers it.
+fn center_when_ready(window: gtk::Window) {
+    let mut tries = 0;
+    let _ = glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
+        tries += 1;
+        let ready = window
+            .surface()
+            .map(|surface| surface.width() > 1 && surface.height() > 1)
+            .unwrap_or(false);
+        if ready || tries >= 20 {
+            center(&window);
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
+/// Puts the window in the middle of its monitor.
+///
+/// GTK4 leaves the placement to the window manager.  When there is none
+/// (a bare X server, a tiling session) the window would sit in a corner,
+/// so on X11 the position is set directly.  Xlib is opened at run time,
+/// which keeps the program free of an X11 build dependency.
+fn center(window: &gtk::Window) {
+    use glib::translate::ToGlibPtr;
+
+    let Some(surface) = window.surface() else {
+        return;
+    };
+    let display = gtk::prelude::RootExt::display(window);
+    if display.type_().name() != "GdkX11Display" {
+        return;
+    }
+    let Some(monitor) = display.monitor_at_surface(&surface) else {
+        return;
+    };
+    let geometry = monitor.geometry();
+    let (width, height) = (surface.width(), surface.height());
+    if width <= 1 || height <= 1 {
+        return;
+    }
+    let x = geometry.x() + (geometry.width() - width) / 2;
+    let y = geometry.y() + (geometry.height() - height) / 2;
+
+    type GetXid = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_ulong;
+    type OpenDisplay = unsafe extern "C" fn(*const libc::c_char) -> *mut std::ffi::c_void;
+    type MoveWindow = unsafe extern "C" fn(
+        *mut std::ffi::c_void,
+        libc::c_ulong,
+        libc::c_int,
+        libc::c_int,
+    ) -> libc::c_int;
+    type Flush = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_int;
+    type CloseDisplay = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_int;
+
+    unsafe {
+        // GDK4 lives in libgtk-4, which the program loads as a private
+        // dependency; a plain dlsym() search of the global scope does not
+        // see it, so the library is opened by name.
+        let gtk_lib = libc::dlopen(c"libgtk-4.so.1".as_ptr(), libc::RTLD_LAZY);
+        if gtk_lib.is_null() {
+            return;
+        }
+        let get_xid = lookup::<GetXid>(gtk_lib, c"gdk_x11_surface_get_xid");
+        libc::dlclose(gtk_lib);
+        let Some(get_xid) = get_xid else {
+            return;
+        };
+        let surface_ptr: *mut gtk::gdk::ffi::GdkSurface = surface.to_glib_none().0;
+        let xid = get_xid(surface_ptr.cast());
+        if xid == 0 {
+            return;
+        }
+
+        let lib = libc::dlopen(c"libX11.so.6".as_ptr(), libc::RTLD_LAZY);
+        if lib.is_null() {
+            return;
+        }
+        let (Some(open), Some(move_window), Some(flush), Some(close)) = (
+            lookup::<OpenDisplay>(lib, c"XOpenDisplay"),
+            lookup::<MoveWindow>(lib, c"XMoveWindow"),
+            lookup::<Flush>(lib, c"XFlush"),
+            lookup::<CloseDisplay>(lib, c"XCloseDisplay"),
+        ) else {
+            libc::dlclose(lib);
+            return;
+        };
+        let x_display = open(std::ptr::null());
+        if !x_display.is_null() {
+            move_window(x_display, xid, x, y);
+            flush(x_display);
+            close(x_display);
+        }
+        libc::dlclose(lib);
+    }
+}
+
+/// A run-time symbol, `None` when the library does not have it.
+unsafe fn lookup<T: Copy>(library: *mut std::ffi::c_void, name: &std::ffi::CStr) -> Option<T> {
+    let symbol = libc::dlsym(library, name.as_ptr());
+    (!symbol.is_null()).then(|| std::mem::transmute_copy(&symbol))
 }
 
 /// Builds the window and wires its buttons.
@@ -556,6 +695,13 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
     status.set_selectable(true);
     status.set_margin_top(6);
     outer.append(&status);
+
+    let note = gtk::Label::new(None);
+    note.set_xalign(0.0);
+    note.set_wrap(true);
+    note.add_css_class("dim-label");
+    note.set_visible(false);
+    outer.append(&note);
 
     let notes_title = gtk::Label::new(None);
     notes_title.set_markup(&format!(
@@ -598,6 +744,8 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
     restart.add_css_class("suggested-action");
     restart.set_visible(false);
 
+    let check_again = gtk::Button::with_label(&t("Check Again"));
+
     let release_page =
         gtk::LinkButton::with_label(&format!("{}/releases", PROJECT), &t("Release Page"));
 
@@ -609,6 +757,7 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
     buttons.append(&spinner);
     buttons.append(&spacer);
     buttons.append(&release_page);
+    buttons.append(&check_again);
     buttons.append(&restart);
     buttons.append(&open);
     buttons.append(&install);
@@ -621,11 +770,13 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
     let widgets = Rc::new(Widgets {
         window: window.clone(),
         status,
+        note,
         notes,
         spinner,
         install: install.clone(),
         open: open.clone(),
         restart: restart.clone(),
+        check_again: check_again.clone(),
         release_page,
         release: RefCell::new(None),
         package: RefCell::new(None),
@@ -648,11 +799,27 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
         });
     }
     {
+        let widgets = widgets.clone();
+        check_again.connect_clicked(move |_| start_check(&widgets));
+    }
+    {
         // The new binary is in place; a fresh process reads it.
         let window = window.clone();
         restart.connect_clicked(move |_| {
             window.close();
             crate::app::relaunch();
+        });
+    }
+    {
+        // Placed once, when the window is first shown; moving it later by
+        // hand must stay possible.
+        let centered = std::rc::Rc::new(std::cell::Cell::new(false));
+        window.connect_map(move |window| {
+            if !centered.replace(true) {
+                // The surface still has its 1x1 size while the map signal
+                // runs; the size of the real window arrives a moment later.
+                center_when_ready(window.clone());
+            }
         });
     }
     {
@@ -687,6 +854,7 @@ fn start_install(widgets: &Rc<Widgets>) {
     let version = release.version.clone();
 
     widgets.install.set_sensitive(false);
+    widgets.check_again.set_sensitive(false);
     widgets.spinner.start();
     widgets.status.set_text(&t("Downloading the update..."));
 
@@ -695,12 +863,15 @@ fn start_install(widgets: &Rc<Widgets>) {
         move || install_release(&asset, &target, &version),
         move |result| {
             answer.spinner.stop();
+            answer.check_again.set_sensitive(true);
             match result {
                 Ok(Outcome::Installed) => {
                     answer.status.set_text(&tr_format(
                         "zipbox %1 is installed. Restart it to use the new version.",
                         &[&release.version],
                     ));
+                    answer.note.set_text(&t("Restart to use the new version."));
+                    answer.note.set_visible(true);
                     answer.install.set_visible(false);
                     answer.restart.set_visible(true);
                 }

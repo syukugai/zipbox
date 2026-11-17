@@ -207,7 +207,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 设置持久化 | 注册表 | `~/.config/zipbox/config.toml`（窗口关闭时写盘） | ✅ |
 | 中英文界面 | 有 | 中/英（含菜单/状态栏/对话框词条） | ✅ |
 | 深色模式 | 无 | 有 | ✅ Linux 增强 |
-| 在线更新 | 无 | `帮助 > 检查更新...`：读 Gitee API 的最新发行版、显示发行说明、下载 `.deb`；以 `.deb` 安装的副本经 `pkexec apt-get` 安装，其他副本只下载并打开；启动时每天最多一次，可在 Options 关闭 | ✅ Linux 增强 |
+| 在线更新 | 无 | `帮助 > 检查更新...`：读 Gitee API 的最新发行版、显示发行说明、下载 `.deb`；以 `.deb` 安装的副本经 `pkexec apt-get` 安装，其他副本只下载并打开；窗口居中并常驻 `重新检查`；启动时每天最多一次，可在 Options 关闭 | ✅ Linux 增强 |
 
 ---
 

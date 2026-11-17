@@ -1205,17 +1205,18 @@ dependencies = [
 
 [[package]]
 name = "zs-engine"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "chrono",
 ]
 
 [[package]]
 name = "zs-gui"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "async-channel",
  "gtk4",
+ "libc",
  "relm4",
  "relm4-components",
  "zs-engine",

@@ -531,6 +531,21 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "“帮助 > 检查更新...”会从 Gitee 项目主页读取最新发行版。若有新版本，窗口会显示发行说明并可下载安装包：以 .deb 安装的副本会请求管理员密码并安装，其他方式安装的副本只下载并打开安装包。启动时的检查可在“工具 > 选项 > 设置”中关闭，每天最多运行一次。",
     ),
     ("Checking for updates...", "正在检查更新..."),
+    ("Check Again", "重新检查"),
+    ("There is nothing to install.", "没有需要安装的内容。"),
+    (
+        "The package is downloaded and installed after the administrator password is asked.",
+        "下载后会请求管理员密码，然后安装。",
+    ),
+    (
+        "The package is only downloaded; install it with your package manager.",
+        "只会下载安装包，请用包管理器安装。",
+    ),
+    (
+        "This release has no package for this system. Use the Release Page.",
+        "此发行版没有适用于本系统的安装包，请使用发行页面。",
+    ),
+    ("Restart to use the new version.", "重启后即可使用新版本。"),
     ("Could not check for updates: %1", "无法检查更新：%1"),
     ("The update server sent an unexpected answer", "更新服务器返回了无法识别的答复"),
     ("Could not reach the update server", "无法连接更新服务器"),
