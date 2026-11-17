@@ -92,7 +92,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Folders History | Alt+F12 | 置灰（地址栏历史下拉已有） | ◐ |
 | Auto Refresh | 有 | 有（gio 文件监视，ChangesDoneHint 级刷新） | ✅ |
 | Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 有（10 槽位，落盘 `~/.config/zipbox/favorites`） | ✅ |
-| Options | 有（6 页） | 六页对话框：System/7-Zip 为说明页；目录（工作目录）、编辑器（F4 程序）、设置（`..` 开关）、语言（下次启动生效）可用 | ◐ 无文件关联操作 |
+| Options | 有（6 页） | 六页对话框：System/7-Zip 为说明页；目录（工作目录）、编辑器（F4 程序）、设置（`..` 开关、自动刷新、启动时检查更新）、语言（下次启动生效）可用 | ◐ 无文件关联操作 |
 | Benchmark | 有 | 置灰 | ❌ |
 | Delete Temporary Files | 有 | 置灰 | ❌ |
 | Help / About | F1 | 有（F1 打开五页帮助：快速上手/压缩包/快捷键/命令行/疑难解答；关于=版本、引擎路径与版本、MIT、主页） | ◐ 帮助不是 .chm |
