@@ -453,13 +453,26 @@ fn start_check(widgets: &Rc<Widgets>) {
                 answer
                     .status
                     .set_text(&tr_format("Could not check for updates: %1", &[&error]));
+                // Nothing was read: the line below the status must not
+                // keep promising the notes.
+                answer
+                    .note
+                    .set_text(&t("Try again, or open the Release Page."));
                 let buffer = answer.notes.buffer();
                 let empty = buffer
                     .text(&buffer.start_iter(), &buffer.end_iter(), true)
                     .trim()
                     .is_empty();
                 if empty {
-                    buffer.set_text(&t("The release notes could not be read."));
+                    // Nothing was read, so the box must not talk about
+                    // notes: it says what failed instead.
+                    answer.notes_title.set_markup(&format!(
+                        "<b>{}</b>",
+                        glib::markup_escape_text(&t("Updates"))
+                    ));
+                    buffer.set_text(&t(
+                        "The newest release could not be read from the project page.",
+                    ));
                 }
             }
         }
