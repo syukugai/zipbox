@@ -399,10 +399,8 @@ struct Widgets {
     status: gtk::Label,
     /// One line under the status: what the buttons will do.
     note: gtk::Label,
-    /// The heading and the box of the release notes; both go away when
-    /// there is nothing to read.
+    /// The heading of the notes; the box below it keeps its size.
     notes_title: gtk::Label,
-    notes_scroll: gtk::ScrolledWindow,
     notes: gtk::TextView,
     spinner: gtk::Spinner,
     install: gtk::Button,
@@ -426,7 +424,10 @@ pub fn check(parent: &gtk::ApplicationWindow) {
 /// Asks the server again, resetting the window to its starting state.
 fn start_check(widgets: &Rc<Widgets>) {
     widgets.status.set_text(&t("Checking for updates..."));
-    widgets.note.set_visible(false);
+    // One line, shown from the start, so the note can change without
+    // resizing the window.
+    widgets.note.set_text(&t("Reading the release notes..."));
+    widgets.note.set_visible(true);
     widgets.install.set_visible(false);
     widgets.open.set_visible(false);
     widgets.restart.set_visible(false);
@@ -439,20 +440,29 @@ fn start_check(widgets: &Rc<Widgets>) {
     watch(fetch_release, move |result| {
         answer.spinner.stop();
         answer.check_again.set_sensitive(true);
+
         match result {
             Ok(release) => {
                 if is_newer(&release.version, env!("CARGO_PKG_VERSION")) {
                     show_release(&answer, &release);
                 } else {
-                    show_newest(&answer);
+                    show_newest(&answer, &release);
                 }
             }
-            Err(error) => answer
-                .status
-                .set_text(&tr_format("Could not check for updates: %1", &[&error])),
+            Err(error) => {
+                answer
+                    .status
+                    .set_text(&tr_format("Could not check for updates: %1", &[&error]));
+                let buffer = answer.notes.buffer();
+                let empty = buffer
+                    .text(&buffer.start_iter(), &buffer.end_iter(), true)
+                    .trim()
+                    .is_empty();
+                if empty {
+                    buffer.set_text(&t("The release notes could not be read."));
+                }
+            }
         }
-        // The answer decides how tall the window is, so it is placed again.
-        settle(&answer.window);
     });
 }
 
@@ -510,10 +520,7 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
         &[&release.version, env!("CARGO_PKG_VERSION")],
     ));
     widgets.release_page.set_uri(&release.page);
-    widgets.notes.buffer().set_text(&release.notes);
-    let has_notes = !release.notes.trim().is_empty();
-    widgets.notes_title.set_visible(has_notes);
-    widgets.notes_scroll.set_visible(has_notes);
+    show_notes(widgets, release);
     widgets.release.replace(Some(release.clone()));
 
     match release.package() {
@@ -549,14 +556,32 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
     }
 }
 
-fn show_newest(widgets: &Rc<Widgets>) {
+/// Fills the notes area, which is always on screen: its height must not
+/// change, or the window would grow after it has been placed.
+fn show_notes(widgets: &Rc<Widgets>, release: &Release) {
+    widgets.notes_title.set_markup(&format!(
+        "<b>{}</b>",
+        glib::markup_escape_text(&tr_format(
+            "Release notes for zipbox %1",
+            &[&release.version],
+        ))
+    ));
+    let notes = if release.notes.trim().is_empty() {
+        t("This release has no notes.")
+    } else {
+        release.notes.clone()
+    };
+    widgets.notes.buffer().set_text(&notes);
+}
+
+fn show_newest(widgets: &Rc<Widgets>, release: &Release) {
     widgets.status.set_text(&tr_format(
         "You have the newest version (%1).",
         &[env!("CARGO_PKG_VERSION")],
     ));
-    widgets.notes.buffer().set_text("");
-    widgets.notes_title.set_visible(false);
-    widgets.notes_scroll.set_visible(false);
+    // The notes of the newest release stay on screen: they describe the
+    // version that is running, and the window keeps one size.
+    show_notes(widgets, release);
     widgets
         .release_page
         .set_uri(&format!("{}/releases", PROJECT));
@@ -597,8 +622,10 @@ fn settle(window: &gtk::Window) {
 ///
 /// GTK4 leaves the placement to the window manager.  When there is none
 /// (a bare X server, a tiling session) the window would sit in a corner,
-/// so on X11 the position is set directly.  Xlib is opened at run time,
-/// which keeps the program free of an X11 build dependency.
+/// so on X11 the position is set directly.  The call goes through GDK's
+/// own X connection, so no extra connection is opened and closed behind
+/// GTK's back, and the libraries are found at run time, which keeps the
+/// program free of an X11 build dependency.
 fn center(window: &gtk::Window) {
     use glib::translate::ToGlibPtr;
 
@@ -617,59 +644,45 @@ fn center(window: &gtk::Window) {
     if width <= 1 || height <= 1 {
         return;
     }
-    let x = geometry.x() + (geometry.width() - width) / 2;
-    let y = geometry.y() + (geometry.height() - height) / 2;
+    // The monitor is measured in logical pixels, the X server counts the
+    // pixels of the screen itself.
+    let scale = monitor.scale_factor().max(1);
+    let x = (geometry.x() + (geometry.width() - width) / 2) * scale;
+    let y = (geometry.y() + (geometry.height() - height) / 2) * scale;
 
     type GetXid = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_ulong;
-    type OpenDisplay = unsafe extern "C" fn(*const libc::c_char) -> *mut std::ffi::c_void;
+    type GetXdisplay = unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut std::ffi::c_void;
     type MoveWindow = unsafe extern "C" fn(
         *mut std::ffi::c_void,
         libc::c_ulong,
         libc::c_int,
         libc::c_int,
     ) -> libc::c_int;
-    type Flush = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_int;
-    type CloseDisplay = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_int;
 
     unsafe {
         // GDK4 lives in libgtk-4, which the program loads as a private
         // dependency; a plain dlsym() search of the global scope does not
-        // see it, so the library is opened by name.
+        // see it, so the library is opened by name and kept.
         let gtk_lib = libc::dlopen(c"libgtk-4.so.1".as_ptr(), libc::RTLD_LAZY);
-        if gtk_lib.is_null() {
+        let lib = libc::dlopen(c"libX11.so.6".as_ptr(), libc::RTLD_LAZY);
+        if gtk_lib.is_null() || lib.is_null() {
             return;
         }
-        let get_xid = lookup::<GetXid>(gtk_lib, c"gdk_x11_surface_get_xid");
-        libc::dlclose(gtk_lib);
-        let Some(get_xid) = get_xid else {
+        let (Some(get_xid), Some(get_xdisplay), Some(move_window)) = (
+            lookup::<GetXid>(gtk_lib, c"gdk_x11_surface_get_xid"),
+            lookup::<GetXdisplay>(gtk_lib, c"gdk_x11_display_get_xdisplay"),
+            lookup::<MoveWindow>(lib, c"XMoveWindow"),
+        ) else {
             return;
         };
         let surface_ptr: *mut gtk::gdk::ffi::GdkSurface = surface.to_glib_none().0;
+        let display_ptr: *mut gtk::gdk::ffi::GdkDisplay = display.to_glib_none().0;
         let xid = get_xid(surface_ptr.cast());
-        if xid == 0 {
+        let x_display = get_xdisplay(display_ptr.cast());
+        if xid == 0 || x_display.is_null() {
             return;
         }
-
-        let lib = libc::dlopen(c"libX11.so.6".as_ptr(), libc::RTLD_LAZY);
-        if lib.is_null() {
-            return;
-        }
-        let (Some(open), Some(move_window), Some(flush), Some(close)) = (
-            lookup::<OpenDisplay>(lib, c"XOpenDisplay"),
-            lookup::<MoveWindow>(lib, c"XMoveWindow"),
-            lookup::<Flush>(lib, c"XFlush"),
-            lookup::<CloseDisplay>(lib, c"XCloseDisplay"),
-        ) else {
-            libc::dlclose(lib);
-            return;
-        };
-        let x_display = open(std::ptr::null());
-        if !x_display.is_null() {
-            move_window(x_display, xid, x, y);
-            flush(x_display);
-            close(x_display);
-        }
-        libc::dlclose(lib);
+        move_window(x_display, xid, x, y);
     }
 }
 
@@ -730,7 +743,6 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
     ));
     notes_title.set_xalign(0.0);
     notes_title.set_margin_top(6);
-    notes_title.set_visible(false);
     outer.append(&notes_title);
 
     let notes = gtk::TextView::new();
@@ -750,7 +762,6 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
         .child(&notes)
         .build();
     scroll.add_css_class("frame");
-    scroll.set_visible(false);
     outer.append(&scroll);
 
     let spinner = gtk::Spinner::new();
@@ -794,7 +805,6 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
         status,
         note,
         notes_title,
-        notes_scroll: scroll,
         notes,
         spinner,
         install: install.clone(),
