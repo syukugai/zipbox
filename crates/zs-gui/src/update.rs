@@ -199,30 +199,52 @@ pub fn fetch_release() -> Result<Release, String> {
 
 /// Fetches a URL with whichever of curl and wget is installed.
 fn http_get(url: &str) -> Result<String, String> {
-    let attempts: [(&str, &[&str]); 2] = [
-        ("curl", &["-fsSL", "--max-time", "20"]),
-        ("wget", &["-qO-", "--timeout=20"]),
-    ];
+    // curl is told to report the status last, so that a refusal of the
+    // server ("403") reads differently from a server that is not there.
     let mut detail = String::new();
-    for (program, flags) in attempts {
-        match Command::new(program).args(flags).arg(url).output() {
-            Ok(output) if output.status.success() => {
-                return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+    match Command::new("curl")
+        .args(["-sSL", "--max-time", "20", "-w", "\n%{http_code}"])
+        .arg(url)
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            let text = String::from_utf8_lossy(&output.stdout).to_string();
+            let (body, code) = match text.rsplit_once('\n') {
+                Some((body, code)) => (body.to_string(), code.trim().to_string()),
+                None => (text, String::new()),
+            };
+            if code == "200" {
+                return Ok(body);
             }
-            Ok(output) => {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                detail = stderr
-                    .lines()
-                    .last()
-                    .unwrap_or("")
-                    .trim()
-                    .chars()
-                    .take(200)
-                    .collect();
+            if !code.is_empty() {
+                return Err(tr_format("The update server answered with %1", &[&code]));
             }
-            Err(error) => detail = error.to_string(),
+        }
+        Ok(output) => detail = last_line(&String::from_utf8_lossy(&output.stderr)),
+        Err(error) => detail = error.to_string(),
+    }
+
+    match Command::new("wget")
+        .args(["-qO-", "--timeout=20"])
+        .arg(url)
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+        }
+        Ok(output) => {
+            let line = last_line(&String::from_utf8_lossy(&output.stderr));
+            if !line.is_empty() {
+                detail = line;
+            }
+        }
+        Err(error) => {
+            if detail.is_empty() {
+                detail = error.to_string();
+            }
         }
     }
+
     if detail.is_empty() {
         Err(t("Could not reach the update server").to_string())
     } else {
@@ -231,6 +253,17 @@ fn http_get(url: &str) -> Result<String, String> {
             &[&detail],
         ))
     }
+}
+
+/// The last line of a message from one of the download programs.
+fn last_line(text: &str) -> String {
+    text.lines()
+        .last()
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(200)
+        .collect()
 }
 
 /// Downloads one asset into the update folder under the temporary

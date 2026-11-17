@@ -548,6 +548,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Restart to use the new version.", "重启后即可使用新版本。"),
     ("Reading the release notes...", "正在读取发行说明…"),
     ("Try again, or open the Release Page.", "请重试，或打开发行页面。"),
+    ("The update server answered with %1", "更新服务器返回了 %1"),
     ("Release notes for zipbox %1", "zipbox %1 的发行说明"),
     ("This release has no notes.", "此发行版没有发行说明。"),
     (
