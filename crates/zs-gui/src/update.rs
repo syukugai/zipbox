@@ -427,9 +427,6 @@ pub fn check(parent: &gtk::ApplicationWindow) {
 fn start_check(widgets: &Rc<Widgets>) {
     widgets.status.set_text(&t("Checking for updates..."));
     widgets.note.set_visible(false);
-    widgets.notes_title.set_visible(false);
-    widgets.notes_scroll.set_visible(false);
-    widgets.notes.buffer().set_text("");
     widgets.install.set_visible(false);
     widgets.open.set_visible(false);
     widgets.restart.set_visible(false);
@@ -454,6 +451,8 @@ fn start_check(widgets: &Rc<Widgets>) {
                 .status
                 .set_text(&tr_format("Could not check for updates: %1", &[&error])),
         }
+        // The answer decides how tall the window is, so it is placed again.
+        settle(&answer.window);
     });
 }
 
@@ -568,16 +567,24 @@ fn show_newest(widgets: &Rc<Widgets>) {
     widgets.note.set_visible(true);
 }
 
-/// Waits for the window to have a size, then centers it.
-fn center_when_ready(window: gtk::Window) {
-    let mut tries = 0;
+/// Centers the window once its size has settled.
+///
+/// The size follows the content: it is still 1x1 when the map signal runs,
+/// and it changes when the answer fills the notes in or the buttons change.
+/// The position is therefore set only after two polls agree on the size, or
+/// after half a second at the latest.
+fn settle(window: &gtk::Window) {
+    let window = window.clone();
+    let last = std::rc::Rc::new(std::cell::Cell::new((0, 0)));
+    let tries = std::rc::Rc::new(std::cell::Cell::new(0));
     let _ = glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
-        tries += 1;
-        let ready = window
+        tries.set(tries.get() + 1);
+        let size = window
             .surface()
-            .map(|surface| surface.width() > 1 && surface.height() > 1)
-            .unwrap_or(false);
-        if ready || tries >= 20 {
+            .map(|surface| (surface.width(), surface.height()))
+            .unwrap_or((0, 0));
+        let settled = size == last.replace(size) && size.0 > 1 && size.1 > 1;
+        if settled || tries.get() >= 10 {
             center(&window);
             glib::ControlFlow::Break
         } else {
@@ -678,7 +685,6 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
         .transient_for(parent)
         .title(t("Check for Updates"))
         .default_width(640)
-        .default_height(520)
         .build();
 
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -836,7 +842,7 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
             if !centered.replace(true) {
                 // The surface still has its 1x1 size while the map signal
                 // runs; the size of the real window arrives a moment later.
-                center_when_ready(window.clone());
+                settle(window);
             }
         });
     }
