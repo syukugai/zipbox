@@ -446,6 +446,16 @@ fn troubleshooting() -> Page {
         "Tools > Options > Language switches between English and Simplified Chinese; \
          the program restarts itself to apply the change.",
     );
+
+    page.heading("Updates");
+    page.body(
+        "Help > Check for Updates... reads the newest release from the project page \
+         on Gitee. When it is newer, the window shows its release notes and can \
+         download the package. A copy installed from the .deb asks for the \
+         administrator password and installs it; a copy installed in any other way \
+         only downloads the package and opens it. The start-up check is turned on in \
+         Tools > Options > Settings and runs at most once a day.",
+    );
     page
 }
 

@@ -362,6 +362,10 @@ pub struct AppModel {
     work_dir: String,
     /// The interface language of the settings; applied at the next start.
     language: String,
+    /// Help ▸ Check for Updates: ask once a day on start-up.
+    check_updates: bool,
+    /// Seconds since the epoch of the last automatic check.
+    last_update_check: u64,
     /// Options ▸ Settings ▸ Show ".." in the lists.
     show_parent: bool,
     /// Recent folders, newest first, shared by both panels.
@@ -646,6 +650,8 @@ impl AppModel {
             editor: self.editor.clone(),
             work_dir: self.work_dir.clone(),
             language: self.language.clone(),
+            check_updates: self.check_updates,
+            last_update_check: self.last_update_check,
         }
         .save();
     }
@@ -1141,6 +1147,8 @@ impl Component for AppModel {
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
+            check_updates: true,
+            last_update_check: 0,
             show_parent: true,
             history: Vec::new(),
             bookmarks: load_bookmarks(),
@@ -1182,6 +1190,8 @@ impl Component for AppModel {
         model.editor = config.editor.clone();
         model.work_dir = config.work_dir.clone();
         model.language = config.language.clone();
+        model.check_updates = config.check_updates;
+        model.last_update_check = config.last_update_check;
         model.show_parent = config.show_parent;
         // The default sort is the name, ascending, in the details view
         // (7zFM starts that way).
@@ -1205,6 +1215,17 @@ impl Component for AppModel {
             } else if path.exists() {
                 sender.input(Msg::OpenArchive(Side::Left, path));
             }
+        }
+
+        // A start-up check, at most once a day: only a newer release
+        // shows a window, so a normal start stays silent.
+        if model.check_updates && crate::update::due(model.last_update_check) {
+            model.last_update_check = crate::update::now();
+            model.save_config();
+            let window = root.clone();
+            gtk4::glib::timeout_add_seconds_local_once(4, move || {
+                crate::update::check_in_background(&window);
+            });
         }
 
         ComponentParts { model, widgets }
@@ -1510,6 +1531,7 @@ impl Component for AppModel {
                         language: self.language.clone(),
                         show_parent: self.show_parent,
                         auto_refresh: self.auto_refresh,
+                        check_updates: self.check_updates,
                         engine_path,
                         engine_version,
                     };
@@ -1530,6 +1552,7 @@ impl Component for AppModel {
                 Command::Quit => root.close(),
                 Command::Theme => sender.input(Msg::ToggleTheme),
                 Command::Help => crate::help::show_help(root),
+                Command::CheckUpdates => crate::update::check(root),
                 Command::About => crate::help::show_about(root),
                 Command::TwoPanels => sender.input(Msg::SetTwoPanels(!self.two_panels)),
                 Command::Sort(key) => sender.input(Msg::SortMenu(key)),
@@ -2215,6 +2238,7 @@ impl Component for AppModel {
                     self.right.version += 1;
                 }
                 self.auto_refresh = state.auto_refresh;
+                self.check_updates = state.check_updates;
                 // Down on disk at once: Apply must survive even if the
                 // program never reaches its quit handler.
                 self.save_config();
@@ -3540,7 +3564,7 @@ fn toolbar_button(
 /// Starts the program again, with the same arguments.  The interface
 /// language is baked into the windows as they are built, so a change
 /// shows itself only in fresh windows - which is what this brings up.
-fn relaunch() {
+pub(crate) fn relaunch() {
     if let Ok(exe) = std::env::current_exe() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         if std::process::Command::new(exe).args(&args).spawn().is_ok() {

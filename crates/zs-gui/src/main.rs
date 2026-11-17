@@ -19,6 +19,7 @@ mod jobs;
 mod menu;
 mod ops;
 mod password;
+mod update;
 
 use relm4::prelude::*;
 

@@ -35,6 +35,10 @@ pub struct Config {
     pub editor: String,
     pub work_dir: String,
     pub language: String,
+    /// Help ▸ Check for Updates: ask once a day on start-up.
+    pub check_updates: bool,
+    /// Seconds since the epoch of the last automatic check.
+    pub last_update_check: u64,
 }
 
 impl Default for Config {
@@ -64,6 +68,8 @@ impl Default for Config {
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
+            check_updates: true,
+            last_update_check: 0,
         }
     }
 }
@@ -132,6 +138,10 @@ impl Config {
                 "editor" => config.editor = value.to_string(),
                 "work_dir" => config.work_dir = value.to_string(),
                 "language" => config.language = value.to_string(),
+                "check_updates" => config.check_updates = value == "true",
+                "last_update_check" => {
+                    config.last_update_check = value.parse::<u64>().unwrap_or(0);
+                }
                 _ => {}
             }
         }
@@ -171,6 +181,11 @@ impl Config {
         text.push_str(&line("editor", self.editor.clone()));
         text.push_str(&line("work_dir", self.work_dir.clone()));
         text.push_str(&line("language", self.language.clone()));
+        text.push_str(&flag("check_updates", self.check_updates));
+        text.push_str(&line(
+            "last_update_check",
+            self.last_update_check.to_string(),
+        ));
         let _ = std::fs::write(path, text);
     }
 }

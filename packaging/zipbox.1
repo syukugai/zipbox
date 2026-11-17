@@ -29,6 +29,33 @@ Run without an action,
 opens the window; any paths on the command line are opened at once.
 With an action it runs without a window, reports on the terminal and
 sets the exit code, which is what the Nautilus and Dolphin menus use.
+.SH UPDATES
+.I Help > Check for Updates...
+reads the newest release from the project page on Gitee (the public
+API at gitee.com).  When it is newer than the running program, the
+window shows its release notes and offers the package.  A copy
+installed from the Debian package downloads it, asks for the
+administrator password through
+.BR pkexec (1)
+and installs it with
+.BR apt\-get (8);
+a copy installed in any other way only downloads the package and opens
+it for the user to install.  The check uses
+.BR curl (1)
+or
+.BR wget (1).
+.PP
+Unless turned off under
+.IR "Tools > Options > Settings" ,
+the program also checks once a day when it starts.  That check is
+silent: it only shows a window when there is a newer release.  The
+settings
+.I check_updates
+and
+.I last_update_check
+in
+.I ~/.config/zipbox/config.toml
+control it.
 .SH OPTIONS
 .TP
 .B \-\-password \fIPW\fR

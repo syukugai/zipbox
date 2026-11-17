@@ -22,6 +22,8 @@ compression engine is the official 7-Zip command line tool.
 - 收藏夹 10 个位置（`Alt+0`…`Alt+9` 打开，`Alt+Shift+0`…`Alt+Shift+9` 存入）
 - 明 / 暗主题切换（标题栏右侧按钮）
 - 界面语言：英文 / 简体中文，切换后程序自动重启生效
+- 在线更新：`帮助 > 检查更新...` 读取 Gitee 上的最新发行版，有新版时显示发行说明并可
+  下载安装；启动时每天最多检查一次，可在 `工具 > 选项 > 设置` 关闭
 
 **压缩包**
 
@@ -203,6 +205,8 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 | `auto_refresh` / `flat` / `show_hidden` | `false` | 视图选项 |
 | `editor` / `work_dir` | 空 | F4 的编辑器 / 工作目录 |
 | `language` | 空 | `en`、`zh_CN`，空 = 跟随系统 |
+| `check_updates` | `true` | 启动时检查更新（每天最多一次） |
+| `last_update_check` | `0` | 上次自动检查的 Unix 时间戳（秒） |
 
 环境变量：
 
@@ -223,6 +227,10 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 - **改了语言没生效**：`工具 > 选项 > 语言` 保存后程序会自动重启；也可以
   `ZS_LANG=zh_CN zipbox` 直接指定。
 - **想恢复默认设置**：删除 `~/.config/zipbox/` 即可。
+- **检查更新失败**：手动检查会把原因显示在更新窗口里；启动时的自动检查失败则静默跳过。
+  检查使用系统里的 `curl` 或 `wget`，它们都不在时无法联网。以 `.deb` 安装的副本会
+  用 `pkexec` 请求管理员密码、由 `apt-get` 安装；源码或其他方式安装的副本只下载
+  安装包并用默认程序打开，需要自行安装。
 - **拖出的临时文件**：压缩包条目拖出时解到 `/tmp` 下的临时目录，拖放结束即删除。
 - **尚未接通的菜单项**（为对齐 Windows 版保留）：在外部打开、打开内部 `*` / `#`、
   CRC 子菜单、基准测试、删除临时文件、文件夹历史、比较文件、注释、备用数据流。

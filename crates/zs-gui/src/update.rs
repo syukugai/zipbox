@@ -1,0 +1,996 @@
+//! Checking for, downloading and installing a newer release.
+//!
+//! The releases live on Gitee.  The newest one is read from the public
+//! API with `curl` or `wget`, so the program needs no HTTP library; a
+//! downloaded package is checked with `dpkg-deb` and then handed to
+//! `pkexec apt-get`, which asks for the administrator password in its own
+//! dialog.  Copies that do not come from the package manager are only
+//! downloaded - updating those is the business of whoever installed them.
+//!
+//! Everything that touches the network or the package tools runs on a
+//! worker thread; the window is filled from the main context, because
+//! GTK widgets may only be touched there.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::rc::Rc;
+
+use gtk::glib;
+use gtk::prelude::*;
+use gtk4 as gtk;
+
+use crate::i18n::{format as tr_format, t};
+
+/// The public API entry of the newest release.
+pub const API: &str = "https://gitee.com/api/v5/repos/syukugai/zipbox/releases/latest";
+
+/// The project page; the releases hang off it.
+pub const PROJECT: &str = "https://gitee.com/syukugai/zipbox";
+
+/// How long an automatic check waits before asking again.
+pub const CHECK_INTERVAL: u64 = 24 * 60 * 60;
+
+/// Seconds since the epoch, for [`due`] and the settings file.
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
+/// True when the last automatic check is old enough to be repeated.
+pub fn due(last: u64) -> bool {
+    now().saturating_sub(last) >= CHECK_INTERVAL
+}
+
+// ---------------------------------------------------------------------------
+// the release
+// ---------------------------------------------------------------------------
+
+/// One downloadable file of a release.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+}
+
+/// What the API says about the newest release.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// The tag, `v2.1.0`.
+    pub tag: String,
+    /// The tag without its `v`.
+    pub version: String,
+    pub name: String,
+    pub notes: String,
+    pub page: String,
+    pub assets: Vec<Asset>,
+}
+
+impl Release {
+    fn from_json(root: &Json) -> Option<Release> {
+        let tag = root.field("tag_name")?.text()?.to_string();
+        let version = tag.trim_start_matches(['v', 'V']).to_string();
+        if version.is_empty() {
+            return None;
+        }
+        let name = root
+            .field("name")
+            .and_then(Json::text)
+            .unwrap_or(&tag)
+            .to_string();
+        let notes = root
+            .field("body")
+            .and_then(Json::text)
+            .unwrap_or_default()
+            .to_string();
+        let page = format!("{}/releases/tag/{}", PROJECT, tag);
+        let assets = root
+            .field("assets")
+            .and_then(Json::list)
+            .map(|files| {
+                files
+                    .iter()
+                    .filter_map(|file| {
+                        Some(Asset {
+                            name: file.field("name")?.text()?.to_string(),
+                            url: file.field("browser_download_url")?.text()?.to_string(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some(Release {
+            tag,
+            version,
+            name,
+            notes,
+            page,
+            assets,
+        })
+    }
+
+    /// The package for one Debian architecture, if the release has it.
+    fn package_for(&self, arch: &str) -> Option<&Asset> {
+        let suffix = format!("_{arch}.deb");
+        self.assets
+            .iter()
+            .find(|asset| asset.name.starts_with("zipbox_") && asset.name.ends_with(&suffix))
+    }
+
+    /// The package for this machine.
+    pub fn package(&self) -> Option<&Asset> {
+        self.package_for(debian_arch())
+    }
+}
+
+/// The Debian name of the machine's architecture.
+fn debian_arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        "x86" => "i386",
+        "arm" => "armhf",
+        "riscv64" => "riscv64",
+        "powerpc64" => "ppc64el",
+        other => other,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// versions
+// ---------------------------------------------------------------------------
+
+/// True when `latest` is a later version than `current`.
+///
+/// Both are plain `1.2.3` strings; a leading `v` and a suffix such as
+/// `-beta` are allowed.  A release without a suffix is later than the
+/// same numbers with one, so `2.1.0` beats `2.1.0-beta`.
+pub fn is_newer(latest: &str, current: &str) -> bool {
+    let (latest_numbers, latest_pre) = version_parts(latest);
+    let (current_numbers, current_pre) = version_parts(current);
+    let count = latest_numbers.len().max(current_numbers.len());
+    for index in 0..count {
+        let left = latest_numbers.get(index).copied().unwrap_or(0);
+        let right = current_numbers.get(index).copied().unwrap_or(0);
+        if left != right {
+            return left > right;
+        }
+    }
+    !latest_pre && current_pre
+}
+
+/// `2.1.0-beta` -> ([2, 1, 0], true).
+fn version_parts(text: &str) -> (Vec<u64>, bool) {
+    let text = text.trim().trim_start_matches(['v', 'V']);
+    let (numbers, rest) = match text.find(['-', '+']) {
+        Some(index) => (&text[..index], true),
+        None => (text, false),
+    };
+    let numbers = numbers
+        .split('.')
+        .map(|part| part.parse::<u64>().unwrap_or(0))
+        .collect();
+    (numbers, rest)
+}
+
+// ---------------------------------------------------------------------------
+// the network
+// ---------------------------------------------------------------------------
+
+/// The API address, with a test hook: `ZIPBOX_UPDATE_API` points the
+/// check at a local server instead.
+fn api_url() -> String {
+    std::env::var("ZIPBOX_UPDATE_API").unwrap_or_else(|_| API.to_string())
+}
+
+/// Reads the newest release from Gitee.
+pub fn fetch_release() -> Result<Release, String> {
+    let body = http_get(&api_url())?;
+    let json = parse_json(&body)
+        .ok_or_else(|| t("The update server sent an unexpected answer").to_string())?;
+    Release::from_json(&json)
+        .ok_or_else(|| t("The update server sent an unexpected answer").to_string())
+}
+
+/// Fetches a URL with whichever of curl and wget is installed.
+fn http_get(url: &str) -> Result<String, String> {
+    let attempts: [(&str, &[&str]); 2] = [
+        ("curl", &["-fsSL", "--max-time", "20"]),
+        ("wget", &["-qO-", "--timeout=20"]),
+    ];
+    let mut detail = String::new();
+    for (program, flags) in attempts {
+        match Command::new(program).args(flags).arg(url).output() {
+            Ok(output) if output.status.success() => {
+                return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+            }
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                detail = stderr
+                    .lines()
+                    .last()
+                    .unwrap_or("")
+                    .trim()
+                    .chars()
+                    .take(200)
+                    .collect();
+            }
+            Err(error) => detail = error.to_string(),
+        }
+    }
+    if detail.is_empty() {
+        Err(t("Could not reach the update server").to_string())
+    } else {
+        Err(tr_format(
+            "Could not reach the update server (%1)",
+            &[&detail],
+        ))
+    }
+}
+
+/// Downloads one asset into the update folder under the temporary
+/// directory and returns where it landed.
+fn download(asset: &Asset, target: &Path) -> Result<(), String> {
+    if let Some(dir) = target.parent() {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    }
+    let _ = std::fs::remove_file(target);
+
+    let attempts: [(&str, &str, &[&str]); 2] = [
+        ("curl", "--output", &["-fsSL", "--max-time", "300"]),
+        ("wget", "-O", &["-q", "--timeout=30"]),
+    ];
+    for (program, output_flag, flags) in attempts {
+        let output = Command::new(program)
+            .args(flags)
+            .arg(output_flag)
+            .arg(target)
+            .arg(&asset.url)
+            .output();
+        if matches!(&output, Ok(output) if output.status.success()) && file_size(target) > 0 {
+            return Ok(());
+        }
+        // The next program gets a clean file.
+        let _ = std::fs::remove_file(target);
+    }
+    Err(tr_format(
+        "The download failed: %1",
+        &[&t("Could not reach the update server")],
+    ))
+}
+
+fn file_size(path: &Path) -> u64 {
+    std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0)
+}
+
+/// Reads Package, Version and Architecture out of a .deb.
+fn package_fields(path: &Path) -> Option<(String, String, String)> {
+    let output = Command::new("dpkg-deb")
+        .args(["-f"])
+        .arg(path)
+        .args(["Package", "Version", "Architecture"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut lines = text.lines().map(str::trim);
+    let package = lines.next()?.to_string();
+    let version = lines.next()?.to_string();
+    let arch = lines.next()?.to_string();
+    Some((package, version, arch))
+}
+
+/// Makes sure the file is really the zipbox package of that version.
+fn check_package(path: &Path, version: &str) -> Result<(), String> {
+    let wrong = t("The downloaded file is not a zipbox package").to_string();
+    let Some((package, package_version, arch)) = package_fields(path) else {
+        return Err(wrong);
+    };
+    let wanted = version.split('-').next().unwrap_or(version);
+    if package != "zipbox" || !package_version.starts_with(wanted) || arch != debian_arch() {
+        return Err(wrong);
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// the installation
+// ---------------------------------------------------------------------------
+
+/// What became of an update the user started.
+enum Outcome {
+    Installed,
+    /// Downloaded, but this control of zipbox may not install it.
+    Saved(PathBuf),
+}
+
+/// True when the running program belongs to a package; only then may
+/// apt-get replace it.
+fn installed_by_package_manager() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    Command::new("dpkg-query")
+        .arg("-S")
+        .arg(exe)
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+enum Pkexec {
+    Missing,
+    Failed(String),
+}
+
+/// Installs the package after the administrator password was asked for.
+fn pkexec_install(path: &Path) -> Result<(), Pkexec> {
+    let output = Command::new("pkexec")
+        .args([
+            "env",
+            "DEBIAN_FRONTEND=noninteractive",
+            "apt-get",
+            "install",
+            "-y",
+            "--no-install-recommends",
+        ])
+        .arg(path)
+        .output();
+    match output {
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let line = stderr
+                .lines()
+                .map(str::trim)
+                .rfind(|line| !line.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    tr_format(
+                        "apt-get ended with status %1",
+                        &[&output.status.to_string()],
+                    )
+                });
+            Err(Pkexec::Failed(line))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Pkexec::Missing),
+        Err(error) => Err(Pkexec::Failed(error.to_string())),
+    }
+}
+
+/// Downloads and, when this copy came from a package, installs the
+/// release.
+fn install_release(asset: &Asset, target: &Path, version: &str) -> Result<Outcome, String> {
+    download(asset, target)?;
+    if !installed_by_package_manager() {
+        return Ok(Outcome::Saved(target.to_path_buf()));
+    }
+    check_package(target, version)?;
+    match pkexec_install(target) {
+        Ok(()) => Ok(Outcome::Installed),
+        Err(Pkexec::Missing) => Ok(Outcome::Saved(target.to_path_buf())),
+        Err(Pkexec::Failed(message)) => Err(message),
+    }
+}
+
+/// Where the package of a release is kept while it is checked.
+fn download_path(name: &str) -> PathBuf {
+    let name = Path::new(name)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "zipbox.deb".to_string());
+    std::env::temp_dir().join("zipbox-update").join(name)
+}
+
+// ---------------------------------------------------------------------------
+// the window
+// ---------------------------------------------------------------------------
+
+/// The widgets of the update window, shared with the callbacks.
+struct Widgets {
+    window: gtk::Window,
+    status: gtk::Label,
+    notes: gtk::TextView,
+    spinner: gtk::Spinner,
+    install: gtk::Button,
+    open: gtk::Button,
+    restart: gtk::Button,
+    release_page: gtk::LinkButton,
+    /// The release the buttons work on, once the check has answered.
+    release: RefCell<Option<Release>>,
+    /// Where a downloaded package waits when it could not be installed.
+    package: RefCell<Option<PathBuf>>,
+}
+
+/// Help ▸ Check for Updates...: opens the window and asks at once.
+pub fn check(parent: &gtk::ApplicationWindow) {
+    let widgets = build(parent);
+    widgets.status.set_text(&t("Checking for updates..."));
+    widgets.spinner.start();
+    widgets.window.present();
+
+    let answer = widgets.clone();
+    watch(fetch_release, move |result| {
+        answer.spinner.stop();
+        match result {
+            Ok(release) => {
+                if is_newer(&release.version, env!("CARGO_PKG_VERSION")) {
+                    show_release(&answer, &release);
+                } else {
+                    show_newest(&answer);
+                }
+            }
+            Err(error) => answer
+                .status
+                .set_text(&tr_format("Could not check for updates: %1", &[&error])),
+        }
+    });
+}
+
+/// The check of the start-up: silent unless there is something new.
+pub fn check_in_background(parent: &gtk::ApplicationWindow) {
+    let parent = parent.clone();
+    watch(fetch_release, move |result| {
+        let Ok(release) = result else {
+            return;
+        };
+        if !is_newer(&release.version, env!("CARGO_PKG_VERSION")) {
+            return;
+        }
+        let widgets = build(&parent);
+        show_release(&widgets, &release);
+        widgets.window.present();
+    });
+}
+
+/// Runs `work` on a thread and `done` on the main loop with its result.
+///
+/// GTK may only be touched from the main thread, so the widgets never
+/// travel to the worker; the result does.
+fn watch<T, Work, Done>(work: Work, done: Done)
+where
+    T: Send + 'static,
+    Work: FnOnce() -> T + Send + 'static,
+    Done: FnOnce(T) + 'static,
+{
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    // The receiver polls until the answer arrives; `done` runs once.
+    let mut done = Some(done);
+    let _ = glib::timeout_add_local(
+        std::time::Duration::from_millis(100),
+        move || match receiver.try_recv() {
+            Ok(value) => {
+                if let Some(done) = done.take() {
+                    done(value);
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        },
+    );
+}
+
+/// Fills the window with a release that is newer than this program.
+fn show_release(widgets: &Rc<Widgets>, release: &Release) {
+    widgets.status.set_text(&tr_format(
+        "zipbox %1 is available. You have %2.",
+        &[&release.version, env!("CARGO_PKG_VERSION")],
+    ));
+    widgets.release_page.set_uri(&release.page);
+    widgets.notes.buffer().set_text(&release.notes);
+    widgets.release.replace(Some(release.clone()));
+
+    match release.package() {
+        Some(_) => {
+            // A copy outside the package manager only downloads: apt-get
+            // would not know the file it was given is the running program.
+            let label = if installed_by_package_manager() {
+                t("Download and Install")
+            } else {
+                t("Download Package")
+            };
+            widgets.install.set_label(&label);
+            widgets.install.set_visible(true);
+        }
+        None => {
+            // No package for this architecture (yet).
+            widgets.install.set_visible(false);
+        }
+    }
+}
+
+fn show_newest(widgets: &Rc<Widgets>) {
+    widgets.status.set_text(&tr_format(
+        "You have the newest version (%1).",
+        &[env!("CARGO_PKG_VERSION")],
+    ));
+    widgets.notes.buffer().set_text("");
+    widgets
+        .release_page
+        .set_uri(&format!("{}/releases", PROJECT));
+    widgets.install.set_visible(false);
+}
+
+/// Builds the window and wires its buttons.
+fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
+    let window = gtk::Window::builder()
+        .transient_for(parent)
+        .title(t("Check for Updates"))
+        .default_width(640)
+        .default_height(520)
+        .build();
+
+    let outer = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let heading = gtk::Label::new(None);
+    heading.set_markup(&format!(
+        "<big><b>{}</b></big>",
+        glib::markup_escape_text(&t("Check for Updates"))
+    ));
+    heading.set_xalign(0.0);
+    outer.append(&heading);
+
+    let installed = gtk::Label::new(Some(&tr_format(
+        "Installed version: %1",
+        &[env!("CARGO_PKG_VERSION")],
+    )));
+    installed.set_xalign(0.0);
+    installed.add_css_class("dim-label");
+    outer.append(&installed);
+
+    let status = gtk::Label::new(None);
+    status.set_xalign(0.0);
+    status.set_wrap(true);
+    status.set_selectable(true);
+    status.set_margin_top(6);
+    outer.append(&status);
+
+    let notes_title = gtk::Label::new(None);
+    notes_title.set_markup(&format!(
+        "<b>{}</b>",
+        glib::markup_escape_text(&t("Release notes"))
+    ));
+    notes_title.set_xalign(0.0);
+    notes_title.set_margin_top(6);
+    outer.append(&notes_title);
+
+    let notes = gtk::TextView::new();
+    notes.set_editable(false);
+    notes.set_cursor_visible(false);
+    notes.set_can_focus(false);
+    notes.set_wrap_mode(gtk::WrapMode::WordChar);
+    notes.set_left_margin(10);
+    notes.set_right_margin(10);
+    notes.set_top_margin(8);
+    notes.set_bottom_margin(8);
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .min_content_height(220)
+        .vexpand(true)
+        .child(&notes)
+        .build();
+    scroll.add_css_class("frame");
+    outer.append(&scroll);
+
+    let spinner = gtk::Spinner::new();
+
+    let install = gtk::Button::with_label(&t("Download and Install"));
+    install.add_css_class("suggested-action");
+    install.set_visible(false);
+
+    let open = gtk::Button::with_label(&t("Open Package"));
+    open.set_visible(false);
+
+    let restart = gtk::Button::with_label(&t("Restart Now"));
+    restart.add_css_class("suggested-action");
+    restart.set_visible(false);
+
+    let release_page =
+        gtk::LinkButton::with_label(&format!("{}/releases", PROJECT), &t("Release Page"));
+
+    let close = gtk::Button::with_label(&t("Close"));
+
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    buttons.append(&spinner);
+    buttons.append(&spacer);
+    buttons.append(&release_page);
+    buttons.append(&restart);
+    buttons.append(&open);
+    buttons.append(&install);
+    buttons.append(&close);
+    outer.append(&buttons);
+
+    window.set_child(Some(&outer));
+    window.set_default_widget(Some(&close));
+
+    let widgets = Rc::new(Widgets {
+        window: window.clone(),
+        status,
+        notes,
+        spinner,
+        install: install.clone(),
+        open: open.clone(),
+        restart: restart.clone(),
+        release_page,
+        release: RefCell::new(None),
+        package: RefCell::new(None),
+    });
+
+    {
+        let window = window.clone();
+        close.connect_clicked(move |_| window.close());
+    }
+    {
+        let widgets = widgets.clone();
+        install.connect_clicked(move |_| start_install(&widgets));
+    }
+    {
+        let widgets = widgets.clone();
+        open.connect_clicked(move |_| {
+            if let Some(path) = widgets.package.borrow().as_ref() {
+                let _ = Command::new("xdg-open").arg(path).spawn();
+            }
+        });
+    }
+    {
+        // The new binary is in place; a fresh process reads it.
+        let window = window.clone();
+        restart.connect_clicked(move |_| {
+            window.close();
+            crate::app::relaunch();
+        });
+    }
+    {
+        let window = window.clone();
+        let keys = gtk::EventControllerKey::new();
+        {
+            let window = window.clone();
+            keys.connect_key_pressed(move |_, key, _, _| {
+                if key == gtk::gdk::Key::Escape {
+                    window.close();
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            });
+        }
+        window.add_controller(keys);
+    }
+
+    widgets
+}
+
+/// Downloads and installs the release shown in the window.
+fn start_install(widgets: &Rc<Widgets>) {
+    let Some(release) = widgets.release.borrow().clone() else {
+        return;
+    };
+    let Some(asset) = release.package().cloned() else {
+        return;
+    };
+    let target = download_path(&asset.name);
+    let version = release.version.clone();
+
+    widgets.install.set_sensitive(false);
+    widgets.spinner.start();
+    widgets.status.set_text(&t("Downloading the update..."));
+
+    let answer = widgets.clone();
+    watch(
+        move || install_release(&asset, &target, &version),
+        move |result| {
+            answer.spinner.stop();
+            match result {
+                Ok(Outcome::Installed) => {
+                    answer.status.set_text(&tr_format(
+                        "zipbox %1 is installed. Restart it to use the new version.",
+                        &[&release.version],
+                    ));
+                    answer.install.set_visible(false);
+                    answer.restart.set_visible(true);
+                }
+                Ok(Outcome::Saved(path)) => {
+                    answer.status.set_text(&tr_format(
+                        "The update was downloaded to %1. Install it with your package manager.",
+                        &[&path.display().to_string()],
+                    ));
+                    answer.install.set_visible(false);
+                    answer.package.replace(Some(path));
+                    answer.open.set_visible(true);
+                }
+                Err(error) => {
+                    answer
+                        .status
+                        .set_text(&tr_format("The update failed: %1", &[&error]));
+                    answer.install.set_sensitive(true);
+                }
+            }
+        },
+    );
+}
+
+// ---------------------------------------------------------------------------
+// JSON
+// ---------------------------------------------------------------------------
+
+/// A JSON value, enough for the release API.
+#[derive(Debug, Clone, PartialEq)]
+enum Json {
+    Null,
+    Bool(bool),
+    Number(f64),
+    Text(String),
+    Array(Vec<Json>),
+    Object(Vec<(String, Json)>),
+}
+
+impl Json {
+    fn field(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Object(fields) => fields
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value),
+            _ => None,
+        }
+    }
+
+    fn text(&self) -> Option<&str> {
+        match self {
+            Json::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn list(&self) -> Option<&[Json]> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+}
+
+/// Parses a whole JSON document; `None` when it is not valid.
+fn parse_json(text: &str) -> Option<Json> {
+    let mut parser = Parser {
+        bytes: text.as_bytes(),
+        at: 0,
+    };
+    parser.space();
+    let value = parser.value()?;
+    parser.space();
+    (parser.at == parser.bytes.len()).then_some(value)
+}
+
+struct Parser<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Parser<'_> {
+    fn space(&mut self) {
+        while matches!(self.bytes.get(self.at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+            self.at += 1;
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.at).copied()
+    }
+
+    fn take(&mut self, byte: u8) -> Option<()> {
+        (self.peek()? == byte).then(|| self.at += 1)
+    }
+
+    fn value(&mut self) -> Option<Json> {
+        match self.peek()? {
+            b'{' => self.object(),
+            b'[' => self.array(),
+            b'"' => self.string().map(Json::Text),
+            b't' => self.literal("true", Json::Bool(true)),
+            b'f' => self.literal("false", Json::Bool(false)),
+            b'n' => self.literal("null", Json::Null),
+            b'-' | b'0'..=b'9' => self.number(),
+            _ => None,
+        }
+    }
+
+    fn literal(&mut self, text: &str, value: Json) -> Option<Json> {
+        if self.bytes[self.at..].starts_with(text.as_bytes()) {
+            self.at += text.len();
+            Some(value)
+        } else {
+            None
+        }
+    }
+
+    fn object(&mut self) -> Option<Json> {
+        self.take(b'{')?;
+        let mut fields = Vec::new();
+        self.space();
+        if self.peek()? == b'}' {
+            self.at += 1;
+            return Some(Json::Object(fields));
+        }
+        loop {
+            self.space();
+            let key = self.string()?;
+            self.space();
+            self.take(b':')?;
+            self.space();
+            fields.push((key, self.value()?));
+            self.space();
+            match self.peek()? {
+                b',' => self.at += 1,
+                b'}' => {
+                    self.at += 1;
+                    return Some(Json::Object(fields));
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn array(&mut self) -> Option<Json> {
+        self.take(b'[')?;
+        let mut items = Vec::new();
+        self.space();
+        if self.peek()? == b']' {
+            self.at += 1;
+            return Some(Json::Array(items));
+        }
+        loop {
+            self.space();
+            items.push(self.value()?);
+            self.space();
+            match self.peek()? {
+                b',' => self.at += 1,
+                b']' => {
+                    self.at += 1;
+                    return Some(Json::Array(items));
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn string(&mut self) -> Option<String> {
+        self.take(b'"')?;
+        let mut out = String::new();
+        loop {
+            let byte = self.peek()?;
+            self.at += 1;
+            match byte {
+                b'"' => return Some(out),
+                b'\\' => {
+                    let escape = self.peek()?;
+                    self.at += 1;
+                    match escape {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{8}'),
+                        b'f' => out.push('\u{c}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => out.push(char::from_u32(self.hex4()?)?),
+                        _ => return None,
+                    }
+                }
+                _ => {
+                    let start = self.at - 1;
+                    let width = match byte {
+                        0x00..=0x7f => 1,
+                        0xc2..=0xdf => 2,
+                        0xe0..=0xef => 3,
+                        0xf0..=0xf4 => 4,
+                        _ => return None,
+                    };
+                    let end = start + width;
+                    out.push_str(std::str::from_utf8(self.bytes.get(start..end)?).ok()?);
+                    self.at = end;
+                }
+            }
+        }
+    }
+
+    fn hex4(&mut self) -> Option<u32> {
+        let mut value = 0;
+        for _ in 0..4 {
+            let byte = self.peek()?;
+            self.at += 1;
+            value = value * 16 + char::from(byte).to_digit(16)?;
+        }
+        Some(value)
+    }
+
+    fn number(&mut self) -> Option<Json> {
+        let start = self.at;
+        while matches!(
+            self.peek(),
+            Some(b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')
+        ) {
+            self.at += 1;
+        }
+        let text = std::str::from_utf8(self.bytes.get(start..self.at)?).ok()?;
+        text.parse().ok().map(Json::Number)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"{
+        "id": 1,
+        "tag_name": "v2.1.0",
+        "name": "zipbox 2.1.0",
+        "body": "Fixes \"one\" thing.\nAnd another.",
+        "assets": [
+            {"name": "zipbox_2.1.0-1_amd64.deb", "browser_download_url": "https://example.test/a.deb"},
+            {"name": "v2.1.0.tar.gz", "browser_download_url": "https://example.test/s.tar.gz"}
+        ]
+    }"#;
+
+    #[test]
+    fn reads_the_release() {
+        let release = Release::from_json(&parse_json(SAMPLE).unwrap()).unwrap();
+        assert_eq!(release.version, "2.1.0");
+        assert_eq!(release.tag, "v2.1.0");
+        assert_eq!(release.name, "zipbox 2.1.0");
+        assert_eq!(release.notes, "Fixes \"one\" thing.\nAnd another.");
+        assert_eq!(
+            release.page,
+            "https://gitee.com/syukugai/zipbox/releases/tag/v2.1.0"
+        );
+        assert_eq!(release.assets.len(), 2);
+    }
+
+    #[test]
+    fn picks_the_package_of_the_machine() {
+        let release = Release::from_json(&parse_json(SAMPLE).unwrap()).unwrap();
+        let asset = release.package_for("amd64").unwrap();
+        assert_eq!(asset.name, "zipbox_2.1.0-1_amd64.deb");
+        assert!(release.package_for("arm64").is_none());
+    }
+
+    #[test]
+    fn compares_versions() {
+        assert!(is_newer("2.1.0", "2.0.3"));
+        assert!(is_newer("v2.10.0", "2.9.9"));
+        assert!(is_newer("2.1", "2.0.9"));
+        assert!(!is_newer("2.0.3", "2.0.3"));
+        assert!(!is_newer("2.0.2", "2.0.3"));
+        assert!(!is_newer("2.1.0-beta", "2.1.0"));
+        assert!(is_newer("2.1.0", "2.1.0-beta"));
+    }
+
+    #[test]
+    fn rejects_broken_json() {
+        assert!(parse_json("{\"a\": }").is_none());
+        assert!(parse_json("").is_none());
+        assert!(parse_json("{\"a\": 1} trailing").is_none());
+    }
+
+    #[test]
+    fn reads_escapes_and_utf8() {
+        let json = parse_json(r#"{"text": "a\nb\u00e9 中文"}"#).unwrap();
+        assert_eq!(json.field("text").unwrap().text().unwrap(), "a\nbé 中文");
+    }
+}

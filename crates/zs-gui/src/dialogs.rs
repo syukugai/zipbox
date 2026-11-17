@@ -20,6 +20,7 @@ pub struct OptionsState {
     pub language: String,
     pub show_parent: bool,
     pub auto_refresh: bool,
+    pub check_updates: bool,
     /// The engine the program found at start-up, for the 7-Zip page.
     pub engine_path: String,
     pub engine_version: String,
@@ -788,6 +789,21 @@ fn page_for(
             outer.append(&auto);
             outer.append(&text(&t(
                 "Auto Refresh reloads a folder when it changes on disk.",
+            )));
+
+            outer.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+            let updates = gtk4::CheckButton::with_label(&t("Check for updates at start-up"));
+            updates.set_active(state.check_updates);
+            {
+                let draft = draft.clone();
+                updates.connect_toggled(move |button| {
+                    draft.borrow_mut().check_updates = button.is_active();
+                });
+            }
+            outer.append(&updates);
+            outer.append(&text(&t(
+                "At most once a day, zipbox asks the project page for a newer release. \
+                 Nothing is downloaded or installed without your consent.",
             )));
         }
         _ => {

@@ -517,6 +517,46 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("7-Zip engine", "7-Zip 引擎"),
     ("7-Zip is created by Igor Pavlov.", "7-Zip 由 Igor Pavlov 制作。"),
     ("Licensed under the MIT license.", "以 MIT 许可发布。"),
+    // Online update
+    ("Check for Updates...", "检查更新..."),
+    ("Check for Updates", "检查更新"),
+    ("Check for updates at start-up", "启动时检查更新"),
+    (
+        "At most once a day, zipbox asks the project page for a newer release. Nothing is downloaded or installed without your consent.",
+        "每天最多一次，zipbox 会向项目主页查询是否有新版本。未经你同意不会下载或安装任何内容。",
+    ),
+    ("Updates", "更新"),
+    (
+        "Help > Check for Updates... reads the newest release from the project page on Gitee. When it is newer, the window shows its release notes and can download the package. A copy installed from the .deb asks for the administrator password and installs it; a copy installed in any other way only downloads the package and opens it. The start-up check is turned on in Tools > Options > Settings and runs at most once a day.",
+        "“帮助 > 检查更新...”会从 Gitee 项目主页读取最新发行版。若有新版本，窗口会显示发行说明并可下载安装包：以 .deb 安装的副本会请求管理员密码并安装，其他方式安装的副本只下载并打开安装包。启动时的检查可在“工具 > 选项 > 设置”中关闭，每天最多运行一次。",
+    ),
+    ("Checking for updates...", "正在检查更新..."),
+    ("Could not check for updates: %1", "无法检查更新：%1"),
+    ("The update server sent an unexpected answer", "更新服务器返回了无法识别的答复"),
+    ("Could not reach the update server", "无法连接更新服务器"),
+    ("Could not reach the update server (%1)", "无法连接更新服务器（%1）"),
+    ("The download failed: %1", "下载失败：%1"),
+    ("The downloaded file is not a zipbox package", "下载的文件不是 zipbox 安装包"),
+    ("apt-get ended with status %1", "apt-get 以状态 %1 结束"),
+    ("zipbox %1 is available. You have %2.", "有新版本 zipbox %1，当前为 %2。"),
+    ("You have the newest version (%1).", "已是最新版本（%1）。"),
+    ("Installed version: %1", "已安装版本：%1"),
+    ("Release notes", "发行说明"),
+    ("Download and Install", "下载并安装"),
+    ("Download Package", "下载安装包"),
+    ("Open Package", "打开安装包"),
+    ("Restart Now", "立即重启"),
+    ("Release Page", "发行页面"),
+    ("Downloading the update...", "正在下载更新..."),
+    (
+        "zipbox %1 is installed. Restart it to use the new version.",
+        "zipbox %1 已安装。重启后即可使用新版本。",
+    ),
+    (
+        "The update was downloaded to %1. Install it with your package manager.",
+        "更新已下载到 %1。请用包管理器安装。",
+    ),
+    ("The update failed: %1", "更新失败：%1"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

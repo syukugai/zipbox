@@ -71,6 +71,7 @@ pub enum Command {
     TempDir,
     // Help
     Help,
+    CheckUpdates,
     About,
     // Toolbar buttons (7zFM has no menu entries for these).
     Add,
@@ -138,6 +139,7 @@ impl Command {
                 | Command::ToolbarButtonsText
                 | Command::Quit
                 | Command::Help
+                | Command::CheckUpdates
                 | Command::About
                 | Command::Add
                 | Command::Extract
@@ -249,6 +251,7 @@ impl Command {
             Command::Benchmark => "benchmark",
             Command::TempDir => "temp-dir",
             Command::Help => "help",
+            Command::CheckUpdates => "check-updates",
             Command::About => "about",
             Command::Add => "add",
             Command::Extract => "extract",
@@ -359,6 +362,7 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("benchmark", Command::Benchmark),
     ("temp-dir", Command::TempDir),
     ("help", Command::Help),
+    ("check-updates", Command::CheckUpdates),
     ("about", Command::About),
     ("bookmark-0", Command::Bookmark(0)),
     ("bookmark-1", Command::Bookmark(1)),
@@ -841,6 +845,7 @@ pub fn menus() -> Vec<(String, gio::Menu)> {
     // ---- Help ----------------------------------------------------------
     let help = gio::Menu::new();
     section(&help, &[item(&t("Contents..."), "help")]);
+    section(&help, &[item(&t("Check for Updates..."), "check-updates")]);
     section(&help, &[item(&t("About 7-Zip..."), "about")]);
     bar.push((bar_label("Help"), help));
 
