@@ -80,11 +80,14 @@ impl Release {
             .and_then(Json::text)
             .unwrap_or(&tag)
             .to_string();
+        // Gitee returns the notes with Windows line endings; the view
+        // writes them out as they are.
         let notes = root
             .field("body")
             .and_then(Json::text)
             .unwrap_or_default()
-            .to_string();
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
         let page = format!("{}/releases/tag/{}", PROJECT, tag);
         let assets = root
             .field("assets")
@@ -396,6 +399,10 @@ struct Widgets {
     status: gtk::Label,
     /// One line under the status: what the buttons will do.
     note: gtk::Label,
+    /// The heading and the box of the release notes; both go away when
+    /// there is nothing to read.
+    notes_title: gtk::Label,
+    notes_scroll: gtk::ScrolledWindow,
     notes: gtk::TextView,
     spinner: gtk::Spinner,
     install: gtk::Button,
@@ -420,6 +427,8 @@ pub fn check(parent: &gtk::ApplicationWindow) {
 fn start_check(widgets: &Rc<Widgets>) {
     widgets.status.set_text(&t("Checking for updates..."));
     widgets.note.set_visible(false);
+    widgets.notes_title.set_visible(false);
+    widgets.notes_scroll.set_visible(false);
     widgets.notes.buffer().set_text("");
     widgets.install.set_visible(false);
     widgets.open.set_visible(false);
@@ -503,6 +512,9 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
     ));
     widgets.release_page.set_uri(&release.page);
     widgets.notes.buffer().set_text(&release.notes);
+    let has_notes = !release.notes.trim().is_empty();
+    widgets.notes_title.set_visible(has_notes);
+    widgets.notes_scroll.set_visible(has_notes);
     widgets.release.replace(Some(release.clone()));
 
     match release.package() {
@@ -544,6 +556,8 @@ fn show_newest(widgets: &Rc<Widgets>) {
         &[env!("CARGO_PKG_VERSION")],
     ));
     widgets.notes.buffer().set_text("");
+    widgets.notes_title.set_visible(false);
+    widgets.notes_scroll.set_visible(false);
     widgets
         .release_page
         .set_uri(&format!("{}/releases", PROJECT));
@@ -710,6 +724,7 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
     ));
     notes_title.set_xalign(0.0);
     notes_title.set_margin_top(6);
+    notes_title.set_visible(false);
     outer.append(&notes_title);
 
     let notes = gtk::TextView::new();
@@ -729,6 +744,7 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
         .child(&notes)
         .build();
     scroll.add_css_class("frame");
+    scroll.set_visible(false);
     outer.append(&scroll);
 
     let spinner = gtk::Spinner::new();
@@ -771,6 +787,8 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
         window: window.clone(),
         status,
         note,
+        notes_title,
+        notes_scroll: scroll,
         notes,
         spinner,
         install: install.clone(),
@@ -1131,6 +1149,13 @@ mod tests {
             "https://gitee.com/syukugai/zipbox/releases/tag/v2.1.0"
         );
         assert_eq!(release.assets.len(), 2);
+    }
+
+    #[test]
+    fn notes_use_unix_line_endings() {
+        let json = r#"{"tag_name": "v2.2.0", "body": "One\r\nTwo\rThree"}"#;
+        let release = Release::from_json(&parse_json(json).unwrap()).unwrap();
+        assert_eq!(release.notes, "One\nTwo\nThree");
     }
 
     #[test]
