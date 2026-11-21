@@ -74,20 +74,30 @@ impl Default for Config {
     }
 }
 
+/// The folder the settings live under.
+///
+/// A snap cannot see `~/.config`: the sandbox covers the home folder,
+/// but not the hidden entries in it.  Every snap has a private data
+/// folder instead, so the settings move there when `XDG_CONFIG_HOME`
+/// says nothing.
+pub(crate) fn config_base() -> PathBuf {
+    if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
+        return PathBuf::from(dir);
+    }
+    if let Some(dir) = std::env::var_os("SNAP_USER_DATA") {
+        return PathBuf::from(dir).join(".config");
+    }
+    crate::jobs::home().join(".config")
+}
+
 fn path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::jobs::home().join(".config"));
-    base.join("zipbox").join("config.toml")
+    config_base().join("zipbox").join("config.toml")
 }
 
 /// Where the settings lived before the program was called zipbox.  A
 /// first run reads them from here; the save below writes the new name.
 fn legacy_path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::jobs::home().join(".config"));
-    base.join("7zipshell").join("config.toml")
+    config_base().join("7zipshell").join("config.toml")
 }
 
 impl Config {

@@ -2200,7 +2200,7 @@ impl Component for AppModel {
                 let path = panel.folder.join(name);
                 // The editor of the settings wins; without one the file
                 // goes to the default application.
-                if !self.editor.trim().is_empty() {
+                if !self.editor.trim().is_empty() && std::env::var_os("SNAP").is_none() {
                     match std::process::Command::new(self.editor.trim())
                         .arg(&path)
                         .spawn()
@@ -2209,6 +2209,14 @@ impl Component for AppModel {
                         Err(error) => self.set_status(error.to_string()),
                     }
                     return;
+                }
+                if !self.editor.trim().is_empty() {
+                    // A snap can only run programs of its own package, so
+                    // an editor of the machine cannot be started; the
+                    // default application still can, through the portal.
+                    self.set_status(t(
+                        "A snap cannot start other programs; opened in the default application instead.",
+                    ));
                 }
                 let uri = gtk4::gio::File::for_path(path).uri();
                 match gtk4::gio::AppInfo::launch_default_for_uri(
@@ -5038,19 +5046,17 @@ fn text_column(
 /// The ten Favorites slots live in one file of ten lines, the way 7zFM
 /// keeps them in `Favorites` under its own settings directory.
 fn bookmarks_path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| jobs::home().join(".config"));
-    base.join("zipbox").join("favorites")
+    crate::config::config_base()
+        .join("zipbox")
+        .join("favorites")
 }
 
 /// The old home of the Favorites file; read when the new one is not
 /// there yet, so an upgrade keeps the slots.
 fn legacy_bookmarks_path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| jobs::home().join(".config"));
-    base.join("7zipshell").join("favorites")
+    crate::config::config_base()
+        .join("7zipshell")
+        .join("favorites")
 }
 
 fn load_bookmarks() -> Vec<Option<String>> {

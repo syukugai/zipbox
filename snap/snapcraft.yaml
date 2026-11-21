@@ -1,0 +1,70 @@
+name: zipbox
+title: zipbox
+summary: 7-Zip File Manager for Linux
+description: |
+  zipbox is a two-panel archive manager in the style of the 7-Zip File
+  Manager for Windows, built with GTK4 and Rust.
+
+  Browse archives like folders, create new ones, add and extract files,
+  and test or repair damaged archives. Every operation runs through the
+  official 7-Zip command line tool, which ships inside the snap, so
+  there is nothing else to install.
+
+  Features:
+    - Two folders side by side, with F5/F6 copy and move between them
+    - Open, create and edit 7z, zip, tar, gz, bz2, xz, zstd, rar, cab,
+      iso and wim archives
+    - Password protected archives, encryption and volume splitting
+    - Favorites, history, flat view, wildcard selection
+    - English and Simplified Chinese interface
+
+  Notes on the sandbox: this snap can read and write your home folder and,
+  after `snap connect zipbox:removable-media`, external drives. System
+  folders such as /usr and /etc stay out of reach, and the file manager
+  menus of Nautilus and Dolphin are not installed by the snap.
+
+  Updates come from the App Center.
+version: '0.0.0'
+base: core24
+grade: stable
+confinement: strict
+license: MIT
+website: https://gitee.com/syukugai/zipbox
+source-code: https://gitee.com/syukugai/zipbox
+issues: https://gitee.com/syukugai/zipbox/issues
+icon: snap/gui/zipbox.png
+
+apps:
+  zipbox:
+    command: usr/bin/zipbox
+    desktop: usr/share/applications/zipbox.desktop
+    extensions:
+      - gnome
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-status
+
+parts:
+  # The program, the engine, the desktop entry and the metadata are
+  # prepared by packaging/build-snap.sh; this part only copies them in.
+  zipbox:
+    plugin: dump
+    source: stage
+    organize:
+      usr/bin/zipbox: usr/bin/zipbox
+      usr/lib/zipbox/7zz: usr/lib/zipbox/7zz
+      usr/share/applications/zipbox.desktop: usr/share/applications/zipbox.desktop
+      usr/share/icons/hicolor/scalable/apps/zipbox.svg: usr/share/icons/hicolor/scalable/apps/zipbox.svg
+      usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml: usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml
+      usr/share/man/man1/zipbox.1: usr/share/man/man1/zipbox.1
+
+  # The update check reads the release feed with curl; xdg-open hands
+  # files and links to the desktop.
+  tools:
+    plugin: nil
+    stage-packages:
+      - ca-certificates
+      - curl
+      - xdg-utils

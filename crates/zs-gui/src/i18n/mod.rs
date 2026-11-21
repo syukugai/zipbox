@@ -548,6 +548,15 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Restart to use the new version.", "重启后即可使用新版本。"),
     ("Reading the release notes...", "正在读取发行说明…"),
     ("Try again, or open the Release Page.", "请重试，或打开发行页面。"),
+    ("Open App Center", "打开应用中心"),
+    (
+        "This copy is a snap; the App Center installs the new version.",
+        "此副本来自应用中心（snap），新版本由应用中心安装。",
+    ),
+    (
+        "A snap cannot start other programs; opened in the default application instead.",
+        "snap 无法启动其他程序，已改用默认应用打开。",
+    ),
     ("The update server answered with %1", "更新服务器返回了 %1"),
     ("Release notes for zipbox %1", "zipbox %1 的发行说明"),
     ("This release has no notes.", "此发行版没有发行说明。"),

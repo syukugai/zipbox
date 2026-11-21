@@ -344,6 +344,32 @@ enum Outcome {
     Saved(PathBuf),
 }
 
+/// True when the program runs from a snap.
+///
+/// snapd sets `SNAP` for every process of a snap; the same binary built
+/// as a .deb never sees it.
+fn in_snap() -> bool {
+    std::env::var_os("SNAP").is_some()
+}
+
+/// Opens the page of the snap in the App Center.
+///
+/// The store handles `snap://<name>`; a machine without it gets the web
+/// page instead, which is the only thing left to offer.
+fn open_app_center() {
+    let launcher = gtk::UriLauncher::new("snap://zipbox");
+    launcher.launch(
+        None::<&gtk::Window>,
+        None::<&gtk::gio::Cancellable>,
+        |result| {
+            if result.is_err() {
+                let web = gtk::UriLauncher::new("https://snapcraft.io/zipbox");
+                web.launch(None::<&gtk::Window>, None::<&gtk::gio::Cancellable>, |_| {});
+            }
+        },
+    );
+}
+
 /// True when the running program belongs to a package; only then may
 /// apt-get replace it.
 fn installed_by_package_manager() -> bool {
@@ -568,6 +594,19 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
     widgets.release_page.set_uri(&release.page);
     show_notes(widgets, release);
     widgets.release.replace(Some(release.clone()));
+
+    // A snap cannot install a .deb: the store holds the new revision.
+    if in_snap() {
+        widgets.open.set_visible(false);
+        widgets.restart.set_visible(false);
+        widgets.install.set_label(&t("Open App Center"));
+        widgets.install.set_visible(true);
+        widgets.note.set_text(&t(
+            "This copy is a snap; the App Center installs the new version.",
+        ));
+        widgets.note.set_visible(true);
+        return;
+    }
 
     match release.package() {
         Some(_) => {
@@ -868,7 +907,13 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
     }
     {
         let widgets = widgets.clone();
-        install.connect_clicked(move |_| start_install(&widgets));
+        install.connect_clicked(move |_| {
+            if in_snap() {
+                open_app_center();
+            } else {
+                start_install(&widgets);
+            }
+        });
     }
     {
         let widgets = widgets.clone();

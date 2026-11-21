@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.github.syukugai.ZipBox</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>zipbox</name>
+  <summary>7-Zip File Manager for Linux</summary>
+  <summary xml:lang="zh_CN">Linux 上的 7-Zip 文件管理器</summary>
+
+  <description>
+    <p>
+      zipbox is a two-panel archive manager in the style of the 7-Zip File
+      Manager for Windows, built with GTK4 and Rust.
+    </p>
+    <p>Main features:</p>
+    <ul>
+      <li>Two folders side by side, with copy, move and delete between them</li>
+      <li>Browse archives like folders, and extract single files or whole trees</li>
+      <li>Create 7z, zip, tar, gz, bz2, xz, zstd, wim and cab archives</li>
+      <li>Password protection, encryption and splitting into volumes</li>
+      <li>Test and repair damaged archives</li>
+      <li>Favorites, history, flat view and wildcard selection</li>
+      <li>English and Simplified Chinese interface</li>
+    </ul>
+    <p xml:lang="zh_CN">
+      zipbox 是参照 Windows 版 7-Zip 文件管理器制作的双栏压缩包管理器，
+      用 GTK4 与 Rust 编写。
+    </p>
+    <p xml:lang="zh_CN">主要功能：</p>
+    <ul xml:lang="zh_CN">
+      <li>并排的双栏，可在其间复制、移动和删除</li>
+      <li>像文件夹一样浏览压缩包，可解出单个文件或整棵目录树</li>
+      <li>创建 7z、zip、tar、gz、bz2、xz、zstd、wim、cab 压缩包</li>
+      <li>密码保护、加密与分卷</li>
+      <li>测试与修复损坏的压缩包</li>
+      <li>收藏夹、历史、平铺视图与通配符选择</li>
+      <li>英文与简体中文界面</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">zipbox.desktop</launchable>
+  <url type="homepage">https://gitee.com/syukugai/zipbox</url>
+  <url type="bugtracker">https://gitee.com/syukugai/zipbox/issues</url>
+  <developer id="com.github.syukugai">
+    <name>syukugai</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="2.1.4" date="2026-11-17"/>
+  </releases>
+
+  <provides>
+    <binary>zipbox</binary>
+    <mediatype>application/x-7z-compressed</mediatype>
+    <mediatype>application/zip</mediatype>
+    <mediatype>application/x-tar</mediatype>
+    <mediatype>application/gzip</mediatype>
+    <mediatype>application/x-gzip</mediatype>
+    <mediatype>application/x-bzip2</mediatype>
+    <mediatype>application/x-xz</mediatype>
+    <mediatype>application/x-lzma</mediatype>
+    <mediatype>application/vnd.rar</mediatype>
+    <mediatype>application/x-rar</mediatype>
+    <mediatype>application/x-cd-image</mediatype>
+    <mediatype>application/x-iso9660-image</mediatype>
+    <mediatype>application/x-compressed-tar</mediatype>
+    <mediatype>application/x-bzip-compressed-tar</mediatype>
+    <mediatype>application/x-xz-compressed-tar</mediatype>
+    <mediatype>application/x-lzma-compressed-tar</mediatype>
+    <mediatype>application/x-lzop-compressed-tar</mediatype>
+    <mediatype>application/x-zstd-compressed-tar</mediatype>
+    <mediatype>application/zstd</mediatype>
+    <mediatype>application/x-lz4</mediatype>
+    <mediatype>application/vnd.ms-cab-compressed</mediatype>
+    <mediatype>application/x-archive</mediatype>
+    <mediatype>application/x-wim</mediatype>
+  </provides>
+</component>
