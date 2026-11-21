@@ -39,6 +39,17 @@
   </description>
 
   <launchable type="desktop-id">zipbox.desktop</launchable>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>An archive and a folder side by side</caption>
+      <image type="source">https://gitee.com/syukugai/zipbox/raw/master/docs/screenshots/main-en.png</image>
+    </screenshot>
+    <screenshot>
+      <caption xml:lang="zh_CN">压缩包与文件夹并排显示</caption>
+      <image type="source">https://gitee.com/syukugai/zipbox/raw/master/docs/screenshots/main-zh.png</image>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://gitee.com/syukugai/zipbox</url>
   <url type="bugtracker">https://gitee.com/syukugai/zipbox/issues</url>
   <developer id="com.github.syukugai">
@@ -47,7 +58,7 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
-    <release version="2.1.4" date="2026-11-17"/>
+    <release version="2.1.5" date="2026-11-22"/>
   </releases>
 
   <provides>

@@ -30,6 +30,7 @@ grade: stable
 confinement: strict
 license: MIT
 website: https://gitee.com/syukugai/zipbox
+contact: https://gitee.com/syukugai/zipbox/issues
 source-code: https://gitee.com/syukugai/zipbox
 issues: https://gitee.com/syukugai/zipbox/issues
 icon: snap/gui/zipbox.png

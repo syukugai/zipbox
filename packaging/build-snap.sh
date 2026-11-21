@@ -91,5 +91,23 @@ command -v snapcraft >/dev/null || {
 }
 
 echo "==> snapcraft pack"
-snapcraft pack "$PROJECT" --destructive-mode --output "$OUT"
+# snapcraft builds the project of the current directory; a directory
+# given to `pack` would only be packed, and that needs meta/snap.yaml.
+#
+# The GNOME extension installs a command chain with `make`, which cannot
+# write to the read-only /snap of the host: the build runs in LXD unless
+# SNAPCRAFT_BUILD=host asks for the host itself.
+# snapcraft refuses an output folder outside the project, so the snap is
+# written next to it and moved afterwards.
+if [ "${SNAPCRAFT_BUILD:-lxd}" = "host" ]; then
+    (cd "$PROJECT" && snapcraft pack --destructive-mode)
+elif sg lxd -c true 2>/dev/null; then
+    # The group of a fresh login is enough; `sg` is what a shell started
+    # before `usermod -aG lxd` needs.
+    (cd "$PROJECT" && sg lxd -c "snapcraft pack --use-lxd")
+else
+    (cd "$PROJECT" && snapcraft pack --use-lxd)
+fi
+mkdir -p "$OUT"
+mv "$PROJECT"/*.snap "$OUT"/
 ls -l "$OUT"/*.snap

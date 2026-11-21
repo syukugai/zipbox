@@ -471,8 +471,15 @@ fn kind_name(name: &str, is_dir: bool) -> String {
     }
 }
 
-/// Convenience for the components: the current folder of a panel.
+/// Convenience for the components: the folder the panels start in.
+///
+/// A snap runs with `HOME` set to its private data folder; the folder of
+/// the person is `SNAP_REAL_HOME`, and the sandbox lets the program read
+/// it.
 pub fn home() -> PathBuf {
+    if let Some(real) = std::env::var_os("SNAP_REAL_HOME") {
+        return PathBuf::from(real);
+    }
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"))
