@@ -157,6 +157,31 @@ Provides: 7zipshell`，可直接替换旧的 `7zipshell` 包。
 正在运行的 Nautilus（`nautilus --quit`）与 KDE 菜单缓存（`kbuildsycoca`），装完
 右键菜单立即可用，无需注销。
 
+### Snap（应用中心）/ Snap
+
+```bash
+sudo snap install zipbox
+```
+
+Ubuntu 24.04 的**应用中心**里搜索 zipbox 也能安装；也可直接进入
+<https://snapcraft.io/zipbox> 点“在桌面商店中查看”。构建与上架流程见
+[`docs/SNAP.md`](docs/SNAP.md)。
+
+snap 版运行在**严格沙箱**里，和 `.deb` 版的差别：
+
+| 项目 | snap 版 |
+|---|---|
+| 可访问范围 | 家目录；外接盘需 `sudo snap connect zipbox:removable-media`。`/usr`、`/etc` 等系统目录不可读 |
+| 右键菜单 | 不含 Nautilus / Dolphin 菜单（沙箱无法写系统目录） |
+| 更新 | 由应用中心安装新版本；更新窗口里是“打开应用中心”按钮 |
+| 设置与收藏 | `~/snap/zipbox/current/.config/zipbox/` |
+| 外部编辑器（F4 自定义命令） | 沙箱内无法启动系统程序，改用默认应用打开 |
+
+```bash
+sudo snap refresh zipbox     # 手动更新
+sudo snap remove zipbox      # 卸载
+```
+
 ### 手动安装 / Make-less install
 
 ```bash
@@ -231,7 +256,8 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 - **检查更新失败**：手动检查会把原因显示在更新窗口里；启动时的自动检查失败则静默跳过。
   检查使用系统里的 `curl` 或 `wget`，它们都不在时无法联网。以 `.deb` 安装的副本会
   用 `pkexec` 请求管理员密码、由 `apt-get` 安装；源码或其他方式安装的副本只下载
-  安装包并用默认程序打开，需要自行安装。
+  安装包并用默认程序打开，需要自行安装；以 snap 安装的副本会打开应用中心，
+  由应用中心更新。
 - **拖出的临时文件**：压缩包条目拖出时解到 `/tmp` 下的临时目录，拖放结束即删除。
 - **尚未接通的菜单项**（为对齐 Windows 版保留）：在外部打开、打开内部 `*` / `#`、
   CRC 子菜单、基准测试、删除临时文件、文件夹历史、比较文件、注释、备用数据流。
@@ -247,8 +273,9 @@ crates/zs-gui/        GTK4 界面（Relm4）：面板、菜单、对话框、任
   src/menu.rs         菜单、动作、快捷键表
   src/dialogs.rs      各类对话框（选项、属性、查看器…）
   src/cli.rs          命令行动作
-docs/                 实现依据（7-Zip 26.05 规格）与功能对照表
-packaging/            deb / 文件管理器菜单 / 图标
+docs/                 实现依据（7-Zip 26.05 规格）、功能对照表、snap 说明与截图
+packaging/            deb / snap / 文件管理器菜单 / 图标 / AppStream 元数据
+snap/                 snapcraft.yaml 与商店图标
 ```
 
 提交前：`cargo fmt --check && cargo clippy --all-targets && cargo test`。

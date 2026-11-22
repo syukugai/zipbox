@@ -527,8 +527,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     ("Updates", "更新"),
     (
-        "Help > Check for Updates... reads the newest release from the project page on Gitee. When it is newer, the window shows its release notes and can download the package. A copy installed from the .deb asks for the administrator password and installs it; a copy installed in any other way only downloads the package and opens it. The start-up check is turned on in Tools > Options > Settings and runs at most once a day.",
-        "“帮助 > 检查更新...”会从 Gitee 项目主页读取最新发行版。若有新版本，窗口会显示发行说明并可下载安装包：以 .deb 安装的副本会请求管理员密码并安装，其他方式安装的副本只下载并打开安装包。启动时的检查可在“工具 > 选项 > 设置”中关闭，每天最多运行一次。",
+        "Help > Check for Updates... reads the newest release from the project page on Gitee. When it is newer, the window shows its release notes and can download the package. A copy installed from the .deb asks for the administrator password and installs it; a copy installed in any other way only downloads the package and opens it; a copy installed as a snap opens the App Center instead, because a snap cannot install packages. Check Again asks the server again without closing the window. The start-up check is turned on in Tools > Options > Settings and runs at most once a day.",
+        "“帮助 > 检查更新...”会从 Gitee 项目主页读取最新发行版。若有新版本，窗口会显示发行说明并可下载安装包：以 .deb 安装的副本会请求管理员密码并安装，其他方式安装的副本只下载并打开安装包，以 snap 安装的副本则打开应用中心（snap 不能安装软件包）。“重新检查”会在不关闭窗口的情况下再问一次服务器。启动时的检查可在“工具 > 选项 > 设置”中关闭，每天最多运行一次。",
     ),
     ("Checking for updates...", "正在检查更新..."),
     ("Check Again", "重新检查"),

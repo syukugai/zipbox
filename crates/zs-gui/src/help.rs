@@ -453,9 +453,10 @@ fn troubleshooting() -> Page {
          on Gitee. When it is newer, the window shows its release notes and can \
          download the package. A copy installed from the .deb asks for the \
          administrator password and installs it; a copy installed in any other way \
-         only downloads the package and opens it. Check Again asks the server again \
-         without closing the window. The start-up check is turned on in \
-         Tools > Options > Settings and runs at most once a day.",
+         only downloads the package and opens it; a copy installed as a snap opens \
+         the App Center instead, because a snap cannot install packages. Check Again \
+         asks the server again without closing the window. The start-up check is \
+         turned on in Tools > Options > Settings and runs at most once a day.",
     );
     page
 }
