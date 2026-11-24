@@ -517,6 +517,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("7-Zip engine", "7-Zip 引擎"),
     ("7-Zip is created by Igor Pavlov.", "7-Zip 由 Igor Pavlov 制作。"),
     ("Licensed under the MIT license.", "以 MIT 许可发布。"),
+    ("Contact:", "联系方式："),
     // Online update
     ("Check for Updates...", "检查更新..."),
     ("Check for Updates", "检查更新"),

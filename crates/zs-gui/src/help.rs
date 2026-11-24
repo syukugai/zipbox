@@ -537,6 +537,16 @@ pub fn show_about(parent: &gtk::ApplicationWindow) {
     home.set_halign(gtk::Align::Start);
     outer.append(&home);
 
+    let contact = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let contact_label = gtk::Label::new(Some(&t("Contact:")));
+    contact_label.set_xalign(0.0);
+    contact.append(&contact_label);
+    contact.append(&gtk::LinkButton::with_label(
+        "mailto:syukugai@hotmail.com",
+        "syukugai@hotmail.com",
+    ));
+    outer.append(&contact);
+
     let ok = gtk::Button::with_label(&t("OK"));
     ok.set_halign(gtk::Align::End);
     ok.add_css_class("suggested-action");
