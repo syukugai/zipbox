@@ -58,6 +58,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.0" date="2026-11-28">
+      <description>
+        <p>New interface languages: French, German, Spanish and Traditional Chinese (Hong Kong and Taiwan).</p>
+      </description>
+    </release>
     <release version="2.1.7" date="2026-11-25"/>
   </releases>
 
