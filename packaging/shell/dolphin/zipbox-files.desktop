@@ -8,18 +8,33 @@ Icon=package-x-generic
 
 [Desktop Action addDialog]
 Name=Add to archive...
+Name[de]=Zum Archiv hinzufügen…
+Name[es]=Añadir a archivo comprimido…
+Name[fr]=Ajouter à l'archive…
+Name[zh_HK]=加入壓縮檔…
+Name[zh_TW]=加入壓縮檔…
 Name[zh_CN]=添加到压缩包...
 Icon=package-x-generic
 Exec=@BINARY@ --add-dialog %F
 
 [Desktop Action addQuick7z]
 Name=Add to archive.7z
+Name[de]=Zum Archiv.7z hinzufügen
+Name[es]=Añadir a archivo comprimido.7z
+Name[fr]=Ajouter à l'archive.7z
+Name[zh_HK]=加入壓縮檔.7z
+Name[zh_TW]=加入壓縮檔.7z
 Name[zh_CN]=添加到压缩包.7z
 Icon=package-x-generic
 Exec=@BINARY@ --add-quick 7z %F
 
 [Desktop Action addQuickZip]
 Name=Add to archive.zip
+Name[de]=Zum Archiv.zip hinzufügen
+Name[es]=Añadir a archivo comprimido.zip
+Name[fr]=Ajouter à l'archive.zip
+Name[zh_HK]=加入壓縮檔.zip
+Name[zh_TW]=加入壓縮檔.zip
 Name[zh_CN]=添加到压缩包.zip
 Icon=package-x-generic
 Exec=@BINARY@ --add-quick zip %F
@@ -61,12 +76,22 @@ Exec=@BINARY@ --crc * %F
 
 [Desktop Action crcSave]
 Name=SHA-256 -> file.sha256
+Name[de]=SHA-256 -> Datei.sha256
+Name[es]=SHA-256 -> archivo.sha256
+Name[fr]=SHA-256 -> fichier.sha256
+Name[zh_HK]=SHA-256 -> 檔案.sha256
+Name[zh_TW]=SHA-256 -> 檔案.sha256
 Name[zh_CN]=SHA-256 -> 文件.sha256
 Icon=document-save
 Exec=@BINARY@ --crc-save SHA256 %F
 
 [Desktop Action crcCheck]
 Name=Checksum : Test
+Name[de]=Prüfsumme : testen
+Name[es]=Suma de verificación : probar
+Name[fr]=Somme de contrôle : tester
+Name[zh_HK]=校驗值：測試
+Name[zh_TW]=校驗值：測試
 Name[zh_CN]=校验值：测试
 Icon=checkbox
 Exec=@BINARY@ --crc-check %F

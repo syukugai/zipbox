@@ -811,22 +811,26 @@ fn page_for(
             outer.append(&text(&t(
                 "Language (takes effect after OK or Apply; the program restarts):",
             )));
-            let choices = gtk4::DropDown::from_strings(&["English", "中文"]);
+            let labels: Vec<&str> = crate::i18n::Language::ALL
+                .iter()
+                .map(|l| l.label())
+                .collect();
+            let choices = gtk4::DropDown::from_strings(&labels);
             let current = if state.language.is_empty() {
-                crate::i18n::language().to_string()
+                crate::i18n::current()
             } else {
-                state.language.clone()
+                crate::i18n::Language::from_code(&state.language)
             };
-            choices.set_selected(if crate::i18n::same_language(&current, "zh_CN") {
-                1
-            } else {
-                0
-            });
+            let selected = crate::i18n::Language::ALL
+                .iter()
+                .position(|language| *language == current)
+                .unwrap_or(0);
+            choices.set_selected(selected as u32);
             {
                 let draft = draft.clone();
                 choices.connect_selected_notify(move |drop| {
-                    let language = if drop.selected() == 1 { "zh_CN" } else { "en" };
-                    draft.borrow_mut().language = language.to_string();
+                    let language = crate::i18n::Language::ALL[drop.selected() as usize];
+                    draft.borrow_mut().language = language.code().to_string();
                 });
             }
             outer.append(&choices);

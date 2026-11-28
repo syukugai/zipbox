@@ -21,7 +21,8 @@ compression engine is the official 7-Zip command line tool.
 - 扁平视图、显示隐藏文件、自动刷新、`..` 上级项、工具栏可配置
 - 收藏夹 10 个位置（`Alt+0`…`Alt+9` 打开，`Alt+Shift+0`…`Alt+Shift+9` 存入）
 - 明 / 暗主题切换（标题栏右侧按钮）
-- 界面语言：英文 / 简体中文，切换后程序自动重启生效
+- 界面语言：英文 / 简体中文 / 繁体中文（香港、台湾）/ 法语 / 德语 / 西班牙语，
+  切换后程序自动重启生效
 - 在线更新：`帮助 > 检查更新...` 读取 Gitee 上的最新发行版，有新版时显示发行说明并可
   下载安装（窗口居中，`重新检查` 可原地再查一次）；启动时每天最多检查一次，可在
   `工具 > 选项 > 设置` 关闭
@@ -230,14 +231,14 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 | `timestamp_utc` | `false` | 显示 UTC 时间 |
 | `auto_refresh` / `flat` / `show_hidden` | `false` | 视图选项 |
 | `editor` / `work_dir` | 空 | F4 的编辑器 / 工作目录 |
-| `language` | 空 | `en`、`zh_CN`，空 = 跟随系统 |
+| `language` | 空 | `en`、`zh_CN`、`zh_HK`、`zh_TW`、`fr`、`de`、`es`，空 = 跟随系统 |
 | `check_updates` | `true` | 启动时检查更新（每天最多一次） |
 | `last_update_check` | `0` | 上次自动检查的 Unix 时间戳（秒） |
 
 环境变量：
 
 - `SEVENZIP_GUI_BINARY` —— 指定 7-Zip 可执行文件，跳过自动查找
-- `ZS_LANG` —— `en` / `zh_CN`，覆盖设置里的语言
+- `ZS_LANG` —— `en` / `zh_CN` / `zh_HK` / `zh_TW` / `fr` / `de` / `es`，覆盖设置里的语言
 - `XDG_CONFIG_HOME` —— 设置目录
 
 升级自 1.x（`7zipshell`）时，首次启动会自动读取旧的
@@ -251,7 +252,7 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 - **提示输入密码**：加密压缩包每次操作询问一次；文件管理器菜单的动作会单独弹出
   密码窗口，避免被其他窗口挡住。
 - **改了语言没生效**：`工具 > 选项 > 语言` 保存后程序会自动重启；也可以
-  `ZS_LANG=zh_CN zipbox` 直接指定。
+  `ZS_LANG=zh_TW zipbox` 直接指定。
 - **想恢复默认设置**：删除 `~/.config/zipbox/` 即可。
 - **检查更新失败**：手动检查会把原因显示在更新窗口里；启动时的自动检查失败则静默跳过。
   检查使用系统里的 `curl` 或 `wget`，它们都不在时无法联网。以 `.deb` 安装的副本会

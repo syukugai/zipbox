@@ -1,15 +1,120 @@
 //! Interface language support.
 //!
 //! The source text is English; [`t`] returns the translation for the
-//! language in use.  Translations come from the Qt catalog of the original
-//! C++ version, so the wording stays identical across the two
-//! implementations.
+//! language in use.  The Simplified Chinese catalog comes from the Qt
+//! translation of the original C++ version, so the wording stays
+//! identical across the two implementations; the other languages keep
+//! the same keys.
 
+pub mod de;
+pub mod es;
+pub mod fr;
 pub mod zh_cn;
+pub mod zh_hk;
+pub mod zh_tw;
 
 use std::sync::OnceLock;
 
-static LANGUAGE: OnceLock<String> = OnceLock::new();
+static LANGUAGE: OnceLock<Language> = OnceLock::new();
+
+/// The interface languages, in the order the Options dialog lists them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Language {
+    En,
+    ZhCn,
+    ZhHk,
+    ZhTw,
+    Fr,
+    De,
+    Es,
+}
+
+impl Language {
+    /// Every language, in menu order.
+    pub const ALL: [Language; 7] = [
+        Language::En,
+        Language::ZhCn,
+        Language::ZhHk,
+        Language::ZhTw,
+        Language::Fr,
+        Language::De,
+        Language::Es,
+    ];
+
+    /// The code stored in the settings and understood by `ZS_LANG`.
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::En => "en",
+            Language::ZhCn => "zh_CN",
+            Language::ZhHk => "zh_HK",
+            Language::ZhTw => "zh_TW",
+            Language::Fr => "fr",
+            Language::De => "de",
+            Language::Es => "es",
+        }
+    }
+
+    /// The name shown in the language menu, written in that language.
+    pub fn label(self) -> &'static str {
+        match self {
+            Language::En => "English",
+            Language::ZhCn => "简体中文",
+            Language::ZhHk => "繁體中文（香港）",
+            Language::ZhTw => "繁體中文（台灣）",
+            Language::Fr => "Français",
+            Language::De => "Deutsch",
+            Language::Es => "Español",
+        }
+    }
+
+    /// Reads a settings value, a `ZS_LANG` value or a locale name.
+    /// Case and `-` versus `_` do not matter; an unknown name means
+    /// English.
+    pub fn from_code(code: &str) -> Language {
+        let name = code.trim().to_ascii_lowercase().replace('-', "_");
+        if name.starts_with("zh") {
+            if name.contains("hk") || name.contains("mo") {
+                return Language::ZhHk;
+            }
+            if name.contains("tw") || name.contains("hant") {
+                return Language::ZhTw;
+            }
+            return Language::ZhCn;
+        }
+        if name.starts_with("fr") {
+            return Language::Fr;
+        }
+        if name.starts_with("de") {
+            return Language::De;
+        }
+        if name.starts_with("es") {
+            return Language::Es;
+        }
+        Language::En
+    }
+
+    /// The translation of `source` in this language, if there is one.
+    fn lookup(self, source: &str) -> Option<&'static str> {
+        fn find(
+            table: &'static [(&'static str, &'static str)],
+            source: &str,
+        ) -> Option<&'static str> {
+            table
+                .iter()
+                .find(|(key, _)| *key == source)
+                .map(|(_, value)| *value)
+        }
+        match self {
+            Language::En => None,
+            Language::ZhCn => find(EXTRA_ZH_CN, source).or_else(|| find(zh_cn::ZH_CN, source)),
+            Language::ZhHk => find(zh_hk::ZH_HK, source),
+            Language::ZhTw => find(zh_tw::ZH_TW, source),
+            Language::Fr => find(fr::FR, source),
+            Language::De => find(de::DE, source),
+            Language::Es => find(es::ES, source),
+        }
+    }
+}
 
 /// Translations of the strings that only exist in the GTK version.  The
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
@@ -468,8 +573,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "SEVENZIP_GUI_BINARY 覆盖引擎查找的结果。",
     ),
     (
-        "ZS_LANG (en, zh_CN) overrides the language of the settings.",
-        "ZS_LANG（en、zh_CN）覆盖设置里的界面语言。",
+        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es) overrides the language of the settings.",
+        "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es）覆盖设置里的界面语言。",
     ),
     (
         "XDG_CONFIG_HOME moves the settings away from ~/.config.",
@@ -502,8 +607,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     ("The language", "界面语言"),
     (
-        "Tools > Options > Language switches between English and Simplified Chinese; the program restarts itself to apply the change.",
-        "“工具 > 选项 > 语言”在英文与简体中文之间切换；程序会自动重启以让更改生效。",
+        "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German and Spanish; the program restarts itself to apply the change.",
+        "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语；程序会自动重启以让更改生效。",
     ),
     ("About 7-Zip", "关于 7-Zip"),
     (
@@ -595,34 +700,37 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.
 ///
-/// `ZS_LANG=zh_CN` forces a language whatever the settings say; next is
+/// `ZS_LANG=zh_TW` forces a language whatever the settings say; next is
 /// what the user chose in the Options dialog; with nothing chosen the
-/// locale decides - anything starting with `zh` means Simplified
-/// Chinese.  The program calls [`init`] before building any window, so
-/// the setting in the config is what the interface speaks.
+/// locale decides.  The program calls [`init`] before building any
+/// window, so the setting in the config is what the interface speaks.
 pub fn init(configured: &str) {
     LANGUAGE.get_or_init(|| {
-        pick(
+        Language::from_code(&pick(
             std::env::var("ZS_LANG").ok().as_deref(),
             configured,
             &locale_language(),
-        )
+        ))
     });
 }
 
-/// The language in use - or the one the locale implies before [`init`]
-/// ran, for callers that never see the settings.
+/// The code of the language in use - or the one the locale implies
+/// before [`init`] ran, for callers that never see the settings.
 pub fn language() -> &'static str {
-    LANGUAGE
-        .get_or_init(|| pick(None, "", &locale_language()))
-        .as_str()
+    current().code()
 }
 
-/// The first non-empty candidate decides.
+/// The language in use.
+pub fn current() -> Language {
+    *LANGUAGE.get_or_init(|| Language::from_code(&pick(None, "", &locale_language())))
+}
+
+/// The first non-empty candidate decides; its name is normalized to the
+/// code of a known language, so `de_DE.UTF-8` becomes `de`.
 fn pick(forced: Option<&str>, configured: &str, locale: &str) -> String {
     for candidate in [forced.unwrap_or(""), configured, locale] {
         if !candidate.is_empty() {
-            return candidate.to_string();
+            return Language::from_code(candidate).code().to_string();
         }
     }
     String::from("en")
@@ -640,41 +748,29 @@ fn locale_language() -> String {
     String::new()
 }
 
-/// Whether two language names mean the same interface language: the
-/// translation is either Chinese or everything else.
+/// Whether two language names mean the same interface language; an
+/// unknown name means English.
 pub fn same_language(a: &str, b: &str) -> bool {
-    let chinese = |name: &str| name.to_ascii_lowercase().starts_with("zh");
-    chinese(a) == chinese(b)
-}
-
-/// True when the interface should be shown in Simplified Chinese.
-fn is_chinese() -> bool {
-    language().to_ascii_lowercase().starts_with("zh")
+    Language::from_code(a) == Language::from_code(b)
 }
 
 /// Pins the interface language, overriding the environment.  Called
 /// once at start-up when the settings name a language; the first call
 /// wins, so it must run before any text is built.
 pub fn set_language(language: &str) {
-    let _ = LANGUAGE.set(language.to_string());
+    let _ = LANGUAGE.set(Language::from_code(language));
 }
 
 /// The translation of `source`, or `source` itself when there is none.
 ///
 /// Source text is English and is used as the key, exactly like `tr()` in
-/// the Qt version, so the two interfaces can share one catalog.
+/// the Qt version, so the interfaces and the catalogs share one set of
+/// keys.  A missing entry falls back to English.
 pub fn t(source: &str) -> String {
-    if !is_chinese() {
-        return source.to_string();
-    }
-    for table in [EXTRA_ZH_CN, zh_cn::ZH_CN] {
-        for (key, value) in table {
-            if *key == source {
-                return (*value).to_string();
-            }
-        }
-    }
-    source.to_string()
+    current()
+        .lookup(source)
+        .map(str::to_string)
+        .unwrap_or_else(|| source.to_string())
 }
 
 /// Replaces the `%1`, `%2`, ... placeholders the way Qt's `arg()` does.
@@ -691,14 +787,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn english_returns_the_source() {
-        // The tests run without ZS_LANG, so the language follows the
-        // environment; assert the lookup itself is sound.
-        let translated = t("Up One Level");
-        assert!(!translated.is_empty());
-    }
-
-    #[test]
     fn format_fills_the_placeholders() {
         let result = format("%1 item(s) to %2", &["3", "/tmp"]);
         assert!(!result.contains("%1"), "{result}");
@@ -709,8 +797,8 @@ mod tests {
 
     #[test]
     fn known_strings_are_translated() {
-        assert_eq!(t("Theme"), "主题");
-        assert_eq!(t("Read this"), "Read this"); // unknown falls back
+        assert_eq!(Language::ZhCn.lookup("Theme"), Some("主题"));
+        assert_eq!(Language::ZhCn.lookup("Read this"), None); // unknown falls back
     }
 
     #[test]
@@ -721,6 +809,66 @@ mod tests {
             assert!(key.len() <= previous, "table is not sorted: {key}");
             previous = key.len();
         }
+    }
+
+    #[test]
+    fn every_language_covers_the_catalog() {
+        for language in [
+            Language::ZhHk,
+            Language::ZhTw,
+            Language::Fr,
+            Language::De,
+            Language::Es,
+        ] {
+            for &(key, _) in EXTRA_ZH_CN.iter().chain(zh_cn::ZH_CN.iter()) {
+                assert!(
+                    language.lookup(key).is_some(),
+                    "{} has no translation for {key:?}",
+                    language.code()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn translations_keep_the_placeholders() {
+        for language in [
+            Language::ZhHk,
+            Language::ZhTw,
+            Language::Fr,
+            Language::De,
+            Language::Es,
+        ] {
+            for &(key, _) in EXTRA_ZH_CN.iter().chain(zh_cn::ZH_CN.iter()) {
+                let value = language.lookup(key).unwrap_or_else(|| {
+                    panic!("{} has no translation for {key:?}", language.code())
+                });
+                assert_eq!(
+                    placeholders(key),
+                    placeholders(value),
+                    "{} changes the placeholders of {key:?}: {value:?}",
+                    language.code()
+                );
+            }
+        }
+    }
+
+    /// The `%1`, `%2`, ... placeholders of a string, sorted.
+    fn placeholders(text: &str) -> Vec<&str> {
+        let mut found = Vec::new();
+        let mut rest = text;
+        while let Some(start) = rest.find('%') {
+            let after = &rest[start + 1..];
+            let end = after
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(after.len());
+            if end > 0 {
+                found.push(&rest[start..start + 1 + end]);
+            }
+            rest = &after[end..];
+        }
+        found.sort_unstable();
+        found
     }
 
     #[test]
@@ -741,9 +889,30 @@ mod tests {
     }
 
     #[test]
-    fn zh_cn_and_zh_mean_the_same_interface() {
+    fn language_codes_round_trip() {
+        for language in Language::ALL {
+            assert_eq!(Language::from_code(language.code()), language);
+        }
+    }
+
+    #[test]
+    fn locales_map_to_languages() {
+        assert_eq!(Language::from_code("zh_TW"), Language::ZhTw);
+        assert_eq!(Language::from_code("zh-Hant-HK"), Language::ZhHk);
+        assert_eq!(Language::from_code("zh_SG"), Language::ZhCn);
+        assert_eq!(Language::from_code("fr_CA"), Language::Fr);
+        assert_eq!(Language::from_code("de_DE.UTF-8"), Language::De);
+        assert_eq!(Language::from_code("es_MX"), Language::Es);
+        assert_eq!(Language::from_code("en_GB"), Language::En);
+        assert_eq!(Language::from_code(""), Language::En);
+    }
+
+    #[test]
+    fn chinese_variants_are_different_languages() {
         assert!(same_language("zh_CN", "zh"));
         assert!(same_language("en", "en_US"));
         assert!(!same_language("en", "zh_CN"));
+        assert!(!same_language("zh_CN", "zh_TW"));
+        assert!(!same_language("zh_HK", "zh_TW"));
     }
 }

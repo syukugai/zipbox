@@ -8,48 +8,88 @@ Icon=package-x-generic
 
 [Desktop Action open]
 Name=Open archive
+Name[de]=Archiv öffnen
+Name[es]=Abrir archivo comprimido
+Name[fr]=Ouvrir l'archive
+Name[zh_HK]=開啟壓縮檔
+Name[zh_TW]=開啟壓縮檔
 Name[zh_CN]=打开压缩包
 Icon=document-open
 Exec=@BINARY@ --menu --open %F
 
 [Desktop Action extractHere]
 Name=Extract Here
+Name[de]=Hier entpacken
+Name[es]=Extraer aquí
+Name[fr]=Extraire ici
+Name[zh_HK]=解壓縮到目前資料夾
+Name[zh_TW]=解壓縮到目前資料夾
 Name[zh_CN]=解压到当前文件夹
 Icon=archive-extract
 Exec=@BINARY@ --menu --extract-here %F
 
 [Desktop Action extractToName]
 Name=Extract to folder
+Name[de]=In Ordner entpacken
+Name[es]=Extraer en una carpeta
+Name[fr]=Extraire dans un dossier
+Name[zh_HK]=解壓縮到資料夾
+Name[zh_TW]=解壓縮到資料夾
 Name[zh_CN]=解压到同名文件夹
 Icon=folder-open
 Exec=@BINARY@ --menu --extract-to-name %F
 
 [Desktop Action extractDialog]
 Name=Extract files...
+Name[de]=Dateien entpacken…
+Name[es]=Extraer archivos…
+Name[fr]=Extraire des fichiers…
+Name[zh_HK]=解壓縮檔案…
+Name[zh_TW]=解壓縮檔案…
 Name[zh_CN]=解压文件...
 Icon=archive-extract
 Exec=@BINARY@ --menu --extract-dialog %F
 
 [Desktop Action test]
 Name=Test archive
+Name[de]=Archiv testen
+Name[es]=Probar archivo comprimido
+Name[fr]=Tester l'archive
+Name[zh_HK]=測試壓縮檔
+Name[zh_TW]=測試壓縮檔
 Name[zh_CN]=测试压缩包
 Icon=dialog-information
 Exec=@BINARY@ --menu --test %F
 
 [Desktop Action addDialog]
 Name=Add to archive...
+Name[de]=Zum Archiv hinzufügen…
+Name[es]=Añadir a archivo comprimido…
+Name[fr]=Ajouter à l'archive…
+Name[zh_HK]=加入壓縮檔…
+Name[zh_TW]=加入壓縮檔…
 Name[zh_CN]=添加到压缩包...
 Icon=package-x-generic
 Exec=@BINARY@ --menu --add-dialog %F
 
 [Desktop Action addQuick7z]
 Name=Add to archive.7z
+Name[de]=Zum Archiv.7z hinzufügen
+Name[es]=Añadir a archivo comprimido.7z
+Name[fr]=Ajouter à l'archive.7z
+Name[zh_HK]=加入壓縮檔.7z
+Name[zh_TW]=加入壓縮檔.7z
 Name[zh_CN]=添加到压缩包.7z
 Icon=package-x-generic
 Exec=@BINARY@ --menu --add-quick 7z %F
 
 [Desktop Action addQuickZip]
 Name=Add to archive.zip
+Name[de]=Zum Archiv.zip hinzufügen
+Name[es]=Añadir a archivo comprimido.zip
+Name[fr]=Ajouter à l'archive.zip
+Name[zh_HK]=加入壓縮檔.zip
+Name[zh_TW]=加入壓縮檔.zip
 Name[zh_CN]=添加到压缩包.zip
 Icon=package-x-generic
 Exec=@BINARY@ --menu --add-quick zip %F
