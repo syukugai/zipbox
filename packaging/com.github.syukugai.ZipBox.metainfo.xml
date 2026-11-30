@@ -58,6 +58,13 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.1" date="2026-12-01">
+      <description>
+        <p>New interface languages: Russian, Japanese, Korean, Polish, Portuguese and Dutch.</p>
+        <p>The benchmark window opens immediately and streams the report; Delete Temporary Files cleans zipbox's own temporary folders.</p>
+        <p>Safer menus: the ".." entry can no longer rename, copy or move the parent folder, and unimplemented entries no longer appear.</p>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-11-28">
       <description>
         <p>New interface languages: French, German, Spanish and Traditional Chinese (Hong Kong and Taiwan).</p>
