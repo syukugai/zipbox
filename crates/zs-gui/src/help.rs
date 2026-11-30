@@ -400,7 +400,7 @@ fn command_line() -> Page {
     page.heading("Environment");
     page.bullet("SEVENZIP_GUI_BINARY overrides the engine the search finds.");
     page.bullet(
-        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es) overrides the language of the settings.",
+        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru) overrides the language of the settings.",
     );
     page.bullet("XDG_CONFIG_HOME moves the settings away from ~/.config.");
     page
