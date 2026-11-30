@@ -54,6 +54,8 @@ pub enum JobResult {
     },
     /// The file viewer finished reading a file.
     Viewed { title: String, content: String },
+    /// The benchmark finished (or was stopped).
+    BenchmarkDone { cancelled: bool },
     /// Progress of the running command.
     Progress { percent: i32, file: String },
     /// Something failed; the caller decides whether to ask for a password.

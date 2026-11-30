@@ -645,6 +645,144 @@ pub fn show_viewer(parent: &gtk4::ApplicationWindow, title: &str, content: &str)
     dialog.present();
 }
 
+/// The live benchmark window: it opens before the first measurement and
+/// keeps the report, the progress and the Stop button of the run.
+pub struct BenchmarkView {
+    pub window: gtk4::Window,
+    pub buffer: gtk4::TextBuffer,
+    pub text: gtk4::TextView,
+    pub progress: gtk4::ProgressBar,
+    pub stop: gtk4::Button,
+    /// True while the benchmark job is running; closing the window then
+    /// cancels the engine process.
+    pub running: std::cell::Cell<bool>,
+}
+
+impl BenchmarkView {
+    /// Clear the previous run and show the window again.
+    pub fn reset(&self) {
+        self.buffer.set_text("");
+        self.set_percent(0);
+        self.stop.set_sensitive(true);
+        self.running.set(true);
+        self.window.present();
+    }
+
+    /// Append one finished dictionary block and keep the view at the end.
+    pub fn append(&self, text: &str) {
+        let mut end = self.buffer.end_iter();
+        self.buffer.insert(&mut end, text);
+        // The new lines reach the scroll adjustment only after the next
+        // layout; scrolling now would clamp to the old bottom.
+        let view = self.text.clone();
+        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+            let mut end = view.buffer().end_iter();
+            view.scroll_to_iter(&mut end, 0.0, true, 0.0, 1.0);
+        });
+    }
+
+    pub fn set_percent(&self, percent: i32) {
+        let percent = percent.clamp(0, 100);
+        self.progress.set_fraction(percent as f64 / 100.0);
+        self.progress.set_text(Some(&format!("{percent}%")));
+    }
+
+    /// The job is over: Stop goes quiet and the window stays for reading.
+    pub fn finish(&self, cancelled: bool) {
+        self.stop.set_sensitive(false);
+        self.running.set(false);
+        if cancelled {
+            self.append(&format!("\n{}\n", t("Operation cancelled.")));
+        } else {
+            self.set_percent(100);
+        }
+    }
+}
+
+/// Opens the benchmark window immediately.  The caller starts the job and
+/// feeds the blocks through the messages, so the run never waits for the
+/// window to appear.
+pub fn show_benchmark(
+    parent: &gtk4::ApplicationWindow,
+    sender: ComponentSender<AppModel>,
+) -> BenchmarkView {
+    let window = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Benchmark"))
+        .default_width(760)
+        .default_height(560)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    outer.set_margin_top(10);
+    outer.set_margin_bottom(10);
+    outer.set_margin_start(10);
+    outer.set_margin_end(10);
+
+    let progress = gtk4::ProgressBar::new();
+    progress.set_show_text(true);
+    progress.set_fraction(0.0);
+    progress.set_text(Some("0%"));
+    outer.append(&progress);
+
+    let text = gtk4::TextView::new();
+    text.set_editable(false);
+    text.set_monospace(true);
+    text.set_cursor_visible(false);
+    let buffer = text.buffer();
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_vexpand(true);
+    scroll.set_child(Some(&text));
+    outer.append(&scroll);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let stop = gtk4::Button::with_label(&t("Stop"));
+    let close = gtk4::Button::with_label(&t("Close"));
+    buttons.append(&stop);
+    buttons.append(&close);
+    outer.append(&buttons);
+
+    window.set_child(Some(&outer));
+    window.set_default_widget(Some(&close));
+
+    {
+        let sender = sender.clone();
+        stop.connect_clicked(move |button| {
+            button.set_sensitive(false);
+            sender.input(Msg::BenchmarkStop);
+        });
+    }
+    {
+        let weak = window.downgrade();
+        close.connect_clicked(move |_| {
+            if let Some(window) = weak.upgrade() {
+                window.close();
+            }
+        });
+    }
+    {
+        let sender = sender.clone();
+        window.connect_close_request(move |_| {
+            sender.input(Msg::BenchmarkWindowClosed);
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+    escape_closes(&window);
+
+    let view = BenchmarkView {
+        window,
+        buffer,
+        text,
+        progress,
+        stop,
+        running: std::cell::Cell::new(false),
+    };
+    view.reset();
+    view
+}
+
 /// The modal report of a failed operation (the extraction window of
 /// 7zFM keeps its errors in the window; here they wait until the work is
 /// over and then stand in front of the main window until dismissed).

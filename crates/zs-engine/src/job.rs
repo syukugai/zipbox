@@ -270,11 +270,40 @@ impl Engine {
         Ok(output)
     }
 
-    /// `b` - the built-in benchmark.  The report is plain text, the way
-    /// 7-Zip prints it (sizes, MIPS and timings).
-    pub fn benchmark(&self, cancel: &CancelToken) -> Result<CommandOutput, EngineError> {
-        let args = [OsString::from("b")];
-        let output = self.run_cancellable(None, &args, cancel, &mut |_| {})?;
+    /// `b` - the built-in benchmark, streaming its output as 7-Zip writes
+    /// it.  The CLI buffers stdout when it is a pipe, so the run goes
+    /// through `stdbuf -oL` when that helper is available; without it the
+    /// same command still runs, only the report arrives at the end.
+    pub fn benchmark(
+        &self,
+        cancel: &CancelToken,
+        on_stdout: &mut dyn FnMut(&[u8]),
+    ) -> Result<CommandOutput, EngineError> {
+        let stdbuf_args = [
+            OsString::from("-oL"),
+            self.path.clone().into_os_string(),
+            OsString::from("b"),
+        ];
+        let direct_args = [OsString::from("b")];
+        let output = match self.run_cancellable_program(
+            Path::new("stdbuf"),
+            None,
+            &stdbuf_args,
+            cancel,
+            on_stdout,
+        ) {
+            Ok(output) if output.exit_code == 0 => output,
+            // 125/126/127 mean stdbuf itself could not start 7-Zip; the
+            // benchmark may still run without it.
+            Ok(output) if matches!(output.exit_code, 125 | 126 | 127) => {
+                self.run_cancellable(None, &direct_args, cancel, on_stdout)?
+            }
+            Ok(output) => output,
+            Err(EngineError::StartFailed(_)) => {
+                self.run_cancellable(None, &direct_args, cancel, on_stdout)?
+            }
+            Err(error) => return Err(error),
+        };
         ensure_success(&output)?;
         Ok(output)
     }
@@ -331,7 +360,18 @@ impl Engine {
         cancel: &CancelToken,
         on_stdout: &mut dyn FnMut(&[u8]),
     ) -> Result<CommandOutput, EngineError> {
-        let mut command = Command::new(&self.path);
+        self.run_cancellable_program(&self.path, working_dir, args, cancel, on_stdout)
+    }
+
+    fn run_cancellable_program(
+        &self,
+        program: &Path,
+        working_dir: Option<&Path>,
+        args: &[OsString],
+        cancel: &CancelToken,
+        on_stdout: &mut dyn FnMut(&[u8]),
+    ) -> Result<CommandOutput, EngineError> {
+        let mut command = Command::new(program);
         command
             .args(args)
             // Relative item names resolve against this directory.

@@ -242,6 +242,16 @@ pub enum Msg {
     SaveConfig,
     /// Tools ▸ Delete Temporary Files: the user confirmed.
     DeleteTemporaryFiles,
+    /// A chunk of the benchmark report: append `text` and move the
+    /// progress bar to `percent`.
+    BenchmarkChunk {
+        text: String,
+        percent: i32,
+    },
+    /// The Stop button of the benchmark window.
+    BenchmarkStop,
+    /// The benchmark window was closed (running or not).
+    BenchmarkWindowClosed,
 
     OpenSelected,
     AskPassword(Box<PasswordRequest>),
@@ -364,6 +374,8 @@ pub struct AppModel {
     pending_select: std::cell::RefCell<Option<SelectOp>>,
     /// Stops the running engine command (the progress window's Cancel).
     cancel: Option<zs_engine::job::CancelToken>,
+    /// The live benchmark window, while it is open.
+    benchmark: Option<dialogs::BenchmarkView>,
     /// When the running command started, for the progress window.
     started: Option<std::time::Instant>,
     /// The editor F4 opens files with; empty = the default application.
@@ -984,6 +996,13 @@ impl AppModel {
                 sender.input(Msg::Viewed { title, content });
             }
 
+            JobResult::BenchmarkDone { cancelled } => {
+                if let Some(view) = &self.benchmark {
+                    view.finish(cancelled);
+                }
+                self.set_status(t("Ready"));
+            }
+
             JobResult::Progress { percent, file } => {
                 self.set_status(format!("{percent}%  {file}"));
                 if self.started.is_none() {
@@ -1154,6 +1173,7 @@ impl Component for AppModel {
             auto_refresh: false,
             pending_select: std::cell::RefCell::new(None),
             cancel: None,
+            benchmark: None,
             started: None,
             editor: String::new(),
             work_dir: String::new(),
@@ -1574,34 +1594,65 @@ impl Component for AppModel {
                         self.set_status(t("7-Zip engine not found"));
                         return;
                     };
-                    if self.cancel.is_some() {
+                    if self.cancel.is_some()
+                        || self
+                            .benchmark
+                            .as_ref()
+                            .is_some_and(|view| view.running.get())
+                    {
                         self.set_status(t("Wait for the current operation to finish"));
                         return;
                     }
-                    let title = t("Benchmark");
-                    let context = t("Benchmark");
+                    // The window is on screen before the first measurement
+                    // starts.  The report is fed to it line by line; the
+                    // four dict rows move the bar in quarters.
+                    match &self.benchmark {
+                        Some(view) => view.reset(),
+                        None => {
+                            self.benchmark = Some(dialogs::show_benchmark(root, sender.clone()))
+                        }
+                    }
+                    let ui = sender.clone();
                     self.set_status(t("Running benchmark..."));
-                    self.cancel =
-                        Some(jobs::spawn(
-                            notifier(&sender),
-                            move |_progress, cancel| match engine.benchmark(cancel) {
-                                Ok(output) => {
-                                    let mut content = output.stdout;
-                                    if !output.stderr.trim().is_empty() {
-                                        if !content.is_empty() && !content.ends_with('\n') {
-                                            content.push('\n');
-                                        }
-                                        content.push_str(&output.stderr);
+                    self.cancel = Some(jobs::spawn(notifier(&sender), move |_progress, cancel| {
+                        let mut pending = String::new();
+                        let mut seen = [false; 4];
+                        let mut percent = 0;
+                        let mut on_output = |chunk: &[u8]| {
+                            let piece = String::from_utf8_lossy(chunk).into_owned();
+                            pending.push_str(&piece);
+                            while let Some(end) = pending.find('\n') {
+                                let line: String = pending[..end].to_string();
+                                pending.drain(..=end);
+                                for (index, prefix) in
+                                    ["22:", "23:", "24:", "25:"].iter().enumerate()
+                                {
+                                    if line.trim_start().starts_with(prefix) {
+                                        seen[index] = true;
                                     }
-                                    JobResult::Viewed { title, content }
                                 }
-                                Err(error) => JobResult::Failed {
-                                    error,
-                                    context,
-                                    extract: false,
-                                },
-                            },
-                        ));
+                            }
+                            let done = seen.iter().filter(|seen| **seen).count() as i32;
+                            percent = done * 100 / 4;
+                            ui.input(Msg::BenchmarkChunk {
+                                text: piece,
+                                percent,
+                            });
+                        };
+                        match engine.benchmark(cancel, &mut on_output) {
+                            Ok(_) => JobResult::BenchmarkDone { cancelled: false },
+                            Err(zs_engine::EngineError::Cancelled) => {
+                                JobResult::BenchmarkDone { cancelled: true }
+                            }
+                            Err(error) => {
+                                ui.input(Msg::BenchmarkChunk {
+                                    text: format!("\n{error}\n"),
+                                    percent,
+                                });
+                                JobResult::BenchmarkDone { cancelled: false }
+                            }
+                        }
+                    }));
                 }
                 Command::TempDir => {
                     if self.cancel.is_some() {
@@ -2445,6 +2496,40 @@ impl Component for AppModel {
                     token.cancel();
                     self.set_status(t("Cancelling..."));
                 }
+            }
+
+            Msg::BenchmarkChunk { text, percent } => {
+                if let Some(view) = &self.benchmark {
+                    view.append(&text);
+                    view.set_percent(percent);
+                }
+            }
+            Msg::BenchmarkStop => {
+                if let Some(view) = &self.benchmark {
+                    if view.running.get() {
+                        view.stop.set_sensitive(false);
+                        // Keep the token: the window stays busy until the
+                        // worker reports that the process is gone, so a
+                        // second benchmark cannot overlap it.
+                        if let Some(token) = &self.cancel {
+                            token.cancel();
+                        }
+                        self.set_status(t("Cancelling..."));
+                    }
+                }
+            }
+            Msg::BenchmarkWindowClosed => {
+                let running = self
+                    .benchmark
+                    .as_ref()
+                    .is_some_and(|view| view.running.get());
+                if running {
+                    if let Some(token) = &self.cancel {
+                        token.cancel();
+                    }
+                    self.set_status(t("Cancelling..."));
+                }
+                self.benchmark = None;
             }
 
             Msg::CreateFolder(name) => {
