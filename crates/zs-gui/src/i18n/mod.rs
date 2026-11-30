@@ -11,6 +11,9 @@ pub mod es;
 pub mod fr;
 pub mod ja;
 pub mod ko;
+pub mod nl;
+pub mod pl;
+pub mod pt;
 pub mod ru;
 pub mod zh_cn;
 pub mod zh_hk;
@@ -33,11 +36,14 @@ pub enum Language {
     Ru,
     Ja,
     Ko,
+    Pl,
+    Pt,
+    Nl,
 }
 
 impl Language {
     /// Every language, in menu order.
-    pub const ALL: [Language; 10] = [
+    pub const ALL: [Language; 13] = [
         Language::En,
         Language::ZhCn,
         Language::ZhHk,
@@ -48,6 +54,9 @@ impl Language {
         Language::Ru,
         Language::Ja,
         Language::Ko,
+        Language::Pl,
+        Language::Pt,
+        Language::Nl,
     ];
 
     /// The code stored in the settings and understood by `ZS_LANG`.
@@ -63,6 +72,9 @@ impl Language {
             Language::Ru => "ru",
             Language::Ja => "ja",
             Language::Ko => "ko",
+            Language::Pl => "pl",
+            Language::Pt => "pt",
+            Language::Nl => "nl",
         }
     }
 
@@ -79,6 +91,9 @@ impl Language {
             Language::Ru => "Русский",
             Language::Ja => "日本語",
             Language::Ko => "한국어",
+            Language::Pl => "Polski",
+            Language::Pt => "Português",
+            Language::Nl => "Nederlands",
         }
     }
 
@@ -114,6 +129,15 @@ impl Language {
         if name.starts_with("ko") {
             return Language::Ko;
         }
+        if name.starts_with("pl") {
+            return Language::Pl;
+        }
+        if name.starts_with("pt") {
+            return Language::Pt;
+        }
+        if name.starts_with("nl") {
+            return Language::Nl;
+        }
         Language::En
     }
 
@@ -139,6 +163,9 @@ impl Language {
             Language::Ru => find(ru::RU, source),
             Language::Ja => find(ja::JA, source),
             Language::Ko => find(ko::KO, source),
+            Language::Pl => find(pl::PL, source),
+            Language::Pt => find(pt::PT, source),
+            Language::Nl => find(nl::NL, source),
         }
     }
 }
@@ -604,8 +631,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "SEVENZIP_GUI_BINARY 覆盖引擎查找的结果。",
     ),
     (
-        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja, ko) overrides the language of the settings.",
-        "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es、ru、ja、ko）覆盖设置里的界面语言。",
+        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja, ko, pl, pt, nl) overrides the language of the settings.",
+        "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es、ru、ja、ko、pl、pt、nl）覆盖设置里的界面语言。",
     ),
     (
         "XDG_CONFIG_HOME moves the settings away from ~/.config.",
@@ -638,8 +665,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     ("The language", "界面语言"),
     (
-        "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German, Spanish, Russian, Japanese and Korean; the program restarts itself to apply the change.",
-        "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语、俄语、日语、韩语；程序会自动重启以让更改生效。",
+        "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German, Spanish, Russian, Japanese, Korean, Polish, Portuguese and Dutch; the program restarts itself to apply the change.",
+        "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语、俄语、日语、韩语、波兰语、葡萄牙语和荷兰语；程序会自动重启以让更改生效。",
     ),
     ("About 7-Zip", "关于 7-Zip"),
     (
@@ -853,6 +880,9 @@ mod tests {
             Language::Ru,
             Language::Ja,
             Language::Ko,
+            Language::Pl,
+            Language::Pt,
+            Language::Nl,
         ] {
             for &(key, _) in EXTRA_ZH_CN.iter().chain(zh_cn::ZH_CN.iter()) {
                 assert!(
@@ -875,6 +905,9 @@ mod tests {
             Language::Ru,
             Language::Ja,
             Language::Ko,
+            Language::Pl,
+            Language::Pt,
+            Language::Nl,
         ] {
             for &(key, _) in EXTRA_ZH_CN.iter().chain(zh_cn::ZH_CN.iter()) {
                 let value = language.lookup(key).unwrap_or_else(|| {
@@ -946,6 +979,12 @@ mod tests {
         assert_eq!(Language::from_code("ja-JP.UTF-8"), Language::Ja);
         assert_eq!(Language::from_code("ko_KR"), Language::Ko);
         assert_eq!(Language::from_code("ko-KR.UTF-8"), Language::Ko);
+        assert_eq!(Language::from_code("pl_PL"), Language::Pl);
+        assert_eq!(Language::from_code("pl-PL.UTF-8"), Language::Pl);
+        assert_eq!(Language::from_code("pt_BR"), Language::Pt);
+        assert_eq!(Language::from_code("pt-PT.UTF-8"), Language::Pt);
+        assert_eq!(Language::from_code("nl_NL"), Language::Nl);
+        assert_eq!(Language::from_code("nl-BE.UTF-8"), Language::Nl);
         assert_eq!(Language::from_code("en_GB"), Language::En);
         assert_eq!(Language::from_code(""), Language::En);
     }

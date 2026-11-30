@@ -21,7 +21,7 @@ compression engine is the official 7-Zip command line tool.
 - 扁平视图、显示隐藏文件、自动刷新、`..` 上级项、工具栏可配置
 - 收藏夹 10 个位置（`Alt+0`…`Alt+9` 打开，`Alt+Shift+0`…`Alt+Shift+9` 存入）
 - 明 / 暗主题切换（标题栏右侧按钮）
-- 界面语言：英文 / 简体中文 / 繁体中文（香港、台湾）/ 法语 / 德语 / 西班牙语 / 俄语 / 日语 / 韩语，
+- 界面语言：英文 / 简体中文 / 繁体中文（香港、台湾）/ 法语 / 德语 / 西班牙语 / 俄语 / 日语 / 韩语 / 波兰语 / 葡萄牙语 / 荷兰语，
   切换后程序自动重启生效
 - 在线更新：`帮助 > 检查更新...` 读取 Gitee 上的最新发行版，有新版时显示发行说明并可
   下载安装（窗口居中，`重新检查` 可原地再查一次）；启动时每天最多检查一次，可在
@@ -238,7 +238,7 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 环境变量：
 
 - `SEVENZIP_GUI_BINARY` —— 指定 7-Zip 可执行文件，跳过自动查找
-- `ZS_LANG` —— `en` / `zh_CN` / `zh_HK` / `zh_TW` / `fr` / `de` / `es`，覆盖设置里的语言
+- `ZS_LANG` —— `en` / `zh_CN` / `zh_HK` / `zh_TW` / `fr` / `de` / `es` / `ru` / `ja` / `ko` / `pl` / `pt` / `nl`，覆盖设置里的语言
 - `XDG_CONFIG_HOME` —— 设置目录
 
 升级自 1.x（`7zipshell`）时，首次启动会自动读取旧的
