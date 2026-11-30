@@ -252,7 +252,7 @@ P1 一并修掉的历史问题：
    （"Trying to invoke action without arguments, but action expects parameter"），
    所以 F9 绑到无参数的 `win.k-two-panels`；状态以模型为准统一同步。
 5. **底部消息行**是 Linux 版补充（7zFM 用弹窗报告），不占用面板状态栏。
-6. 工具栏默认显示按钮文字（Windows 默认只有图标 + tooltip），可关闭。
+6. 工具栏默认只有图标 + tooltip（与 Windows 一致），可在「显示按钮文字」中开启。
 
 ---
 

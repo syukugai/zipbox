@@ -51,7 +51,7 @@ impl Default for Config {
             toolbar_archive: true,
             toolbar_standard: true,
             toolbar_large: false,
-            toolbar_text: true,
+            toolbar_text: false,
             show_path_bar: true,
             view_mode_left: 3,
             view_mode_right: 3,

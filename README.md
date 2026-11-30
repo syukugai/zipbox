@@ -225,7 +225,7 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 | `sort_left` / `sort_right` | `0` | 0 名称、1 类型、2 日期、3 大小、4 不排序 |
 | `sort_asc_left` / `sort_asc_right` | `true` | 升序 |
 | `toolbar_archive` / `toolbar_standard` | `true` | 工具栏组 |
-| `toolbar_large` / `toolbar_text` | `false` / `true` | 大按钮 / 按钮文字 |
+| `toolbar_large` / `toolbar_text` | `false` / `false` | 大按钮 / 按钮文字 |
 | `show_path_bar` / `show_parent` | `true` | 地址栏 / `..` 项 |
 | `timestamp_level` | `1` | 时间戳精度 0–4 |
 | `timestamp_utc` | `false` | 显示 UTC 时间 |

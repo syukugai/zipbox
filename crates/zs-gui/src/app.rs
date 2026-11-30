@@ -1137,7 +1137,7 @@ impl Component for AppModel {
             show_archive_toolbar: true,
             show_standard_toolbar: true,
             large_buttons: false,
-            show_button_text: true,
+            show_button_text: false,
             show_path_bar: true,
             flat: false,
             auto_refresh: false,
