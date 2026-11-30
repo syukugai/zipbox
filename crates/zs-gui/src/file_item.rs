@@ -145,7 +145,10 @@ pub fn extension_of(name: &str) -> String {
 /// a real folder, so it has no icon at all.
 pub fn icon_name(name: &str, is_dir: bool, is_parent: bool) -> Option<&'static str> {
     if is_parent {
-        return None;
+        // The ".." row is a folder too; the name already says where it
+        // goes, and a real folder icon looks better than the empty cell
+        // the row used to have.
+        return Some("folder");
     }
     if is_dir {
         return Some("folder");
@@ -336,6 +339,16 @@ mod tests {
         assert_eq!(natural_cmp("a", "a"), Equal);
         assert_eq!(natural_cmp("a1b", "a1c"), Less);
         assert_eq!(natural_cmp("x9", "x10"), Less);
+    }
+
+    #[test]
+    fn the_parent_row_gets_a_folder_icon() {
+        assert_eq!(icon_name("..", true, true), Some("folder"));
+        assert_eq!(icon_name("folder", true, false), Some("folder"));
+        assert_eq!(
+            icon_name("photo.png", false, false),
+            Some("image-x-generic")
+        );
     }
 
     #[test]
