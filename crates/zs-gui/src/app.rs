@@ -3189,6 +3189,22 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
         let image = gtk::Image::new();
         image.set_pixel_size(if large { 48 } else { 24 });
 
+        // The ".." row is a folder that walks up: the same folder icon
+        // with a small upward badge says where it goes.
+        let badge = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+        badge.add_css_class("parent-badge");
+        badge.set_halign(gtk::Align::End);
+        badge.set_valign(gtk::Align::End);
+        badge.set_margin_end(if large { 4 } else { 1 });
+        badge.set_margin_bottom(if large { 3 } else { 1 });
+        badge.set_visible(false);
+        let arrow = gtk::Image::from_icon_name("go-up-symbolic");
+        arrow.set_pixel_size(if large { 12 } else { 8 });
+        badge.append(&arrow);
+        let icon = gtk::Overlay::new();
+        icon.set_child(Some(&image));
+        icon.add_overlay(&badge);
+
         let label = gtk::Label::new(None);
         label.set_ellipsize(pango::EllipsizeMode::End);
         if large {
@@ -3217,7 +3233,7 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
         inner.set_margin_bottom(6);
         inner.set_margin_start(6);
         inner.set_margin_end(6);
-        inner.append(&image);
+        inner.append(&icon);
         inner.append(&label);
 
         // The cell itself has no margins and fills the grid cell, so a
@@ -3251,17 +3267,29 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
         let Some(inner) = cell.first_child().and_downcast::<gtk::Box>() else {
             return;
         };
-        let (Some(image), Some(label)) = (
-            inner.first_child().and_downcast::<gtk::Image>(),
+        let (Some(icon), Some(label)) = (
+            inner.first_child().and_downcast::<gtk::Overlay>(),
             inner.last_child().and_downcast::<gtk::Label>(),
         ) else {
             return;
+        };
+        let Some(image) = icon.child().and_downcast::<gtk::Image>() else {
+            return;
+        };
+        let badge = {
+            let children = icon.observe_children();
+            (0..children.n_items())
+                .filter_map(|index| children.item(index).and_downcast::<gtk::Widget>())
+                .find(|widget| widget.has_css_class("parent-badge"))
         };
         image.set_icon_name(crate::file_item::icon_name(
             &entry.name(),
             entry.is_dir(),
             entry.is_parent(),
         ));
+        if let Some(badge) = badge {
+            badge.set_visible(entry.is_parent());
+        }
         label.set_text(&entry.name());
         // A truncated name is still readable on hover.  The grid's
         // pick lands on the cell wrapper, so the wrapper gets the text
@@ -3949,7 +3977,14 @@ fn build(
              background: none;\n\
              border-radius: 4px;\n\
          }\n\
-         .menubar-button:hover { background-color: alpha(currentColor, 0.10); }",
+         .menubar-button:hover { background-color: alpha(currentColor, 0.10); }\n\
+         .parent-badge {\n\
+             background-color: rgba(255, 255, 255, 0.92);\n\
+             border-radius: 999px;\n\
+             padding: 1px;\n\
+             color: #1c1c1c;\n\
+             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);\n\
+         }",
     );
     if let Some(display) = gtk4::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
