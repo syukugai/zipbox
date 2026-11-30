@@ -270,6 +270,15 @@ impl Engine {
         Ok(output)
     }
 
+    /// `b` - the built-in benchmark.  The report is plain text, the way
+    /// 7-Zip prints it (sizes, MIPS and timings).
+    pub fn benchmark(&self, cancel: &CancelToken) -> Result<CommandOutput, EngineError> {
+        let args = [OsString::from("b")];
+        let output = self.run_cancellable(None, &args, cancel, &mut |_| {})?;
+        ensure_success(&output)?;
+        Ok(output)
+    }
+
     /// `d` - removes entries from the archive.
     pub fn delete(&self, request: &SimpleRequest) -> Result<CommandOutput, EngineError> {
         let output = self.run_in(

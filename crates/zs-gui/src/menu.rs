@@ -158,6 +158,8 @@ impl Command {
                 | Command::FocusList(_)
                 | Command::FocusActivePath
                 | Command::History
+                | Command::Benchmark
+                | Command::TempDir
         )
     }
 
@@ -801,10 +803,10 @@ pub fn menus() -> Menus {
     bar.push((bar_label("Favorites"), favorites));
 
     // ---- Tools ---------------------------------------------------------
-    // Benchmark and Delete Temporary Files need engine commands the
-    // Linux tool does not offer yet; they stay out of the menu.
     let tools = gio::Menu::new();
     section(&tools, &[item(&t("Options..."), "options")]);
+    section(&tools, &[item(&t("Benchmark"), "benchmark")]);
+    section(&tools, &[item(&t("Delete Temporary Files..."), "temp-dir")]);
     bar.push((bar_label("Tools"), tools));
 
     // ---- Help ----------------------------------------------------------

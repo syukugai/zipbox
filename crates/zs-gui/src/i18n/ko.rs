@@ -503,6 +503,8 @@ pub static KO: &[(&str, &str)] = &[
     ("e.g. -mf=BCJ2 -mmt=2", "예: -mf=BCJ2 -mmt=2"),
     ("Operation cancelled.", "작업을 취소했습니다."),
     ("Running benchmark...", "벤치마크 실행 중..."),
+    ("Delete the temporary files left by zipbox?", "zipbox가 남긴 임시 파일을 삭제할까요?"),
+    ("Wait for the current operation to finish", "현재 작업이 끝날 때까지 기다리세요"),
     ("Path (Enter to open)", "경로 (Enter로 열기)"),
     ("Add Files to Archive", "압축 파일에 파일 추가"),
     ("Could not delete:\n%1", "삭제하지 못했습니다:\n%1"),

@@ -30,7 +30,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 文件操作 | ✅ | 打开/解压/压缩/删除（本地进回收站，Shift+Del 永久；归档内 `d`）/重命名（本地+归档 `rn`）/复制/移动/新建文件夹/新建文件/链接/拆分/合并/测试 |
 | 列表体验 | ◐ | 视图（大图标/小图标/列表/详细信息，Ctrl+1..4）、排序（列头点击 + 菜单 + Ctrl+F3..F7）、选择命令（全选/取消/反选/掩码/按类型 + 小键盘）、时间戳精度（日/分/秒/100ns/ns + UTC）、扁平视图、自动刷新；列表与详细信息无图标 |
 | 归档导航 | ◐ | 可进入归档、进入子目录、Open Inside；无嵌套归档、无多卷识别 |
-| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试、Options 六页；菜单中已隐藏 CRC 子菜单与 Benchmark，文件夹历史对话框可用 |
+| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试、Options 六页；菜单中隐藏 CRC 子菜单；文件夹历史对话框、基准测试与临时文件清理可用 |
 | 对话框 | ◐ | 解压/压缩全字段（路径模式、-spe、覆盖 5 档、更新模式、方法/字典/线程、加密文件名、Options 子对话框）、Create Folder/File、Rename、Copy To/Move To、Link、Split/Combine、Properties、Viewer、覆盖确认、独立进度窗口 |
 | 系统集成 | ◐ | .desktop + mime 关联可用；Nautilus 扩展 + Dolphin service menu 单份安装，安装/卸载后自动重启文件管理器 |
 
@@ -93,8 +93,8 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Auto Refresh | 有 | 有（gio 文件监视，ChangesDoneHint 级刷新） | ✅ |
 | Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 有（10 槽位，落盘 `~/.config/zipbox/favorites`） | ✅ |
 | Options | 有（6 页） | 六页对话框：System/7-Zip 为说明页；目录（工作目录）、编辑器（F4 程序）、设置（`..` 开关、自动刷新、启动时检查更新）、语言（下次启动生效）可用 | ◐ 无文件关联操作 |
-| Benchmark | 有 | 菜单中隐藏 | ❌ |
-| Delete Temporary Files | 有 | 菜单中隐藏 | ❌ |
+| Benchmark | 有 | 有（`7zz b`，报告显示在文本窗口） | ✅ |
+| Delete Temporary Files | 有 | 有（清理系统临时目录中的 zipbox 残留） | ✅ |
 | Help / About | F1 | 有（F1 打开五页帮助：快速上手/压缩包/快捷键/命令行/疑难解答；关于=版本、引擎路径与版本、MIT、主页） | ◐ 帮助不是 .chm |
 
 ---
@@ -195,7 +195,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 项 | Windows | 现在 | 状态 |
 |---|---|---|---|
 | CRC SHA 菜单 | 有 | 菜单中隐藏；CLI `--crc` 与文件管理器右键菜单可用 | ◐ |
-| Benchmark | 有 | 菜单中隐藏 | ❌ |
+| Benchmark | 有 | 有（`7zz b`） | ✅ |
 | 文件夹历史 | 有 | 对话框 + 地址栏下拉（最近 20 条） | ✅ |
 | 收藏夹/书签 | 10 槽位 + 菜单 | 有（菜单 + 快捷键 + 落盘） | ✅ |
 | Options | 有 | 有（见 §6） | ◐ |

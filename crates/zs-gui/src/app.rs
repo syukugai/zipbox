@@ -240,6 +240,8 @@ pub enum Msg {
     CancelJob,
     /// Write the settings file.
     SaveConfig,
+    /// Tools ▸ Delete Temporary Files: the user confirmed.
+    DeleteTemporaryFiles,
 
     OpenSelected,
     AskPassword(Box<PasswordRequest>),
@@ -978,6 +980,7 @@ impl AppModel {
             }
 
             JobResult::Viewed { title, content } => {
+                self.set_status(t("Ready"));
                 sender.input(Msg::Viewed { title, content });
             }
 
@@ -1565,6 +1568,54 @@ impl Component for AppModel {
                 Command::History => {
                     let entries = self.history.clone();
                     dialogs::show_history_dialog(root, self.active, &entries, sender.clone());
+                }
+                Command::Benchmark => {
+                    let Some(engine) = self.engine.clone() else {
+                        self.set_status(t("7-Zip engine not found"));
+                        return;
+                    };
+                    if self.cancel.is_some() {
+                        self.set_status(t("Wait for the current operation to finish"));
+                        return;
+                    }
+                    let title = t("Benchmark");
+                    let context = t("Benchmark");
+                    self.set_status(t("Running benchmark..."));
+                    self.cancel =
+                        Some(jobs::spawn(
+                            notifier(&sender),
+                            move |_progress, cancel| match engine.benchmark(cancel) {
+                                Ok(output) => {
+                                    let mut content = output.stdout;
+                                    if !output.stderr.trim().is_empty() {
+                                        if !content.is_empty() && !content.ends_with('\n') {
+                                            content.push('\n');
+                                        }
+                                        content.push_str(&output.stderr);
+                                    }
+                                    JobResult::Viewed { title, content }
+                                }
+                                Err(error) => JobResult::Failed {
+                                    error,
+                                    context,
+                                    extract: false,
+                                },
+                            },
+                        ));
+                }
+                Command::TempDir => {
+                    if self.cancel.is_some() {
+                        self.set_status(t("Wait for the current operation to finish"));
+                        return;
+                    }
+                    let sender = sender.clone();
+                    dialogs::show_confirm_dialog(
+                        root,
+                        &t("Delete Temporary Files..."),
+                        &t("Delete the temporary files left by zipbox?"),
+                        &t("Delete"),
+                        move || sender.input(Msg::DeleteTemporaryFiles),
+                    );
                 }
                 Command::TwoPanels => sender.input(Msg::SetTwoPanels(!self.two_panels)),
                 Command::Sort(key) => sender.input(Msg::SortMenu(key)),
@@ -2373,6 +2424,21 @@ impl Component for AppModel {
             }
 
             Msg::SaveConfig => self.save_config(),
+
+            Msg::DeleteTemporaryFiles => {
+                if self.cancel.is_some() {
+                    self.set_status(t("Wait for the current operation to finish"));
+                    return;
+                }
+                let verb = t("Delete Temporary Files...");
+                self.set_status(t("Deleting..."));
+                self.cancel = Some(jobs::local(
+                    notifier(&sender),
+                    &verb,
+                    Vec::new(),
+                    delete_temporary_files,
+                ));
+            }
 
             Msg::CancelJob => {
                 if let Some(token) = self.cancel.take() {
@@ -4725,6 +4791,32 @@ fn stage_files(files: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
 /// Where the unpacked copies of dragged archive entries live.
 fn drag_staging_root() -> PathBuf {
     std::env::temp_dir().join("zipbox-drag")
+}
+
+/// Removes the temporary files and folders zipbox leaves in the system
+/// temp directory: view extracts, add staging, drag staging, split /
+/// combine work and downloaded updates.  Returns the status message.
+fn delete_temporary_files() -> Result<String, zs_engine::EngineError> {
+    let root = std::env::temp_dir();
+    let entries = std::fs::read_dir(&root)
+        .map_err(|error| zs_engine::EngineError::Other(error.to_string()))?;
+    let mut count = 0usize;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("zipbox-") && !name.starts_with("zs-ops-") {
+            continue;
+        }
+        let path = entry.path();
+        let removed = if path.is_dir() {
+            std::fs::remove_dir_all(&path).is_ok()
+        } else {
+            std::fs::remove_file(&path).is_ok()
+        };
+        if removed {
+            count += 1;
+        }
+    }
+    Ok(tr_format("Deleted %1 item(s)", &[&count.to_string()]))
 }
 
 /// Removes staged drags that a run which ended abruptly left behind.

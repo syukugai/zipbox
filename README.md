@@ -46,6 +46,8 @@ compression engine is the official 7-Zip command line tool.
 
 - 自带 7-Zip 26.x 引擎：`.deb` 内置官方 `7zz`（`/usr/lib/zipbox/7zz`），优先于
   系统里任何旧版，直接获得最新格式与安全修复
+- 工具菜单：`7zz b` 基准测试（MIPS 与耗时显示在文本窗口）、清理系统临时目录里
+  zipbox 自己留下的临时文件
 - 命令行动作（`--extract-here`、`--test`、`--crc` 等），供文件管理器菜单与脚本使用
 - Nautilus（GNOME 文件）与 Dolphin（KDE）右键菜单子项 **zipbox**，安装 / 卸载时
   自动重启正在运行的文件管理器，菜单立即生效
@@ -261,8 +263,8 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
   由应用中心更新。
 - **拖出的临时文件**：压缩包条目拖出时解到 `/tmp` 下的临时目录，拖放结束即删除。
 - **尚未接通的菜单项**（为对齐 Windows 版保留）：在外部打开、打开内部 `*` / `#`、
-  CRC 子菜单、基准测试、删除临时文件、比较文件、注释、备用数据流目前不在菜单中显示，
-  以免出现一批永远点不动的条目。哈希功能请用命令行（`--crc`）或文件管理器右键菜单。
+  CRC 子菜单、比较文件、注释、备用数据流目前不在菜单中显示，以免出现一批永远点不动的
+  条目。哈希功能请用命令行（`--crc`）或文件管理器右键菜单。
 
 ## 开发 / Development
 

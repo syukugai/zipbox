@@ -503,6 +503,8 @@ pub static JA: &[(&str, &str)] = &[
     ("e.g. -mf=BCJ2 -mmt=2", "例: -mf=BCJ2 -mmt=2"),
     ("Operation cancelled.", "操作をキャンセルしました。"),
     ("Running benchmark...", "ベンチマークを実行中…"),
+    ("Delete the temporary files left by zipbox?", "zipbox が残した一時ファイルを削除しますか？"),
+    ("Wait for the current operation to finish", "現在の操作が終了するまでお待ちください"),
     ("Path (Enter to open)", "パス（Enter で開く）"),
     ("Add Files to Archive", "ファイルを書庫に追加"),
     ("Could not delete:\n%1", "削除できませんでした:\n%1"),

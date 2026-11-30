@@ -108,6 +108,61 @@ fn escape_closes(dialog: &gtk4::Window) {
     dialog.add_controller(keys);
 }
 
+/// A yes/no confirmation: `accept` is the destructive button, and
+/// `on_accept` runs once the dialog is gone.
+pub fn show_confirm_dialog(
+    parent: &gtk4::ApplicationWindow,
+    title: &str,
+    body: &str,
+    accept: &str,
+    on_accept: impl Fn() + 'static,
+) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(title)
+        .default_width(460)
+        .resizable(false)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let label = gtk4::Label::new(Some(body));
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    outer.append(&label);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let cancel = gtk4::Button::with_label(&t("Cancel"));
+    let ok = gtk4::Button::with_label(accept);
+    ok.add_css_class("destructive-action");
+    buttons.append(&cancel);
+    buttons.append(&ok);
+    outer.append(&buttons);
+    dialog.set_child(Some(&outer));
+    dialog.set_default_widget(Some(&ok));
+
+    {
+        let dialog = dialog.clone();
+        ok.connect_clicked(move |_| {
+            on_accept();
+            dialog.close();
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| dialog.close());
+    }
+    escape_closes(&dialog);
+
+    dialog.present();
+}
+
 /// Select / Deselect: a wildcard mask ("*.txt") that adds or removes
 /// the matching rows from the selection.
 pub fn show_mask_dialog(

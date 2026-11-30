@@ -501,6 +501,8 @@ pub static DE: &[(&str, &str)] = &[
     ("e.g. -mf=BCJ2 -mmt=2", "z. B. -mf=BCJ2 -mmt=2"),
     ("Operation cancelled.", "Vorgang abgebrochen."),
     ("Running benchmark...", "Benchmark läuft…"),
+    ("Delete the temporary files left by zipbox?", "Die von zipbox hinterlassenen temporären Dateien löschen?"),
+    ("Wait for the current operation to finish", "Warten Sie, bis der laufende Vorgang beendet ist"),
     ("Path (Enter to open)", "Pfad (Eingabe zum Öffnen)"),
     ("Add Files to Archive", "Dateien zum Archiv hinzufügen"),
     ("Could not delete:\n%1", "Konnte nicht löschen:\n%1"),

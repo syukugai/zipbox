@@ -501,6 +501,8 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("e.g. -mf=BCJ2 -mmt=2", "例如 -mf=BCJ2 -mmt=2"),
     ("Operation cancelled.", "操作已取消。"),
     ("Running benchmark...", "正在執行基準測試..."),
+    ("Delete the temporary files left by zipbox?", "刪除 zipbox 留下的暫存檔案？"),
+    ("Wait for the current operation to finish", "請等待目前操作完成"),
     ("Path (Enter to open)", "路徑（按 Enter 開啟）"),
     ("Add Files to Archive", "新增檔案到壓縮檔"),
     ("Could not delete:\n%1", "無法刪除：\n%1"),

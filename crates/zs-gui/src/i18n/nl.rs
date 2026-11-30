@@ -503,6 +503,8 @@ pub static NL: &[(&str, &str)] = &[
     ("e.g. -mf=BCJ2 -mmt=2", "bijv. -mf=BCJ2 -mmt=2"),
     ("Operation cancelled.", "Bewerking geannuleerd."),
     ("Running benchmark...", "Benchmark uitvoeren..."),
+    ("Delete the temporary files left by zipbox?", "De tijdelijke bestanden van zipbox verwijderen?"),
+    ("Wait for the current operation to finish", "Wacht tot de huidige bewerking is voltooid"),
     ("Path (Enter to open)", "Pad (Enter om te openen)"),
     ("Add Files to Archive", "Bestanden aan archief toevoegen"),
     ("Could not delete:\n%1", "Kan niet verwijderen:\n%1"),
