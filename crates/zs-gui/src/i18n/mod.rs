@@ -270,8 +270,6 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Exit", "退出"),
     ("Contents", "帮助内容"),
     ("Contents...", "目录..."),
-    ("About 7-Zip", "关于 7-Zip"),
-    ("About 7-Zip...", "关于 7-Zip..."),
     ("Comment...", "注释..."),
     ("Select...", "选择..."),
     ("Deselect...", "取消选择..."),
@@ -571,10 +569,6 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "“链接...”在所选项旁边创建符号链接或硬链接。",
     ),
     (
-        "The CRC submenu of the File menu is a placeholder for now; checksums work through the command line (--crc) and the file manager menus.",
-        "“文件 > CRC”子菜单目前只是占位；校验值可通过命令行（--crc）和文件管理器右键菜单使用。",
-    ),
-    (
         "The keys of the file lists work on the active panel; the menus show their key on the right.",
         "文件列表的按键作用于活动面板；菜单在右侧显示各自的快捷键。",
     ),
@@ -658,17 +652,11 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "Entries dragged out of an archive are unpacked into a temporary folder under /tmp and removed when the drag ends.",
         "从压缩包拖出的条目会先解到 /tmp 下的临时文件夹，拖放结束后删除。",
     ),
-    ("Entries that do not act yet", "尚未接通的菜单项"),
-    (
-        "Kept for parity with the Windows version, not connected to the engine yet: Open Outside, Open Inside * and #, the CRC submenu, Benchmark, Delete Temporary Files, Folders History, Diff, Comment and Alternate streams.",
-        "为对齐 Windows 版而保留、尚未接入引擎的项：在外部打开、打开内部 * 与 #、CRC 子菜单、基准测试、删除临时文件、文件夹历史、比较文件、注释、备用数据流。",
-    ),
     ("The language", "界面语言"),
     (
         "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German, Spanish, Russian, Japanese, Korean, Polish, Portuguese and Dutch; the program restarts itself to apply the change.",
         "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语、俄语、日语、韩语、波兰语、葡萄牙语和荷兰语；程序会自动重启以让更改生效。",
     ),
-    ("About 7-Zip", "关于 7-Zip"),
     (
         "A 7-Zip File Manager for Linux, built with GTK4 and Rust.",
         "用 GTK4 与 Rust 编写的 Linux 版 7-Zip 文件管理器。",

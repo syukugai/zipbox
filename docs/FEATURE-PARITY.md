@@ -25,12 +25,12 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 区域 | 完成度 | 说明 |
 |---|---|---|
 | 窗口骨架 | ✅ | 菜单栏 6 项、两套工具栏、每面板路径栏+历史下拉+4 段状态栏、F9 单双面板、查看 ▸ 路径栏开关 |
-| 菜单体系 | ◐ | 六菜单条目/顺序/分隔符与 resource.rc 一致；未实现命令置灰；File 菜单尚不随选中动态使能全部条目 |
+| 菜单体系 | ◐ | 六菜单条目/顺序/分隔符与 resource.rc 一致；未实现的命令不出现在菜单中；File 菜单尚不随选中动态使能全部条目 |
 | 快捷键 | ◐ | F1/F2(F7)/F9/Tab/Enter/Backspace/Del/Ctrl+A/Ctrl+PgUp/Ctrl+PgDn/Ctrl+R/Ctrl+W/Alt+F1/F2/Alt+Up/Alt+←→/Alt+0..9/Alt+Shift+0..9、Ctrl+1..4、Ctrl+F3..F7、Num±/Num* 生效；Insert 与 Ctrl+X/C/V 未绑 |
 | 文件操作 | ✅ | 打开/解压/压缩/删除（本地进回收站，Shift+Del 永久；归档内 `d`）/重命名（本地+归档 `rn`）/复制/移动/新建文件夹/新建文件/链接/拆分/合并/测试 |
 | 列表体验 | ◐ | 视图（大图标/小图标/列表/详细信息，Ctrl+1..4）、排序（列头点击 + 菜单 + Ctrl+F3..F7）、选择命令（全选/取消/反选/掩码/按类型 + 小键盘）、时间戳精度（日/分/秒/100ns/ns + UTC）、扁平视图、自动刷新；列表与详细信息无图标 |
 | 归档导航 | ◐ | 可进入归档、进入子目录、Open Inside；无嵌套归档、无多卷识别 |
-| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试、Options 六页；菜单里的 CRC 子菜单与 Benchmark 置灰，无历史对话框 |
+| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试、Options 六页；菜单中已隐藏 CRC 子菜单与 Benchmark，文件夹历史对话框可用 |
 | 对话框 | ◐ | 解压/压缩全字段（路径模式、-spe、覆盖 5 档、更新模式、方法/字典/线程、加密文件名、Options 子对话框）、Create Folder/File、Rename、Copy To/Move To、Link、Split/Combine、Properties、Viewer、覆盖确认、独立进度窗口 |
 | 系统集成 | ◐ | .desktop + mime 关联可用；Nautilus 扩展 + Dolphin service menu 单份安装，安装/卸载后自动重启文件管理器 |
 
@@ -42,7 +42,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 |---|---|---|---|
 | 菜单栏 | File/Edit/View/Favorites/Tools/Help | 文件/编辑/查看/收藏夹/工具/帮助，条目照 resource.rc | ✅ |
 | 工具栏（归档组） | Add/Extract/Test | 添加/提取/测试 | ✅ |
-| 工具栏（标准组） | Copy/Move/Delete/Info | 复制/移动/删除/信息（未实现的置灰） | ◐ |
+| 工具栏（标准组） | Copy/Move/Delete/Info | 复制/移动/删除/信息（悬停提示写明对应的菜单命令） | ◐ |
 | 工具栏开关（两套、大按钮、文字） | 有 | 有（查看 ▸ 工具栏） | ✅ |
 | 地址栏 | 每面板可编辑组合框 + 历史下拉 | 每面板 Entry + 历史下拉（最近 20 条） | ◐ 无路径图标 |
 | 路径栏 Enter/Esc | Enter 跳转，Esc 还原 | 同 | ✅ |
@@ -61,8 +61,8 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 命令 | 快捷键 | 现在 | 状态 |
 |---|---|---|---|
 | Open | Enter | 列表光标行激活（目录进入、归档打开） | ◐ 打开的是光标行，不是全部选中项 |
-| Open Inside / `*` / `#` | Ctrl+PgDn | Open Inside 已做；`*`/`#` 置灰 | ◐ |
-| Open Outside | Shift+Enter | 置灰 | ❌ |
+| Open Inside / `*` / `#` | Ctrl+PgDn | Open Inside 已做；`*`/`#` 不在菜单中 | ◐ |
+| Open Outside | Shift+Enter | 菜单中隐藏 | ❌ |
 | View | F3 | 内置文本查看器（>256KB 截断并提示；归档内先解到临时目录） | ◐ 无十六进制 |
 | Edit | F4 | 用系统默认程序打开；归档内提示先解压 | ◐ 保存后不写回归档 |
 | Rename | F2 | 本地 fs::rename；归档 `7z rn`（按最后一段替换） | ✅ |
@@ -72,13 +72,13 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Delete 永久 | Shift+Del | 本地直接删除 | ✅ |
 | Split / Combine | — | 本地 `.001` 拆分与合并（流式） | ✅ |
 | Properties | Alt+Enter | 名称/路径/类型/大小/修改/创建/只读（归档条目显示内路径/大小/时间） | ◐ 无 CRC/方法列 |
-| Comment | Ctrl+Z | 置灰 | ⛔ |
-| CRC（10 算法 + `*`） | — | 菜单置灰；CLI `--crc` 与文件管理器右键菜单可用 | ◐ |
-| Diff | — | 置灰 | ❌ |
+| Comment | Ctrl+Z | 菜单中隐藏 | ⛔ |
+| CRC（10 算法 + `*`） | — | 菜单中隐藏；CLI `--crc` 与文件管理器右键菜单可用 | ◐ |
+| Diff | — | 菜单中隐藏 | ❌ |
 | Create Folder | F7 | 本地目录 + 归档内均可；对话框带默认名 | ✅ |
 | Create File | Ctrl+N / Shift+F4 | 本地新建空文件（对话框带默认名） | ✅ 归档内未做 |
 | Link | — | 符号/硬链接对话框 | ✅ 仅本地 |
-| Alternate streams | — | 置灰 | ⛔ |
+| Alternate streams | — | 菜单中隐藏 | ⛔ |
 | Exit | Alt+F4 | 窗口关闭 + Ctrl+W | ✅ |
 | Select All | Ctrl+A | 有（菜单 + Ctrl+A + 小键盘 Shift+Num+） | ✅ |
 | Deselect/Invert/Select.../By Type | Num±/Num* | 有（取消全选、反选、掩码选择/取消、按类型选择/取消） | ✅ |
@@ -87,14 +87,14 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Flat View | 有 | 有（本地递归相对路径；归档本来就扁平） | ✅ |
 | 2 Panels | F9 | 有（勾选状态与模型同步） | ✅ |
 | Toolbars 子菜单 | 有 | 有，四项均可切换 | ✅ |
-| 时间戳精度 / UTC | 有 | 有（子菜单标题=当前日期，条目=各精度时间戳 + UTC） | ◐ 条目为启动时时间 |
-| Open Root / Up / Refresh | `\` / Backspace / Ctrl+R | 有（作用于当前面板） | ◐ `\` 未绑 |
-| Folders History | Alt+F12 | 置灰（地址栏历史下拉已有） | ◐ |
+| 时间戳精度 / UTC | 有 | 有（子菜单标题=当前日期，条目=各精度时间戳 + UTC；菜单打开时重建） | ✅ |
+| Open Root / Up / Refresh | `\` / Backspace / Ctrl+R | 有（作用于当前面板） | ✅ |
+| Folders History | Alt+F12 | 有（独立对话框，地址栏也有下拉） | ✅ |
 | Auto Refresh | 有 | 有（gio 文件监视，ChangesDoneHint 级刷新） | ✅ |
 | Favorites 书签 | Alt+0..9 / Alt+Shift+0..9 | 有（10 槽位，落盘 `~/.config/zipbox/favorites`） | ✅ |
 | Options | 有（6 页） | 六页对话框：System/7-Zip 为说明页；目录（工作目录）、编辑器（F4 程序）、设置（`..` 开关、自动刷新、启动时检查更新）、语言（下次启动生效）可用 | ◐ 无文件关联操作 |
-| Benchmark | 有 | 置灰 | ❌ |
-| Delete Temporary Files | 有 | 置灰 | ❌ |
+| Benchmark | 有 | 菜单中隐藏 | ❌ |
+| Delete Temporary Files | 有 | 菜单中隐藏 | ❌ |
 | Help / About | F1 | 有（F1 打开五页帮助：快速上手/压缩包/快捷键/命令行/疑难解答；关于=版本、引擎路径与版本、MIT、主页） | ◐ 帮助不是 .chm |
 
 ---
@@ -112,7 +112,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Alt+Up | 另一面板同目录 | 有（归档则同开该归档） | ✅ |
 | Alt+Left / Alt+Right | 另一面板进焦点子目录 | 有（官方怪癖照抄：两个键都调同一行为） | ✅ |
 | F1 | 帮助 | 有 | ✅ |
-| Alt+F12 | 文件夹历史 | 无（地址栏历史下拉已有） | ❌ |
+| Alt+F12 | 文件夹历史 | 有（对话框；地址栏也有下拉） | ✅ |
 | F2 | 重命名 | 有（对话框预填当前名） | ✅ |
 | F3 / F4 | 查看 / 编辑 | 有 | ✅ |
 | F5 / F6 | 复制 / 移动 | 有（目标默认为另一面板的目录） | ✅ |
@@ -194,9 +194,9 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 
 | 项 | Windows | 现在 | 状态 |
 |---|---|---|---|
-| CRC SHA 菜单 | 有 | 菜单置灰；CLI `--crc` 与文件管理器右键菜单可用 | ◐ |
-| Benchmark | 有 | 无 | ❌ |
-| 文件夹历史 | 有 | 地址栏下拉（最近 20 条）；对话框无 | ◐ |
+| CRC SHA 菜单 | 有 | 菜单中隐藏；CLI `--crc` 与文件管理器右键菜单可用 | ◐ |
+| Benchmark | 有 | 菜单中隐藏 | ❌ |
+| 文件夹历史 | 有 | 对话框 + 地址栏下拉（最近 20 条） | ✅ |
 | 收藏夹/书签 | 10 槽位 + 菜单 | 有（菜单 + 快捷键 + 落盘） | ✅ |
 | Options | 有 | 有（见 §6） | ◐ |
 | 命令行动作 | `7z` 支持 | 7 个动作 | ✅ |
@@ -232,16 +232,15 @@ P1 一并修掉的历史问题：
 4. ~~路径栏打字被后台消息冲掉~~ 加了「编辑中」状态，输入期间不回写。
 5. ~~Enter 与列表原生 activate 竞争（误触发 `..` 回上级）~~ Enter 只走列表
    原生 activate；store 只在行变化时重建，光标不再跳回首行。
-6. `--crc` 的算法名映射在 GUI 的 File ▸ CRC 子菜单里不可达（该子菜单置灰）；
+6. `--crc` 的算法名映射在 GUI 的 File ▸ CRC 子菜单里不可达（该子菜单已隐藏）；
    命令行与文件管理器右键菜单可用。
 
 ---
 
 ## 10. P1 偏差记录（与 Windows 版的有意差异）
 
-1. **置灰的菜单项不显示勾选点**：GTK 对 disabled 的 stateful 菜单项不渲染
-   选中标记。视图模式、排序等已启用的项勾选正常（如“2 Panels”）；只有
-   尚未接通的项（Benchmark 等）既不动作也不显示勾选。
+1. **未接通的菜单项直接不显示**：GTK 对 disabled 的 stateful 菜单项不渲染
+   选中标记，灰着占位既没有动作也没有勾选，因此这些项已从菜单中移除。
 2. **Enter 打开光标行**而非全部选中项（GTK ColumnView 的 activate 语义）；
    7zFM 会打开所有选中项，本版有意保留这一差别。
 3. **书签快捷键按物理键匹配**（X11 键码 10..19）：GTK 的快捷键匹配的是按键

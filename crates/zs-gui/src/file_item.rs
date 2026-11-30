@@ -215,7 +215,7 @@ fn decompose(nanos: i64, utc: bool) -> (i64, u32, u32, u32, u32, u32, u32) {
     (year, month, day, hour, minute, second, fraction)
 }
 
-/// The local time offset west of UTC, in seconds.  The platform zone is
+/// The local time offset east of UTC, in seconds.  The platform zone is
 /// read through `TZ`; when it is absent UTC is shown.
 fn local_offset_seconds(_seconds: i64) -> i64 {
     use std::sync::OnceLock;
@@ -241,7 +241,7 @@ fn local_offset_seconds(_seconds: i64) -> i64 {
         let hours: i64 = rest.get(..2).and_then(|s| s.parse().ok()).unwrap_or(0);
         let minutes: i64 = rest.get(2..4).and_then(|s| s.parse().ok()).unwrap_or(0);
         let _ = now;
-        -sign * (hours * 3600 + minutes * 60)
+        sign * (hours * 3600 + minutes * 60)
     })
 }
 

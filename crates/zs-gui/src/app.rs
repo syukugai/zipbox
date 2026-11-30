@@ -313,6 +313,14 @@ pub struct AppWidgets {
     toolbar: gtk::Box,
     toolbar_buttons: Vec<ToolbarButton>,
     actions: Vec<(&'static str, gio::SimpleAction)>,
+    /// The Favorites slot section and the paths it was last filled with.
+    favorites: gio::Menu,
+    favorites_rendered: String,
+    /// The date submenu of the View menu, rebuilt when it opens.
+    dates: gio::Menu,
+    date_group: gio::Menu,
+    date_position: i32,
+    date_utc: bool,
     status: gtk::Label,
     progress: gtk::ProgressBar,
     /// The independent progress window of 7zFM: the operation, the file
@@ -1554,6 +1562,10 @@ impl Component for AppModel {
                 Command::Help => crate::help::show_help(root),
                 Command::CheckUpdates => crate::update::check(root),
                 Command::About => crate::help::show_about(root),
+                Command::History => {
+                    let entries = self.history.clone();
+                    dialogs::show_history_dialog(root, self.active, &entries, sender.clone());
+                }
                 Command::TwoPanels => sender.input(Msg::SetTwoPanels(!self.two_panels)),
                 Command::Sort(key) => sender.input(Msg::SortMenu(key)),
                 Command::ViewMode(mode) => sender.input(Msg::SetViewMode(mode)),
@@ -1645,8 +1657,13 @@ impl Component for AppModel {
                     }
                 }
                 Command::SetBookmark(slot) => {
+                    let panel = self.active();
+                    if panel.is_archive() {
+                        self.set_status(t("Close the archive first"));
+                        return;
+                    }
                     let slot = slot as usize;
-                    let path = self.active().path_text();
+                    let path = panel.path_text();
                     if slot < self.bookmarks.len() {
                         self.bookmarks[slot] = Some(path.clone());
                         save_bookmarks(&self.bookmarks);
@@ -2692,6 +2709,26 @@ impl Component for AppModel {
                 .set_height_request(if self.large_buttons { 48 } else { -1 });
         }
 
+        // The Favorites menu shows the stored paths; rebuild it only when
+        // one of the slots changed.
+        let signature = self
+            .bookmarks
+            .iter()
+            .map(|slot| slot.as_deref().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\u{1f}");
+        if widgets.favorites_rendered != signature {
+            widgets.favorites_rendered = signature;
+            menu::fill_favorites(&widgets.favorites, &self.bookmarks);
+        }
+        // The timestamp samples follow the UTC switch immediately; the
+        // View menu refreshes them again whenever it opens.
+        let utc = crate::file_item::timestamp_utc();
+        if widgets.date_utc != utc {
+            widgets.date_utc = utc;
+            menu::refresh_dates(&widgets.date_group, widgets.date_position, &widgets.dates);
+        }
+
         update_actions(self, widgets);
 
         widgets.status.set_text(&self.status);
@@ -2819,6 +2856,13 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
 impl AppModel {
     fn command_enabled(&self, command: Command) -> bool {
         let panel = self.active();
+        // The focused row, looked up in the real entries: the ".." row is
+        // a navigation shortcut, not a file, and may never be renamed,
+        // copied or moved.
+        let focused = panel
+            .focused
+            .as_deref()
+            .and_then(|name| panel.rows.iter().find(|row| row.name == name));
         // Exactly one selected entry, and a file: Split / Combine / Link.
         let single_file = {
             let selected: Vec<&LocalEntry> = panel
@@ -2839,15 +2883,16 @@ impl AppModel {
                 panel.is_archive() || panel.selected.iter().any(|name| is_archive_name(name))
             }
             Command::Delete => !panel.selected.is_empty(),
-            Command::Rename | Command::View | Command::Edit | Command::Properties => {
-                panel.focused.is_some()
-            }
-            Command::CopyTo | Command::MoveTo => {
-                !panel.selected.is_empty() || panel.focused.is_some()
-            }
+            Command::Rename | Command::Properties => focused.is_some(),
+            // A directory has nothing to show in the viewer or the editor.
+            Command::View | Command::Edit => focused.is_some_and(|row| !row.is_dir),
+            Command::CopyTo | Command::MoveTo => !panel.selected.is_empty() || focused.is_some(),
             Command::Split | Command::Combine => !panel.is_archive() && single_file,
             Command::CreateFile => !panel.is_archive(),
             Command::Link => !panel.is_archive() && single_file,
+            // A slot stores a filesystem path; an archive's inner path
+            // would not be usable again.
+            Command::SetBookmark(_) => !panel.is_archive(),
             Command::Up => self.can_go_up(),
             _ => true,
         }
@@ -3557,7 +3602,17 @@ fn toolbar_button(
         }
     };
     button.set_child(Some(&content));
-    button.set_tooltip_text(Some(label));
+    // The visible word follows 7zFM's toolbar ("Copy", "Move", "Info");
+    // the tooltip names the menu entry the button runs, so the dialog
+    // behind Copy/Move and the Properties window are not mistaken for
+    // clipboard verbs.
+    let tip = match action {
+        "copy-to" => t("Copy To..."),
+        "move-to" => t("Move To..."),
+        "properties" => t("Properties"),
+        _ => label.to_string(),
+    };
+    button.set_tooltip_text(Some(&tip));
     button.add_css_class("flat");
     button.add_css_class("toolbar-button");
 
@@ -3762,16 +3817,30 @@ fn build(
     menubar.set_margin_top(2);
     menubar.set_margin_bottom(2);
     menubar.set_margin_start(4);
-    for (label, menu) in menu::menus() {
-        let text = gtk::Label::new(Some(&label));
+    let bars = menu::menus();
+    let view_menu = menu::bar_index_of('V');
+    for (index, (label, menu)) in bars.bar.iter().enumerate() {
+        let text = gtk::Label::new(Some(label));
         text.set_margin_start(3);
         text.set_margin_end(3);
         let button = gtk::MenuButton::new();
         button.set_child(Some(&text));
-        button.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&menu))));
+        button.set_popover(Some(&gtk::PopoverMenu::from_model(Some(menu))));
         button.set_has_frame(false);
         button.add_css_class("flat");
         button.add_css_class("menubar-button");
+        // The date submenu shows the current time: rebuild it every time
+        // the View menu opens, the way 7zFM rebuilds its menu.
+        if Some(index) == view_menu {
+            let dates = bars.dates.clone();
+            let group = bars.date_group.clone();
+            let position = bars.date_position;
+            button.connect_active_notify(move |button| {
+                if button.is_active() {
+                    menu::refresh_dates(&group, position, &dates);
+                }
+            });
+        }
         menubar.append(&button);
     }
     outer.append(&menubar);
@@ -3963,6 +4032,12 @@ fn build(
         toolbar,
         toolbar_buttons,
         actions,
+        favorites: bars.favorites,
+        favorites_rendered: String::new(),
+        dates: bars.dates,
+        date_group: bars.date_group,
+        date_position: bars.date_position,
+        date_utc: crate::file_item::timestamp_utc(),
         status,
         progress,
         progress_window,
@@ -4304,6 +4379,11 @@ fn build_panel(
             let sender = sender.clone();
             selection.connect_selection_changed(move |selection, _, _| {
                 let mut names = Vec::new();
+                // `current` remembers the row under the pointer for the
+                // double click (the parent entry included), while the
+                // model's focused row skips "..": Rename, Copy To and
+                // Move To must never reach the folder above.
+                let mut current_row: Option<(String, bool)> = None;
                 let mut focused: Option<(String, bool)> = None;
                 let bitset = selection.selection();
                 // `init_first` returns the iterator and its first value.
@@ -4313,13 +4393,16 @@ fn build_panel(
                             if !item.is_parent() {
                                 names.push(item.name());
                             }
-                            if focused.is_none() {
+                            if current_row.is_none() {
+                                current_row = Some((item.name(), item.is_dir()));
+                            }
+                            if focused.is_none() && !item.is_parent() {
                                 focused = Some((item.name(), item.is_dir()));
                             }
                         }
                     }
                 }
-                *current.borrow_mut() = focused.clone();
+                *current.borrow_mut() = current_row;
                 sender.input(Msg::SelectionChanged(
                     side,
                     names,
@@ -4507,7 +4590,7 @@ fn build_panel(
     // popover parented to the GtkStack trips GTK's disposal into an
     // endless walk of the children - closing the window left the
     // process spinning at full CPU instead of exiting.
-    let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu(None)));
+    let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu(None, true)));
     context.set_parent(&container);
     {
         let sender = sender.clone();
@@ -4544,7 +4627,10 @@ fn build_panel(
                     selection.select_item(position, false);
                 }
             }
-            context.set_menu_model(Some(&menu::context_menu(name.as_deref())));
+            // The quick verbs name a single row; with several selected
+            // they act on all of them, so they keep the generic labels.
+            let single = selection.selection().size() == 1;
+            context.set_menu_model(Some(&menu::context_menu(name.as_deref(), single)));
             // The popover hangs on the panel box; the press point is in
             // the list below it.
             let (x, y) = for_rect
@@ -4907,6 +4993,7 @@ fn handle_list_key(
         // on its own (the same signal as a double click), and handling it
         // too made the two compete.
         Key::BackSpace => Msg::GoUp(side),
+        Key::backslash => Msg::Command(Command::OpenRoot),
         Key::Tab => Msg::FocusList(other(side)),
         Key::Delete if shift => Msg::DeleteSelected(true),
         Key::Delete => Msg::DeleteSelected(false),

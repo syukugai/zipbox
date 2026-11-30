@@ -6,6 +6,7 @@
 //! how 7zFM works too, where a menu ID is handled by one `WM_COMMAND` case.
 
 use gtk4::gio;
+use gtk4::gio::prelude::*;
 use gtk4::glib::variant::ToVariant;
 
 use crate::i18n::t;
@@ -155,6 +156,8 @@ impl Command {
                 | Command::Theme
                 | Command::FocusPath(_)
                 | Command::FocusList(_)
+                | Command::FocusActivePath
+                | Command::History
         )
     }
 
@@ -488,6 +491,7 @@ pub const MENU_KEYS: &[(&str, &str)] = &[
     ("sort-none", "<Control>F7"),
     ("show-hidden", "<Control>h"),
     ("two-panels", "F9"),
+    ("open-root", "\\"),
     ("up", "BackSpace"),
     ("history", "<Alt>F12"),
     ("refresh", "<Control>r"),
@@ -545,16 +549,22 @@ fn section(menu: &gio::Menu, entries: &[gio::MenuItem]) {
 /// with the selection, at the pointer.  `name` is the row the press
 /// landed on; the quick verbs carry its name the way the Windows shell
 /// extension does.
-pub fn context_menu(name: Option<&str>) -> gio::Menu {
+pub fn context_menu(name: Option<&str>, single: bool) -> gio::Menu {
     let menu = gio::Menu::new();
-    let stem = name
-        .map(|name| {
+    // The quick verbs name the row the press landed on.  With several
+    // rows selected they act on the whole selection, so the generic
+    // labels say that instead of naming one of them.
+    let stem = if single {
+        name.map(|name| {
             std::path::Path::new(name)
                 .file_stem()
                 .map(|stem| stem.to_string_lossy().into_owned())
                 .unwrap_or_else(|| name.to_string())
         })
-        .filter(|stem| !stem.is_empty());
+        .filter(|stem| !stem.is_empty())
+    } else {
+        None
+    };
 
     // Packing and unpacking come first: they are what the window is for.
     let add_7z = match &stem {
@@ -586,7 +596,6 @@ pub fn context_menu(name: Option<&str>) -> gio::Menu {
         &[
             item(&t("Open"), "open"),
             item(&t("Open Inside"), "open-inside"),
-            item(&t("Open Outside"), "open-outside"),
             item(&t("View"), "view"),
             item(&t("Edit"), "edit"),
         ],
@@ -606,6 +615,7 @@ pub fn context_menu(name: Option<&str>) -> gio::Menu {
         &menu,
         &[
             item(&t("Select All"), "select-all"),
+            item(&t("Deselect All"), "select-none"),
             item(&t("Invert Selection"), "invert"),
         ],
     );
@@ -636,36 +646,19 @@ pub fn toolbars_menu() -> gio::Menu {
 }
 
 /// The six menus of the bar.
-pub fn menus() -> Vec<(String, gio::Menu)> {
+pub fn menus() -> Menus {
     let mut bar: Vec<(String, gio::Menu)> = Vec::new();
 
     // ---- File ----------------------------------------------------------
+    // The entries the engine cannot back yet (Open Outside, Open Inside *
+    // and #, the CRC submenu, Comment, Diff and Alternate streams) stay
+    // out of the menu instead of sitting there greyed out.
     let file = gio::Menu::new();
-    let crc = gio::Menu::new();
-    for (label, action) in [
-        ("CRC-32", "crc32"),
-        ("CRC-64", "crc64"),
-        ("XXH64", "xxh64"),
-        ("MD5", "md5"),
-        ("SHA-1", "sha1"),
-        ("SHA-256", "sha256"),
-        ("SHA-384", "sha384"),
-        ("SHA-512", "sha512"),
-        ("SHA3-256", "sha3-256"),
-        ("BLAKE2sp", "blake2sp"),
-        ("*", "crc-all"),
-    ] {
-        crc.append_item(&item(label, action));
-    }
-
     section(
         &file,
         &[
             item(&t("Open"), "open"),
             item(&t("Open Inside"), "open-inside"),
-            item(&t("Open Inside *"), "open-inside-one"),
-            item(&t("Open Inside #"), "open-inside-parser"),
-            item(&t("Open Outside"), "open-outside"),
         ],
     );
     section(
@@ -702,28 +695,13 @@ pub fn menus() -> Vec<(String, gio::Menu)> {
             item(&t("Combine files..."), "combine"),
         ],
     );
-    let crc_entry = gio::MenuItem::new_submenu(Some("CRC"), &crc);
-    section(
-        &file,
-        &[
-            item(&t("Properties"), "properties"),
-            item(&t("Comment..."), "comment"),
-            crc_entry,
-            item(&t("Diff"), "diff"),
-        ],
-    );
+    section(&file, &[item(&t("Properties"), "properties")]);
     section(
         &file,
         &[
             item(&t("Create Folder"), "new-folder"),
             item(&t("Create File"), "new-file"),
-        ],
-    );
-    section(
-        &file,
-        &[
             item(&t("Link..."), "link"),
-            item(&t("Alternate streams"), "alt-streams"),
         ],
     );
     section(&file, &[item(&t("Exit"), "quit")]);
@@ -772,29 +750,19 @@ pub fn menus() -> Vec<(String, gio::Menu)> {
         ],
     );
     // The date submenu: 7zFM gives it the date itself as its title and
-    // fills it with the timestamp at every precision.  The entries are
-    // built once here, so they show the time of start-up.
-    let now_nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since| since.as_nanos() as i64)
-        .unwrap_or(0);
+    // fills it with the timestamp at every precision.  It is rebuilt
+    // when the View menu opens, so the title and the samples stay
+    // current (see `refresh_dates`).
     let dates = gio::Menu::new();
-    for level in 0..5u8 {
-        let label = crate::file_item::format_at_level(now_nanos, level, false);
-        dates.append_item(&radio(&label, &format!("time-{level}"), level));
-    }
-    section(&dates, &[check(&t("UTC"), "time-utc", true)]);
-    let date_title = crate::file_item::format_at_level(now_nanos, 0, false);
-
-    section(
-        &view,
-        &[
-            check(&t("Flat View"), "flat", true),
-            check(&t("Show Hidden Files"), "show-hidden", true),
-            check(&t("2 Panels"), "two-panels", true),
-            gio::MenuItem::new_submenu(Some(&date_title), &dates),
-        ],
-    );
+    fill_dates(&dates);
+    let date_item = gio::MenuItem::new_submenu(Some(&date_title()), &dates);
+    let date_group = gio::Menu::new();
+    date_group.append_item(&check(&t("Flat View"), "flat", true));
+    date_group.append_item(&check(&t("Show Hidden Files"), "show-hidden", true));
+    date_group.append_item(&check(&t("2 Panels"), "two-panels", true));
+    date_group.append_item(&date_item);
+    let date_position = date_group.n_items() - 1;
+    view.append_section(None, &date_group);
 
     section(
         &view,
@@ -825,38 +793,118 @@ pub fn menus() -> Vec<(String, gio::Menu)> {
             &add,
         )],
     );
-    let slots = (0..10)
-        .map(|slot| {
-            let label = format!("{} {slot}", t("Bookmark"));
-            let name = format!("bookmark-{slot}");
-            keyed(&label, &name, &format!("<Alt>{slot}"))
-        })
-        .collect::<Vec<_>>();
-    let slots_refs = slots.iter().collect::<Vec<_>>();
-    section(
-        &favorites,
-        &slots_refs
-            .iter()
-            .map(|entry| (*entry).clone())
-            .collect::<Vec<_>>(),
-    );
+    // The slots themselves are filled by `fill_favorites` from the
+    // paths the model holds: an empty slot reads "-", a used one shows
+    // the folder, the way 7zFM rebuilds this menu every time.
+    let favorites_slots = gio::Menu::new();
+    favorites.append_section(None, &favorites_slots);
     bar.push((bar_label("Favorites"), favorites));
 
     // ---- Tools ---------------------------------------------------------
+    // Benchmark and Delete Temporary Files need engine commands the
+    // Linux tool does not offer yet; they stay out of the menu.
     let tools = gio::Menu::new();
     section(&tools, &[item(&t("Options..."), "options")]);
-    section(&tools, &[item(&t("Benchmark"), "benchmark")]);
-    section(&tools, &[item(&t("Delete Temporary Files..."), "temp-dir")]);
     bar.push((bar_label("Tools"), tools));
 
     // ---- Help ----------------------------------------------------------
     let help = gio::Menu::new();
     section(&help, &[item(&t("Contents..."), "help")]);
     section(&help, &[item(&t("Check for Updates..."), "check-updates")]);
-    section(&help, &[item(&t("About 7-Zip..."), "about")]);
+    section(
+        &help,
+        &[item(&format!("{}...", t("About zipbox")), "about")],
+    );
     bar.push((bar_label("Help"), help));
 
-    bar
+    Menus {
+        bar,
+        favorites: favorites_slots,
+        dates,
+        date_group,
+        date_position,
+    }
+}
+
+/// The handles the window keeps on the parts of the menu it updates
+/// after start-up: the Favorites slots and the date submenu.
+pub struct Menus {
+    pub bar: Vec<(String, gio::Menu)>,
+    pub favorites: gio::Menu,
+    pub dates: gio::Menu,
+    pub date_group: gio::Menu,
+    pub date_position: i32,
+}
+
+/// The timestamp the date submenu demonstrates.
+fn now_nanos() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_nanos() as i64)
+        .unwrap_or(0)
+}
+
+fn date_title() -> String {
+    crate::file_item::format_at_level(now_nanos(), 0, crate::file_item::timestamp_utc())
+}
+
+/// Fill the date submenu with the current time at every precision and
+/// the UTC switch.
+fn fill_dates(dates: &gio::Menu) {
+    let now = now_nanos();
+    let utc = crate::file_item::timestamp_utc();
+    dates.remove_all();
+    for level in 0..5u8 {
+        dates.append_item(&radio(
+            &crate::file_item::format_at_level(now, level, utc),
+            &format!("time-{level}"),
+            level,
+        ));
+    }
+    section(dates, &[check(&t("UTC"), "time-utc", true)]);
+}
+
+/// Rebuild the date submenu in place: the View menu calls this when it
+/// opens, so the title and the samples never show the start-up time.
+pub fn refresh_dates(group: &gio::Menu, position: i32, dates: &gio::Menu) {
+    fill_dates(dates);
+    if position >= 0 && position < group.n_items() {
+        let item = gio::MenuItem::new_submenu(Some(&date_title()), dates);
+        group.remove(position);
+        group.insert_item(position, &item);
+    }
+}
+
+/// Fill the Favorites slot section: the stored folder, or "-" when the
+/// slot is empty, with Alt+digit shown on the right like 7zFM.
+pub fn fill_favorites(slots: &gio::Menu, bookmarks: &[Option<String>]) {
+    slots.remove_all();
+    for slot in 0..10usize {
+        let label = match bookmarks.get(slot).and_then(|path| path.as_deref()) {
+            Some(path) => shorten_path(path, 80),
+            None => "-".to_string(),
+        };
+        slots.append_item(&keyed(
+            &label,
+            &format!("bookmark-{slot}"),
+            &format!("<Alt>{slot}"),
+        ));
+    }
+}
+
+/// 7zFM cuts a long folder name in the middle with " ... ".
+fn shorten_path(path: &str, max: usize) -> String {
+    let chars: Vec<char> = path.chars().collect();
+    if chars.len() <= max {
+        return path.to_string();
+    }
+    let keep = max.saturating_sub(5);
+    let head = keep / 2;
+    let tail = keep - head;
+    let mut text: String = chars[..head].iter().collect();
+    text.push_str(" ... ");
+    text.extend(&chars[chars.len() - tail..]);
+    text
 }
 
 /// Shortcuts of the window actions.  The list keys (Delete, F2, Num+,
@@ -908,3 +956,19 @@ pub const ACCELS: &[(&str, &[&str])] = &[
     // so no spelling works on every keyboard layout.  They are matched on
     // the physical key instead, like 7zFM's own VK_1..VK_9 handling.
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_bookmark_paths_keep_both_ends() {
+        let path = "/home/someone/a/very/long/folder/name/that/does/not/fit/in/the/menu";
+        let text = shorten_path(path, 40);
+        assert!(text.chars().count() <= 40, "{text}");
+        assert!(text.starts_with("/home"), "{text}");
+        assert!(text.ends_with("menu"), "{text}");
+        assert!(text.contains(" ... "), "{text}");
+        assert_eq!(shorten_path("/tmp", 40), "/tmp");
+    }
+}

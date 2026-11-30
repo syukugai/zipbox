@@ -258,6 +258,74 @@ pub fn show_copy_dialog(
     dialog.present();
 }
 
+/// Folders History: the folders the address bars remember, newest
+/// first.  A double click (or Enter) goes there, the way 7zFM's dialog
+/// does.
+pub fn show_history_dialog(
+    parent: &gtk4::ApplicationWindow,
+    side: crate::jobs::Side,
+    entries: &[String],
+    sender: ComponentSender<AppModel>,
+) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Folders History"))
+        .default_width(560)
+        .default_height(380)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(12);
+    outer.set_margin_bottom(12);
+    outer.set_margin_start(12);
+    outer.set_margin_end(12);
+
+    let list = gtk4::ListBox::new();
+    list.set_selection_mode(gtk4::SelectionMode::Single);
+    list.add_css_class("boxed-list");
+    for entry in entries {
+        let label = gtk4::Label::new(Some(entry));
+        label.set_xalign(0.0);
+        label.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+        label.set_margin_top(6);
+        label.set_margin_bottom(6);
+        label.set_margin_start(8);
+        label.set_margin_end(8);
+        let row = gtk4::ListBoxRow::new();
+        row.set_child(Some(&label));
+        list.append(&row);
+    }
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_child(Some(&list));
+    scroll.set_vexpand(true);
+    outer.append(&scroll);
+
+    let close = gtk4::Button::with_label(&t("Close"));
+    close.set_halign(gtk4::Align::End);
+    outer.append(&close);
+    dialog.set_child(Some(&outer));
+    dialog.set_default_widget(Some(&close));
+
+    {
+        let dialog = dialog.clone();
+        let sender = sender.clone();
+        list.connect_row_activated(move |_, row| {
+            if let Some(label) = row.child().and_downcast::<gtk4::Label>() {
+                sender.input(Msg::NavigatePathBar(side, label.text().to_string()));
+            }
+            dialog.close();
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        close.connect_clicked(move |_| dialog.close());
+    }
+    escape_closes(&dialog);
+
+    dialog.present();
+}
+
 /// Link: the link name, the target and the two link types.
 pub fn show_link_dialog(
     parent: &gtk4::ApplicationWindow,

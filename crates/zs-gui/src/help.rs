@@ -241,10 +241,6 @@ fn archives() -> Page {
          them back, naming the volume it misses.",
     );
     page.bullet("Link... creates a symbolic or hard link next to the selected file.");
-    page.bullet(
-        "The CRC submenu of the File menu is a placeholder for now; checksums work \
-         through the command line (--crc) and the file manager menus.",
-    );
     page
 }
 
@@ -440,13 +436,6 @@ fn troubleshooting() -> Page {
          /tmp and removed when the drag ends.",
     );
 
-    page.heading("Entries that do not act yet");
-    page.body(
-        "Kept for parity with the Windows version, not connected to the engine yet: \
-         Open Outside, Open Inside * and #, the CRC submenu, Benchmark, Delete \
-         Temporary Files, Folders History, Diff, Comment and Alternate streams.",
-    );
-
     page.heading("The language");
     page.body(
         "Tools > Options > Language switches the interface language: English, \
@@ -474,7 +463,7 @@ pub fn show_about(parent: &gtk::ApplicationWindow) {
     let window = gtk::Window::builder()
         .transient_for(parent)
         .modal(true)
-        .title(t("About 7-Zip"))
+        .title(t("About zipbox"))
         .default_width(560)
         .build();
 
