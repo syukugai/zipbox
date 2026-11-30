@@ -10,6 +10,7 @@ pub mod de;
 pub mod es;
 pub mod fr;
 pub mod ja;
+pub mod ko;
 pub mod ru;
 pub mod zh_cn;
 pub mod zh_hk;
@@ -31,11 +32,12 @@ pub enum Language {
     Es,
     Ru,
     Ja,
+    Ko,
 }
 
 impl Language {
     /// Every language, in menu order.
-    pub const ALL: [Language; 9] = [
+    pub const ALL: [Language; 10] = [
         Language::En,
         Language::ZhCn,
         Language::ZhHk,
@@ -45,6 +47,7 @@ impl Language {
         Language::Es,
         Language::Ru,
         Language::Ja,
+        Language::Ko,
     ];
 
     /// The code stored in the settings and understood by `ZS_LANG`.
@@ -59,6 +62,7 @@ impl Language {
             Language::Es => "es",
             Language::Ru => "ru",
             Language::Ja => "ja",
+            Language::Ko => "ko",
         }
     }
 
@@ -74,6 +78,7 @@ impl Language {
             Language::Es => "Español",
             Language::Ru => "Русский",
             Language::Ja => "日本語",
+            Language::Ko => "한국어",
         }
     }
 
@@ -106,6 +111,9 @@ impl Language {
         if name.starts_with("ja") {
             return Language::Ja;
         }
+        if name.starts_with("ko") {
+            return Language::Ko;
+        }
         Language::En
     }
 
@@ -130,6 +138,7 @@ impl Language {
             Language::Es => find(es::ES, source),
             Language::Ru => find(ru::RU, source),
             Language::Ja => find(ja::JA, source),
+            Language::Ko => find(ko::KO, source),
         }
     }
 }
@@ -591,8 +600,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "SEVENZIP_GUI_BINARY 覆盖引擎查找的结果。",
     ),
     (
-        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja) overrides the language of the settings.",
-        "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es、ru、ja）覆盖设置里的界面语言。",
+        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja, ko) overrides the language of the settings.",
+        "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es、ru、ja、ko）覆盖设置里的界面语言。",
     ),
     (
         "XDG_CONFIG_HOME moves the settings away from ~/.config.",
@@ -625,8 +634,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     ("The language", "界面语言"),
     (
-        "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German, Spanish, Russian and Japanese; the program restarts itself to apply the change.",
-        "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语、俄语、日语；程序会自动重启以让更改生效。",
+        "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German, Spanish, Russian, Japanese and Korean; the program restarts itself to apply the change.",
+        "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语、俄语、日语、韩语；程序会自动重启以让更改生效。",
     ),
     ("About 7-Zip", "关于 7-Zip"),
     (
@@ -839,6 +848,7 @@ mod tests {
             Language::Es,
             Language::Ru,
             Language::Ja,
+            Language::Ko,
         ] {
             for &(key, _) in EXTRA_ZH_CN.iter().chain(zh_cn::ZH_CN.iter()) {
                 assert!(
@@ -860,6 +870,7 @@ mod tests {
             Language::Es,
             Language::Ru,
             Language::Ja,
+            Language::Ko,
         ] {
             for &(key, _) in EXTRA_ZH_CN.iter().chain(zh_cn::ZH_CN.iter()) {
                 let value = language.lookup(key).unwrap_or_else(|| {
@@ -929,6 +940,8 @@ mod tests {
         assert_eq!(Language::from_code("ru-RU.UTF-8"), Language::Ru);
         assert_eq!(Language::from_code("ja_JP"), Language::Ja);
         assert_eq!(Language::from_code("ja-JP.UTF-8"), Language::Ja);
+        assert_eq!(Language::from_code("ko_KR"), Language::Ko);
+        assert_eq!(Language::from_code("ko-KR.UTF-8"), Language::Ko);
         assert_eq!(Language::from_code("en_GB"), Language::En);
         assert_eq!(Language::from_code(""), Language::En);
     }

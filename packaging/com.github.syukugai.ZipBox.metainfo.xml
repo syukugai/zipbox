@@ -20,7 +20,7 @@
       <li>Password protection, encryption and splitting into volumes</li>
       <li>Test and repair damaged archives</li>
       <li>Favorites, history, flat view and wildcard selection</li>
-      <li>English, Simplified and Traditional Chinese, French, German, Spanish, Russian and Japanese interface</li>
+      <li>English, Simplified and Traditional Chinese, French, German, Spanish, Russian, Japanese and Korean interface</li>
     </ul>
     <p xml:lang="zh_CN">
       zipbox 是参照 Windows 版 7-Zip 文件管理器制作的双栏压缩包管理器，
@@ -34,7 +34,7 @@
       <li>密码保护、加密与分卷</li>
       <li>测试与修复损坏的压缩包</li>
       <li>收藏夹、历史、平铺视图与通配符选择</li>
-      <li>英文、简体中文、繁体中文、法文、德文、西班牙文、俄文与日文界面</li>
+      <li>英文、简体中文、繁体中文、法文、德文、西班牙文、俄文、日文与韩文界面</li>
     </ul>
   </description>
 

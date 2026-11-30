@@ -112,7 +112,7 @@ EXAMPLES:
 
 ENVIRONMENT:
     SEVENZIP_GUI_BINARY   the 7-Zip binary to use
-    ZS_LANG               en, zh_CN, zh_HK, zh_TW, fr, de, es, ru or ja; overrides the settings
+    ZS_LANG               en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja or ko; overrides the settings
     XDG_CONFIG_HOME       where the settings live (~/.config/zipbox)
 
 F1 opens the help window; Tools > Options holds the settings.
