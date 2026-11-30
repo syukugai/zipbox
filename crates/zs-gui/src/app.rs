@@ -3838,6 +3838,29 @@ fn build(
     toolbar.append(&view_group);
     outer.append(&toolbar);
 
+    // A right click on the toolbar opens the switches of View > Toolbars:
+    // the same menu, at the pointer.  The popover hangs on the toolbar
+    // itself and the controller keeps only a weak handle on it, so the
+    // window disposal does not walk in circles as it did for the panel
+    // context menu.
+    let toolbar_menu = gtk::PopoverMenu::from_model(Some(&menu::toolbars_menu()));
+    toolbar_menu.set_has_arrow(false);
+    toolbar_menu.set_parent(&toolbar);
+    {
+        let toolbar_menu = toolbar_menu.downgrade();
+        let click = gtk::GestureClick::new();
+        click.set_button(3);
+        click.connect_pressed(move |_, _, x, y| {
+            let Some(toolbar_menu) = toolbar_menu.upgrade() else {
+                return;
+            };
+            toolbar_menu
+                .set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 0, 0)));
+            toolbar_menu.popup();
+        });
+        toolbar.add_controller(click);
+    }
+
     // ---- two panels ----------------------------------------------------
     let split = gtk::Paned::new(gtk4::Orientation::Horizontal);
     split.set_vexpand(true);

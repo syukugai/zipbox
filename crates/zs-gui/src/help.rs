@@ -193,6 +193,10 @@ fn quick_start() -> Page {
         "The toolbar has Add, Extract and Test as well as Copy, Move, Delete and \
          Info; View > Toolbars decides which buttons appear.",
     );
+    page.bullet(
+        "A right click on the toolbar opens the switches of View > Toolbars at the \
+         pointer.",
+    );
     page.bullet("The right end of each status bar switches that panel between large icons, small icons, a list and details.");
     page
 }

@@ -253,6 +253,7 @@ pub static KO: &[(&str, &str)] = &[
     ("The menu bar and the toolbars", "메뉴 표시줄과 도구 모음"),
     ("The menus carry the access keys of Windows: Alt+F opens File, Alt+E Edit, Alt+V View, Alt+A Favorites, Alt+T Tools and Alt+H Help.", "메뉴에는 Windows와 같은 액세스 키가 있습니다. Alt+F는 파일, Alt+E는 편집, Alt+V는 보기, Alt+A는 즐겨찾기, Alt+T는 도구, Alt+H는 도움말 메뉴를 엽니다."),
     ("The toolbar has Add, Extract and Test as well as Copy, Move, Delete and Info; View > Toolbars decides which buttons appear.", "도구 모음에는 추가, 압축 풀기, 테스트와 복사, 이동, 삭제, 정보가 있습니다. 보기 > 도구 모음에서 표시할 단추를 고를 수 있습니다."),
+    ("A right click on the toolbar opens the switches of View > Toolbars at the pointer.", "도구 모음을 마우스 오른쪽 단추로 클릭하면 포인터 위치에 보기 > 도구 모음의 전환 항목이 열립니다."),
     ("The right end of each status bar switches that panel between large icons, small icons, a list and details.", "각 상태 표시줄 오른쪽 끝에서 그 패널을 큰 아이콘, 작은 아이콘, 목록, 자세히 사이에서 전환합니다."),
     ("Extracting archives", "압축 파일 풀기"),
     ("Extract Here writes into the folder the archive sits in, Extract to Folder into a folder named after the archive, and Extract files... asks for the target, the overwrite mode, the path mode, a mask and the password.", "여기에 압축 풀기는 압축 파일이 있는 폴더에, 폴더에 압축 풀기는 압축 파일 이름의 폴더에 풀며, 파일 압축 풀기...는 대상, 덮어쓰기 모드, 경로 모드, 마스크, 암호를 묻습니다."),

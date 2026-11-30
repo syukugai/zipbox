@@ -613,6 +613,28 @@ pub fn context_menu(name: Option<&str>) -> gio::Menu {
     menu
 }
 
+/// The switches that choose which toolbars and buttons appear.  The View
+/// menu shows them as a submenu, and a right click on the toolbar pops
+/// the same menu at the pointer.
+pub fn toolbars_menu() -> gio::Menu {
+    let toolbars = gio::Menu::new();
+    section(
+        &toolbars,
+        &[
+            check(&t("Archive Toolbar"), "toolbar-archive", true),
+            check(&t("Standard Toolbar"), "toolbar-standard", true),
+        ],
+    );
+    section(
+        &toolbars,
+        &[
+            check(&t("Large Buttons"), "toolbar-large", true),
+            check(&t("Show Buttons Text"), "toolbar-text", true),
+        ],
+    );
+    toolbars
+}
+
 /// The six menus of the bar.
 pub fn menus() -> Vec<(String, gio::Menu)> {
     let mut bar: Vec<(String, gio::Menu)> = Vec::new();
@@ -774,25 +796,10 @@ pub fn menus() -> Vec<(String, gio::Menu)> {
         ],
     );
 
-    let toolbars = gio::Menu::new();
-    section(
-        &toolbars,
-        &[
-            check(&t("Archive Toolbar"), "toolbar-archive", true),
-            check(&t("Standard Toolbar"), "toolbar-standard", true),
-        ],
-    );
-    section(
-        &toolbars,
-        &[
-            check(&t("Large Buttons"), "toolbar-large", true),
-            check(&t("Show Buttons Text"), "toolbar-text", true),
-        ],
-    );
     section(
         &view,
         &[
-            gio::MenuItem::new_submenu(Some(&t("Toolbars")), &toolbars),
+            gio::MenuItem::new_submenu(Some(&t("Toolbars")), &toolbars_menu()),
             item(&t("Open Root Folder"), "open-root"),
             item(&t("Up One Level"), "up"),
             check(&t("Path Bar"), "path-bar", true),

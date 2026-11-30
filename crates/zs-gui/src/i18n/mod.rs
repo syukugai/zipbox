@@ -500,6 +500,10 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "工具栏上有添加、提取、测试，以及复制、移动、删除、信息；“查看 > 工具栏”决定显示哪些按钮。",
     ),
     (
+        "A right click on the toolbar opens the switches of View > Toolbars at the pointer.",
+        "在工具栏上点右键，会在指针处打开“查看 > 工具栏”的开关。",
+    ),
+    (
         "The right end of each status bar switches that panel between large icons, small icons, a list and details.",
         "每个面板状态栏的右端可在“大图标 / 小图标 / 列表 / 详细信息”之间切换该面板的视图。",
     ),

@@ -251,6 +251,7 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("The menu bar and the toolbars", "選單欄與工具列"),
     ("The menus carry the access keys of Windows: Alt+F opens File, Alt+E Edit, Alt+V View, Alt+A Favorites, Alt+T Tools and Alt+H Help.", "選單沿用 Windows 的訪問鍵：Alt+F 開啟“檔案”，Alt+E 開啟“編輯”，Alt+V 開啟“檢視”，Alt+A 開啟“收藏夾”，Alt+T 開啟“工具”，Alt+H 開啟“幫助”。"),
     ("The toolbar has Add, Extract and Test as well as Copy, Move, Delete and Info; View > Toolbars decides which buttons appear.", "工具列上有新增、提取、測試，以及複製、移動、刪除、資訊；“檢視 > 工具列”決定顯示哪些按鈕。"),
+    ("A right click on the toolbar opens the switches of View > Toolbars at the pointer.", "在工具列上按右鍵，會在指標處開啟「檢視 > 工具列」的開關。"),
     ("The right end of each status bar switches that panel between large icons, small icons, a list and details.", "每個面板狀態列的右端可在“大圖示 / 小圖示 / 列表 / 詳細資訊”之間切換該面板的檢視。"),
     ("Extracting archives", "解壓壓縮檔"),
     ("Extract Here writes into the folder the archive sits in, Extract to Folder into a folder named after the archive, and Extract files... asks for the target, the overwrite mode, the path mode, a mask and the password.", "“解壓到目前資料夾”解到壓縮檔所在目錄，“解壓到同名資料夾”解到以壓縮檔命名的資料夾，“解壓檔案...”則詢問目標目錄、覆蓋方式、路徑模式、掩碼與密碼。"),

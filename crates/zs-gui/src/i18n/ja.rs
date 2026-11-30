@@ -253,6 +253,7 @@ pub static JA: &[(&str, &str)] = &[
     ("The menu bar and the toolbars", "メニューバーとツールバー"),
     ("The menus carry the access keys of Windows: Alt+F opens File, Alt+E Edit, Alt+V View, Alt+A Favorites, Alt+T Tools and Alt+H Help.", "メニューには Windows と同じアクセスキーがあります。Alt+F で「ファイル」、Alt+E で「編集」、Alt+V で「表示」、Alt+A で「お気に入り」、Alt+T で「ツール」、Alt+H で「ヘルプ」が開きます。"),
     ("The toolbar has Add, Extract and Test as well as Copy, Move, Delete and Info; View > Toolbars decides which buttons appear.", "ツールバーには「追加」「展開」「テスト」のほか「コピー」「移動」「削除」「情報」があります。「表示 > ツールバー」で表示するボタンを選べます。"),
+    ("A right click on the toolbar opens the switches of View > Toolbars at the pointer.", "ツールバーを右クリックすると、ポインターの位置に「表示 > ツールバー」の切り替えが開きます。"),
     ("The right end of each status bar switches that panel between large icons, small icons, a list and details.", "各ステータスバーの右端で、そのパネルを大きいアイコン、小さいアイコン、一覧、詳細の間で切り替えます。"),
     ("Extracting archives", "書庫の展開"),
     ("Extract Here writes into the folder the archive sits in, Extract to Folder into a folder named after the archive, and Extract files... asks for the target, the overwrite mode, the path mode, a mask and the password.", "「ここに展開」は書庫のあるフォルダーに、「フォルダーに展開」は書庫名のフォルダーに書き出し、「ファイルを展開…」は展開先、上書きモード、パスモード、マスク、パスワードを尋ねます。"),
