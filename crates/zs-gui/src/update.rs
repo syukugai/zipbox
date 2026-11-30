@@ -20,7 +20,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use crate::i18n::{format as tr_format, t};
+use crate::i18n::{current, format as tr_format, t, Language};
 
 /// The public API entry of the newest release.
 pub const API: &str = "https://gitee.com/api/v5/repos/syukugai/zipbox/releases/latest";
@@ -641,6 +641,79 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
     }
 }
 
+/// The language a notes line introduces: `<!-- lang:zh_CN -->`.
+fn notes_marker(line: &str) -> Option<&str> {
+    let inner = line
+        .trim()
+        .strip_prefix("<!--")?
+        .strip_suffix("-->")?
+        .trim();
+    inner.strip_prefix("lang:").map(str::trim)
+}
+
+/// The part of the release notes that speaks `language`.
+///
+/// A release body may hold several translations, each introduced by a
+/// line such as `<!-- lang:zh_CN -->`.  The section of the language in
+/// use wins; Chinese variants fall back to one another, every other
+/// language to English, and a body without markers is returned as it
+/// is, so releases written before the markers existed keep working.
+/// Text above the first marker (a title, say) is kept in every section.
+pub fn notes_for(notes: &str, language: Language) -> String {
+    let mut sections: Vec<(Language, String)> = Vec::new();
+    let mut preamble = String::new();
+    let mut current: Option<(Language, String)> = None;
+    for line in notes.lines() {
+        match notes_marker(line) {
+            Some(code) => {
+                if let Some(section) = current.take() {
+                    sections.push(section);
+                }
+                current = Some((Language::from_code(code), String::new()));
+            }
+            None => match current.as_mut() {
+                Some((_, text)) => {
+                    text.push_str(line);
+                    text.push('\n');
+                }
+                None => {
+                    preamble.push_str(line);
+                    preamble.push('\n');
+                }
+            },
+        }
+    }
+    if let Some(section) = current.take() {
+        sections.push(section);
+    }
+    if sections.is_empty() {
+        return notes.to_string();
+    }
+    let index = preferred(&sections, language)
+        .or_else(|| preferred(&sections, Language::En))
+        .unwrap_or(0);
+    let text = sections[index].1.trim();
+    let preamble = preamble.trim();
+    match (preamble.is_empty(), text.is_empty()) {
+        (true, _) => text.to_string(),
+        (false, true) => preamble.to_string(),
+        (false, false) => format!("{preamble}\n\n{text}"),
+    }
+}
+
+/// The index of the first section that serves `language`.
+fn preferred(sections: &[(Language, String)], language: Language) -> Option<usize> {
+    let order: &[Language] = match language {
+        Language::ZhCn => &[Language::ZhCn, Language::ZhHk, Language::ZhTw],
+        Language::ZhHk => &[Language::ZhHk, Language::ZhTw, Language::ZhCn],
+        Language::ZhTw => &[Language::ZhTw, Language::ZhHk, Language::ZhCn],
+        other => return sections.iter().position(|(have, _)| *have == other),
+    };
+    order
+        .iter()
+        .find_map(|wanted| sections.iter().position(|(have, _)| have == wanted))
+}
+
 /// Fills the notes area, which is always on screen: its height must not
 /// change, or the window would grow after it has been placed.
 fn show_notes(widgets: &Rc<Widgets>, release: &Release) {
@@ -654,7 +727,7 @@ fn show_notes(widgets: &Rc<Widgets>, release: &Release) {
     let notes = if release.notes.trim().is_empty() {
         t("This release has no notes.")
     } else {
-        release.notes.clone()
+        notes_for(&release.notes, current())
     };
     widgets.notes.buffer().set_text(&notes);
 }
@@ -1295,5 +1368,40 @@ mod tests {
     fn reads_escapes_and_utf8() {
         let json = parse_json(r#"{"text": "a\nb\u00e9 中文"}"#).unwrap();
         assert_eq!(json.field("text").unwrap().text().unwrap(), "a\nbé 中文");
+    }
+
+    #[test]
+    fn notes_pick_the_language_of_the_interface() {
+        let notes = "<!-- lang:en -->\nNew\n<!-- lang:zh_CN -->\n新增\n";
+        assert_eq!(notes_for(notes, Language::En), "New");
+        assert_eq!(notes_for(notes, Language::ZhCn), "新增");
+        assert_eq!(notes_for(notes, Language::ZhTw), "新增");
+        assert_eq!(notes_for(notes, Language::Ru), "New");
+    }
+
+    #[test]
+    fn notes_without_markers_are_shown_as_they_are() {
+        let notes = "Just one language.\n";
+        assert_eq!(notes_for(notes, Language::Ru), notes);
+    }
+
+    #[test]
+    fn notes_keep_the_text_above_the_markers() {
+        let notes = "zipbox 2.3.0\n\n<!-- lang:en -->\nNew\n<!-- lang:zh_CN -->\n新增";
+        assert_eq!(notes_for(notes, Language::ZhCn), "zipbox 2.3.0\n\n新增");
+        assert_eq!(notes_for(notes, Language::En), "zipbox 2.3.0\n\nNew");
+    }
+
+    #[test]
+    fn notes_fall_back_to_the_first_section() {
+        let notes = "<!-- lang:de -->\nNeu";
+        assert_eq!(notes_for(notes, Language::Fr), "Neu");
+    }
+
+    #[test]
+    fn notes_prefer_the_chinese_variant_in_use() {
+        let notes = "<!-- lang:zh_CN -->\n简体\n<!-- lang:zh_TW -->\n繁體";
+        assert_eq!(notes_for(notes, Language::ZhHk), "繁體");
+        assert_eq!(notes_for(notes, Language::ZhCn), "简体");
     }
 }
