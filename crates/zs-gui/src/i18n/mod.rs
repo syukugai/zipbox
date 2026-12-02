@@ -9,6 +9,7 @@
 pub mod de;
 pub mod es;
 pub mod fr;
+pub mod it;
 pub mod ja;
 pub mod ko;
 pub mod nl;
@@ -33,6 +34,7 @@ pub enum Language {
     Fr,
     De,
     Es,
+    It,
     Ru,
     Ja,
     Ko,
@@ -43,7 +45,7 @@ pub enum Language {
 
 impl Language {
     /// Every language, in menu order.
-    pub const ALL: [Language; 13] = [
+    pub const ALL: [Language; 14] = [
         Language::En,
         Language::ZhCn,
         Language::ZhHk,
@@ -51,6 +53,7 @@ impl Language {
         Language::Fr,
         Language::De,
         Language::Es,
+        Language::It,
         Language::Ru,
         Language::Ja,
         Language::Ko,
@@ -69,6 +72,7 @@ impl Language {
             Language::Fr => "fr",
             Language::De => "de",
             Language::Es => "es",
+            Language::It => "it",
             Language::Ru => "ru",
             Language::Ja => "ja",
             Language::Ko => "ko",
@@ -88,6 +92,7 @@ impl Language {
             Language::Fr => "Français",
             Language::De => "Deutsch",
             Language::Es => "Español",
+            Language::It => "Italiano",
             Language::Ru => "Русский",
             Language::Ja => "日本語",
             Language::Ko => "한국어",
@@ -119,6 +124,9 @@ impl Language {
         }
         if name.starts_with("es") {
             return Language::Es;
+        }
+        if name.starts_with("it") {
+            return Language::It;
         }
         if name.starts_with("ru") {
             return Language::Ru;
@@ -160,6 +168,7 @@ impl Language {
             Language::Fr => find(fr::FR, source),
             Language::De => find(de::DE, source),
             Language::Es => find(es::ES, source),
+            Language::It => find(it::IT, source),
             Language::Ru => find(ru::RU, source),
             Language::Ja => find(ja::JA, source),
             Language::Ko => find(ko::KO, source),
@@ -625,7 +634,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "SEVENZIP_GUI_BINARY 覆盖引擎查找的结果。",
     ),
     (
-        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja, ko, pl, pt, nl) overrides the language of the settings.",
+        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja, ko, pl, pt, nl, it) overrides the language of the settings.",
         "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es、ru、ja、ko、pl、pt、nl）覆盖设置里的界面语言。",
     ),
     (
@@ -654,8 +663,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     ("The language", "界面语言"),
     (
-        "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German, Spanish, Russian, Japanese, Korean, Polish, Portuguese and Dutch; the program restarts itself to apply the change.",
-        "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语、俄语、日语、韩语、波兰语、葡萄牙语和荷兰语；程序会自动重启以让更改生效。",
+        "Tools > Options > Language switches the interface language: English, Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, German, Spanish, Italian, Russian, Japanese, Korean, Polish, Portuguese and Dutch; the program restarts itself to apply the change.",
+        "“工具 > 选项 > 语言”用于切换界面语言：英文、简体中文、繁体中文（香港与台湾）、法语、德语、西班牙语、俄语、日语、韩语、波兰语、葡萄牙语、荷兰语和意大利语；程序会自动重启以让更改生效。",
     ),
     (
         "A 7-Zip File Manager for Linux, built with GTK4 and Rust.",
@@ -865,6 +874,7 @@ mod tests {
             Language::Fr,
             Language::De,
             Language::Es,
+            Language::It,
             Language::Ru,
             Language::Ja,
             Language::Ko,
@@ -890,6 +900,7 @@ mod tests {
             Language::Fr,
             Language::De,
             Language::Es,
+            Language::It,
             Language::Ru,
             Language::Ja,
             Language::Ko,
