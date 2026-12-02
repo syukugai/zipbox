@@ -895,6 +895,27 @@ fn probe(engine: &Engine, archive: &Path, password: &str) -> Probe {
     }
 }
 
+/// The top-level names an extraction writes: the first component of
+/// every entry path, once each.  Steps above the target and empty names
+/// are dropped - 7-Zip would not write them there either.
+fn top_level_roots<'a>(paths: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut roots: Vec<String> = Vec::new();
+    for path in paths {
+        let first = path
+            .trim_start_matches("./")
+            .split(['/', '\\'])
+            .find(|part| !part.is_empty() && *part != ".");
+        let Some(root) = first else { continue };
+        if root == ".." {
+            continue;
+        }
+        if !roots.iter().any(|known| known == root) {
+            roots.push(root.to_string());
+        }
+    }
+    roots
+}
+
 fn t(text: &str) -> String {
     crate::i18n::t(text)
 }
@@ -1796,7 +1817,28 @@ fn show_message(text: &str, error: bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::split_failures;
+    use super::{split_failures, top_level_roots};
+
+    #[test]
+    fn every_extracted_root_is_selected_once() {
+        let roots = top_level_roots(
+            [
+                "src1/a.txt",
+                "src1/b.txt",
+                "src2/c.txt",
+                "plain.txt",
+                "./nested/d.txt",
+                "../escape",
+                "/absolute/e.txt",
+                "src1/",
+            ]
+            .into_iter(),
+        );
+        assert_eq!(
+            roots,
+            vec!["src1", "src2", "plain.txt", "nested", "absolute"]
+        );
+    }
 
     #[test]
     fn wrong_password_names_the_archive_and_says_password() {
