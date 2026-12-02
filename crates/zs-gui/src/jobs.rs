@@ -37,7 +37,8 @@ pub enum JobResult {
     },
     /// Extraction finished.  `new_folder` says whether `target` did not
     /// exist before, so the folder above it changed too (its entry is
-    /// new).
+    /// new).  `count` is how many entries the request named, 0 for a
+    /// whole archive.
     Extracted {
         target: PathBuf,
         count: usize,
@@ -320,19 +321,17 @@ where
         // Taken before the engine runs: extracting into a folder that
         // did not exist adds a row to the folder above it as well.
         let new_folder = !target.is_dir();
-        let mut count = 0usize;
         let result = engine.extract(
             &request,
             &mut |update| {
                 progress(update.clone());
-                count += 1;
             },
             cancel,
         );
         match result {
             Ok(_) => JobResult::Extracted {
                 target,
-                count: if expected > 0 { expected } else { count },
+                count: expected,
                 new_folder,
             },
             Err(error) => JobResult::Failed {

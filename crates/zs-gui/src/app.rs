@@ -91,9 +91,119 @@ enum Pending {
     },
 }
 
+/// What an operation wants the listing that follows it to select.
+#[derive(Debug, Clone)]
+enum Reveal {
+    /// Select these paths; rows that are gone are skipped.
+    Names(Vec<PathBuf>),
+    /// Select every row that was not there when the operation started.
+    Added,
+}
+
+/// The wish above with the old rows filled in, ready for the listing.
+#[derive(Debug, Clone)]
+enum SelectRows {
+    Names(Vec<PathBuf>),
+    Added(std::collections::HashSet<String>),
+}
+
+/// Aggregate progress of a batch of archives extraction runs one after
+/// another.  Each 7-Zip process reports 0..100 for its own archive; the
+/// bar has to show the whole batch instead of restarting per archive.
+#[derive(Debug, Clone, Copy, Default)]
+struct BatchProgress {
+    /// Combined size of the archives in the batch, in bytes.
+    total: u64,
+    /// Size of the archives that already finished.
+    done: u64,
+    /// Size of the archive running now.
+    current: u64,
+}
+
+impl BatchProgress {
+    /// The overall percentage when `percent` of the running archive is
+    /// done.  The archive sizes are the weights; a decompressed size is
+    /// not known before 7-Zip has read the archive.
+    fn overall(&self, percent: i32) -> i32 {
+        if self.total == 0 {
+            return percent.clamp(0, 100);
+        }
+        let part = self.current.saturating_mul(percent.clamp(0, 100) as u64) / 100;
+        let done = self.done.saturating_add(part).min(self.total);
+        (done.saturating_mul(100) / self.total).min(100) as i32
+    }
+}
+
+/// Size of one archive, used to weigh it inside a batch.  A missing
+/// size still moves the bar: it counts as one byte.
+fn archive_weight(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .map(|meta| meta.len().max(1))
+        .unwrap_or(1)
+}
+
+fn side_index(side: Side) -> usize {
+    match side {
+        Side::Left => 0,
+        Side::Right => 1,
+    }
+}
+
+/// Keeps the selected names that still have a row.
+fn retained_selection(rows: &[LocalEntry], names: &[String]) -> Vec<String> {
+    let have: std::collections::HashSet<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+    names
+        .iter()
+        .filter(|name| have.contains(name.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// Keeps the selected paths that still have a row.  Paths, unlike
+/// names, are unambiguous in the flat view, where a row's name is its
+/// path below the panel's folder.
+fn retained_paths(rows: &[LocalEntry], paths: &[PathBuf]) -> Vec<String> {
+    let wanted: std::collections::HashSet<&Path> =
+        paths.iter().map(|path| path.as_path()).collect();
+    rows.iter()
+        .filter(|row| wanted.contains(row.path.as_path()))
+        .map(|row| row.name.clone())
+        .collect()
+}
+
+/// Picks the rows the rebuilt list has to select.  A refresh of the
+/// same view keeps the selection and applies what an operation asked
+/// for; a different folder or archive starts with nothing selected.
+fn select_after_listing(panel: &mut Panel, same: bool, reveal: Option<SelectRows>) {
+    if !same {
+        panel.selected.clear();
+        panel.focused = None;
+        return;
+    }
+    panel.selected = match reveal {
+        Some(SelectRows::Names(paths)) => retained_paths(&panel.rows, &paths),
+        Some(SelectRows::Added(old)) => panel
+            .rows
+            .iter()
+            .filter(|row| !old.contains(&row.name))
+            .map(|row| row.name.clone())
+            .collect(),
+        None => {
+            let old = std::mem::take(&mut panel.selected);
+            retained_selection(&panel.rows, &old)
+        }
+    };
+    if let Some(focused) = panel.focused.clone() {
+        if !panel.rows.iter().any(|row| row.name == focused) {
+            panel.focused = None;
+        }
+    }
+}
+
 /// The state of one panel.
 #[derive(Debug, Default)]
 struct Panel {
+    /// The folder shown when no archive is open.
     folder: PathBuf,
     archive: Option<PathBuf>,
     password: String,
@@ -121,6 +231,9 @@ struct Panel {
     view_mode: u8,
     /// Folder monitor behind View ▸ Auto Refresh; None when it is off.
     monitor: Option<gtk4::gio::FileMonitor>,
+    /// The folder or archive the rows were listed from.  A refresh of
+    /// the same view keeps what is selected; moving elsewhere drops it.
+    listed: Option<PathBuf>,
 }
 
 impl Panel {
@@ -403,6 +516,13 @@ pub struct AppModel {
     /// The report waiting for `update_view`: the dialog is shown once
     /// the progress window is out of the way.
     error_dialog: std::cell::RefCell<Option<String>>,
+    /// What the listing that follows a finished operation should select.
+    reveal: [Option<SelectRows>; 2],
+    /// Rows the active panel showed when an extraction started: the
+    /// rows added since then are the files the operation produced.
+    extract_baseline: Option<std::collections::HashSet<String>>,
+    /// Overall progress while a batch of archives is extracted.
+    extract_batch: Option<BatchProgress>,
 }
 
 /// Sends engine results back to the component from a worker thread.
@@ -488,20 +608,56 @@ impl AppModel {
     /// anything below it and an archive panel follows the archive file
     /// itself, so an operation in the window shows its result at once
     /// without touching a panel the operation did not affect.
-    fn refresh_changed(&self, changed: &[PathBuf], sender: &ComponentSender<Self>) {
+    ///
+    /// `reveal` says what the active panel should select once its new
+    /// listing arrives: the archive compression wrote, or the rows an
+    /// extraction added.
+    fn refresh_changed(
+        &mut self,
+        changed: &[PathBuf],
+        reveal: Option<Reveal>,
+        sender: &ComponentSender<Self>,
+    ) {
+        let active = self.active;
         for side in [Side::Left, Side::Right] {
-            let panel = self.panel(side);
-            let affected = match &panel.archive {
-                Some(archive) => changed.iter().any(|path| path == archive),
-                None => changed.iter().any(|path| {
-                    path == &panel.folder
-                        || (self.flat
-                            && (path.starts_with(&panel.folder) || panel.folder.starts_with(path)))
-                }),
+            let affected = {
+                let panel = self.panel(side);
+                match &panel.archive {
+                    Some(archive) => changed.iter().any(|path| path == archive),
+                    None => changed.iter().any(|path| {
+                        path == &panel.folder
+                            || (self.flat
+                                && (path.starts_with(&panel.folder)
+                                    || panel.folder.starts_with(path)))
+                    }),
+                }
             };
-            if affected {
-                sender.input(Msg::Refresh(side));
+            if !affected {
+                continue;
             }
+            if side == active {
+                if let Some(kind) = reveal.clone() {
+                    let index = side_index(side);
+                    let prepared = match kind {
+                        Reveal::Added => {
+                            // The rows added since the extraction began.
+                            // A batch refreshes between archives, so the
+                            // baseline cannot be the rows of right now.
+                            let old = self.extract_baseline.clone().unwrap_or_else(|| {
+                                self.panel(side)
+                                    .rows
+                                    .iter()
+                                    .map(|row| row.name.clone())
+                                    .collect()
+                            });
+                            SelectRows::Added(old)
+                        }
+                        Reveal::Names(paths) => SelectRows::Names(paths),
+                    };
+                    self.reveal[index] = Some(prepared);
+                }
+            }
+            sender.input(Msg::Refresh(side));
         }
     }
 
@@ -572,6 +728,18 @@ impl AppModel {
         *self.error_dialog.borrow_mut() = Some(message);
     }
 
+    /// Remembers the rows the active panel shows before an extraction,
+    /// so the rows the operation adds can be selected when it ends.
+    fn begin_extraction_baseline(&mut self) {
+        let panel = self.active();
+        self.extract_baseline = if panel.archive.is_none() {
+            Some(panel.rows.iter().map(|row| row.name.clone()).collect())
+        } else {
+            None
+        };
+        self.extract_batch = None;
+    }
+
     /// Starts the next archive of a batch, or stops when the queue is
     /// empty.  Called once per finished extraction so a shared password
     /// is asked only once.
@@ -583,6 +751,7 @@ impl AppModel {
     ) {
         let Some((mut request, target)) = queue.first().cloned() else {
             self.pending = Pending::Nothing;
+            self.extract_batch = None;
             return;
         };
         queue.remove(0);
@@ -591,6 +760,35 @@ impl AppModel {
         // back to what the user chose to remember.
         if request.password.is_empty() {
             request.password = self.remembered_password.clone().unwrap_or_default();
+        }
+        // Weigh this archive inside the batch: each 7-Zip run reports
+        // 0..100 for itself, and the bar must not restart for every one.
+        let current = archive_weight(&request.archive);
+        match &mut self.extract_batch {
+            Some(batch) => {
+                batch.done = batch.done.saturating_add(batch.current);
+                batch.current = current;
+            }
+            None => {
+                let rest: u64 = queue
+                    .iter()
+                    .map(|(request, _)| archive_weight(&request.archive))
+                    .sum();
+                self.extract_batch = Some(BatchProgress {
+                    total: current.saturating_add(rest),
+                    done: 0,
+                    current,
+                });
+            }
+        }
+        // Give the bar a starting point even for an archive so small
+        // that 7-Zip prints no progress at all.
+        if let Some(batch) = &self.extract_batch {
+            let name = target
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            self.progress = Some((batch.overall(0), name));
         }
         self.pending = Pending::ExtractBatch { remaining: queue };
         self.cancel = Some(jobs::extract(notifier(sender), engine, request, target));
@@ -863,7 +1061,10 @@ impl AppModel {
     fn handle(&mut self, result: JobResult, sender: &ComponentSender<Self>) {
         let finished = !matches!(result, JobResult::Progress { .. });
         self.handle_inner(result, sender);
-        if finished {
+        // A batch of archives is one operation: while the next archive
+        // starts, the bar and the clock stay instead of disappearing
+        // and jumping back to 0%.
+        if finished && self.extract_batch.is_none() {
             self.progress = None;
             self.started = None;
             self.cancel = None;
@@ -877,20 +1078,26 @@ impl AppModel {
                 path,
                 entries,
             } => {
-                let (stale, capped) = {
+                let stale = {
                     let panel = self.panel_mut(side);
                     panel.listing = None;
                     panel.listing_folder = None;
-                    let stale = std::mem::take(&mut panel.stale);
-                    // A listing that arrived after the panel moved on.
-                    if panel.archive.is_some() || panel.folder != path {
-                        return;
-                    }
+                    std::mem::take(&mut panel.stale)
+                };
+                // A listing that arrived after the panel moved on.
+                if self.panel(side).archive.is_some() || self.panel(side).folder != path {
+                    return;
+                }
+                let reveal = self.reveal[side_index(side)].take();
+                let capped = {
+                    let panel = self.panel_mut(side);
+                    let same = panel.listed.as_deref() == Some(path.as_path());
                     let capped = entries.len() >= crate::jobs::FLAT_ROW_LIMIT;
                     panel.rows = entries;
                     panel.version += 1;
-                    panel.selected.clear();
-                    (stale, capped)
+                    panel.listed = Some(path.clone());
+                    select_after_listing(panel, same, reveal);
+                    capped
                 };
                 if capped {
                     self.set_status(tr_format(
@@ -909,6 +1116,7 @@ impl AppModel {
                 entries,
             } => {
                 let show_hidden = self.panel(side).show_hidden;
+                let same = self.panel(side).listed.as_deref() == Some(path.as_path());
                 let panel = self.panel_mut(side);
                 // A listing that arrived after the panel moved on.
                 let expected = panel.archive.as_ref() == Some(&path)
@@ -924,7 +1132,8 @@ impl AppModel {
                     .map(archive_entry_row)
                     .collect();
                 panel.version += 1;
-                panel.selected.clear();
+                panel.listed = Some(path.clone());
+                select_after_listing(panel, same, None);
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
 
@@ -933,13 +1142,20 @@ impl AppModel {
                 count,
                 new_folder,
             } => {
-                // More archives waiting in a batch?  Run the next one.
-                // The last one falls through, so the panel is listed
-                // again and the extracted files show up.
+                let mut changed = vec![target.clone()];
+                if new_folder {
+                    if let Some(parent) = target.parent() {
+                        changed.push(parent.to_path_buf());
+                    }
+                }
+                // More archives waiting in a batch?  Show what this one
+                // wrote, then run the next one.  The last one falls
+                // through to the final listing and message.
                 if let Pending::ExtractBatch { remaining } =
                     std::mem::replace(&mut self.pending, Pending::Nothing)
                 {
                     if !remaining.is_empty() {
+                        self.refresh_changed(&changed, Some(Reveal::Added), sender);
                         if let Some(engine) = self.engine.clone() {
                             self.extract_next_in_batch(remaining, engine, sender);
                             return;
@@ -960,18 +1176,19 @@ impl AppModel {
                         &target.display().to_string(),
                     ],
                 ));
-                let mut changed = vec![target.clone()];
-                if new_folder {
-                    if let Some(parent) = target.parent() {
-                        changed.push(parent.to_path_buf());
-                    }
-                }
-                self.refresh_changed(&changed, sender);
+                self.refresh_changed(&changed, Some(Reveal::Added), sender);
+                self.extract_baseline = None;
+                self.extract_batch = None;
             }
 
             JobResult::Compressed { archive } => {
+                self.pending = Pending::Nothing;
                 self.set_status(tr_format("Wrote %1", &[&archive.display().to_string()]));
-                self.refresh_changed(&crate::jobs::archive_changed(&archive), sender);
+                self.refresh_changed(
+                    &crate::jobs::archive_changed(&archive),
+                    Some(Reveal::Names(vec![archive.clone()])),
+                    sender,
+                );
             }
 
             JobResult::Done { message, changed } => {
@@ -988,7 +1205,7 @@ impl AppModel {
                     return;
                 }
                 self.set_status(message);
-                self.refresh_changed(&changed, sender);
+                self.refresh_changed(&changed, None, sender);
             }
 
             JobResult::Viewed { title, content } => {
@@ -1004,6 +1221,12 @@ impl AppModel {
             }
 
             JobResult::Progress { percent, file } => {
+                // One archive of a batch reports its own 0..100; the bar
+                // shows where the whole batch stands.
+                let percent = match &self.extract_batch {
+                    Some(batch) => batch.overall(percent),
+                    None => percent,
+                };
                 self.set_status(format!("{percent}%  {file}"));
                 if self.started.is_none() {
                     self.started = Some(std::time::Instant::now());
@@ -1027,6 +1250,8 @@ impl AppModel {
                     // archives had failed.
                     if extraction {
                         self.pending = Pending::Nothing;
+                        self.extract_baseline = None;
+                        self.extract_batch = None;
                         self.report_extraction_errors();
                     }
                     return;
@@ -1114,13 +1339,15 @@ impl AppModel {
                         if let Some(target) = target {
                             // Files written before the error are on
                             // disk: let the panel that shows the target
-                            // list them.
+                            // list them and select what was written.
                             let mut changed = vec![target.clone()];
                             if let Some(parent) = target.parent() {
                                 changed.push(parent.to_path_buf());
                             }
-                            self.refresh_changed(&changed, sender);
+                            self.refresh_changed(&changed, Some(Reveal::Added), sender);
                         }
+                        self.extract_baseline = None;
+                        self.extract_batch = None;
                         self.report_extraction_errors();
                     }
                 }
@@ -1186,6 +1413,9 @@ impl Component for AppModel {
             focus_request: std::cell::RefCell::new(None),
             extract_failures: Vec::new(),
             error_dialog: std::cell::RefCell::new(None),
+            reveal: [None, None],
+            extract_baseline: None,
+            extract_batch: None,
         };
         // The settings win over the environment and the built-in
         // defaults; the panels start where they were left.
@@ -1839,6 +2069,7 @@ impl Component for AppModel {
 
             Msg::ExtractQuick { into_own_folder } => {
                 self.extract_failures.clear();
+                self.begin_extraction_baseline();
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
@@ -1942,6 +2173,7 @@ impl Component for AppModel {
 
             Msg::ExtractArchives(archives) => {
                 self.extract_failures.clear();
+                self.begin_extraction_baseline();
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
@@ -1974,6 +2206,7 @@ impl Component for AppModel {
 
             Msg::ExtractChosen(choice) => {
                 self.extract_failures.clear();
+                self.begin_extraction_baseline();
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
@@ -2679,6 +2912,8 @@ impl Component for AppModel {
             Msg::PasswordAnswered(response) => {
                 if !response.accepted {
                     self.pending = Pending::Nothing;
+                    self.extract_baseline = None;
+                    self.extract_batch = None;
                     self.set_status(t("Cancelled"));
                     self.report_extraction_errors();
                     return;
@@ -2774,6 +3009,11 @@ impl Component for AppModel {
     }
 
     fn update_view(&self, widgets: &mut Self::Widgets, _sender: ComponentSender<Self>) {
+        {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static N: AtomicUsize = AtomicUsize::new(0);
+            N.fetch_add(1, Ordering::Relaxed);
+        }
         fill_panel(&self.left, &self.history, &widgets.left, self.show_parent);
         fill_panel(&self.right, &self.history, &widgets.right, self.show_parent);
 
@@ -3497,6 +3737,25 @@ fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets, show_pa
         }
         rows.extend(panel.rows.iter().map(|entry| entry.to_item()));
         widgets.store.splice(0, widgets.store.n_items(), &rows);
+
+        // The splice drops what was selected: put the rows the panel
+        // still has selected back, by name.  One `set_selection` call
+        // keeps this to a single change notification even when a big
+        // extraction left thousands of rows selected.
+        let wanted: std::collections::HashSet<&str> =
+            panel.selected.iter().map(String::as_str).collect();
+        let selected = gtk4::Bitset::new_empty();
+        let n_items = widgets.selection.n_items();
+        for position in 0..n_items {
+            if let Some(item) = widgets.selection.item(position).and_downcast::<FileItem>() {
+                if !item.is_parent() && wanted.contains(item.name().as_str()) {
+                    selected.add(position);
+                }
+            }
+        }
+        widgets
+            .selection
+            .set_selection(&selected, &gtk4::Bitset::new_range(0, n_items));
     }
 
     // Status bar: selected count, selected size, focused size and time.
@@ -3508,11 +3767,17 @@ fn fill_panel(panel: &Panel, history: &[String], widgets: &PanelWidgets, show_pa
         ],
     ));
 
-    let selected: Vec<&LocalEntry> = panel
-        .rows
-        .iter()
-        .filter(|row| panel.selected.iter().any(|name| name == &row.name))
-        .collect();
+    let selected: Vec<&LocalEntry> = {
+        // A selection can be as large as the folder: look the names up
+        // in a set instead of scanning the list once per row.
+        let chosen: std::collections::HashSet<&str> =
+            panel.selected.iter().map(String::as_str).collect();
+        panel
+            .rows
+            .iter()
+            .filter(|row| chosen.contains(row.name.as_str()))
+            .collect()
+    };
     widgets.selected_size.set_text(&if selected.is_empty() {
         String::new()
     } else {
@@ -5453,4 +5718,110 @@ fn count_files(path: &Path) -> usize {
         }
     }
     count
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(name: &str) -> LocalEntry {
+        LocalEntry {
+            name: name.to_string(),
+            path: PathBuf::from(name),
+            size: 0,
+            is_dir: false,
+            is_parent: false,
+            kind: String::new(),
+            modified_raw: 0,
+        }
+    }
+
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn batch_progress_counts_every_archive() {
+        // Two thirds of the batch left: the first archive alone must not
+        // reach 100%.
+        let batch = BatchProgress {
+            total: 300,
+            done: 0,
+            current: 100,
+        };
+        assert_eq!(batch.overall(0), 0);
+        assert_eq!(batch.overall(50), 16);
+        assert_eq!(batch.overall(99), 33);
+
+        let batch = BatchProgress {
+            total: 300,
+            done: 100,
+            current: 100,
+        };
+        assert_eq!(batch.overall(0), 33);
+        assert_eq!(batch.overall(100), 66);
+
+        let batch = BatchProgress {
+            total: 300,
+            done: 200,
+            current: 100,
+        };
+        assert_eq!(batch.overall(100), 100);
+    }
+
+    #[test]
+    fn batch_progress_is_clamped() {
+        let unknown = BatchProgress::default();
+        assert_eq!(unknown.overall(-5), 0);
+        assert_eq!(unknown.overall(150), 100);
+        let odd = BatchProgress {
+            total: 50,
+            done: 0,
+            current: 100,
+        };
+        assert_eq!(odd.overall(100), 100);
+    }
+
+    #[test]
+    fn refresh_keeps_the_rows_that_are_still_there() {
+        let mut panel = Panel::default();
+        panel.rows = vec![row("a"), row("b")];
+        panel.selected = names(&["a", "gone"]);
+        select_after_listing(&mut panel, true, None);
+        assert_eq!(panel.selected, names(&["a"]));
+    }
+
+    #[test]
+    fn moving_to_another_folder_drops_the_selection() {
+        let mut panel = Panel::default();
+        panel.rows = vec![row("a")];
+        panel.selected = names(&["a"]);
+        panel.focused = Some("a".to_string());
+        select_after_listing(&mut panel, false, None);
+        assert!(panel.selected.is_empty());
+        assert_eq!(panel.focused, None);
+    }
+
+    #[test]
+    fn extraction_selects_the_rows_it_added() {
+        let mut panel = Panel::default();
+        panel.rows = vec![row("old"), row("src1"), row("src2")];
+        panel.selected = names(&["old"]);
+        let before = ["old".to_string()].into_iter().collect();
+        select_after_listing(&mut panel, true, Some(SelectRows::Added(before)));
+        assert_eq!(panel.selected, names(&["src1", "src2"]));
+    }
+
+    #[test]
+    fn compression_selects_the_archive_it_wrote() {
+        let mut panel = Panel::default();
+        panel.rows = vec![row("loose.txt"), row("loose.7z")];
+        panel.selected = names(&["loose.txt"]);
+        select_after_listing(
+            &mut panel,
+            true,
+            Some(SelectRows::Names(vec![PathBuf::from("loose.7z")])),
+        );
+        assert_eq!(panel.selected, names(&["loose.7z"]));
+    }
 }
