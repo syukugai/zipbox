@@ -635,7 +635,9 @@ impl AppModel {
             if !affected {
                 continue;
             }
-            if side == active {
+            // A folder panel can show the files the operation wrote;
+            // an archive panel lists entries, not the folder's rows.
+            if self.panel(side).archive.is_none() {
                 if let Some(kind) = reveal.clone() {
                     let index = side_index(side);
                     let prepared = match kind {
@@ -643,7 +645,12 @@ impl AppModel {
                             // The rows added since the extraction began.
                             // A batch refreshes between archives, so the
                             // baseline cannot be the rows of right now.
-                            let old = self.extract_baseline.clone().unwrap_or_else(|| {
+                            let baseline = if side == active {
+                                self.extract_baseline.clone()
+                            } else {
+                                None
+                            };
+                            let old = baseline.unwrap_or_else(|| {
                                 self.panel(side)
                                     .rows
                                     .iter()
