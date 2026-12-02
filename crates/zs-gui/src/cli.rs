@@ -692,6 +692,18 @@ fn select_in_file_manager(paths: &[PathBuf]) {
             return;
         }
     }
+    // Dolphin has its own --select and takes the paths themselves.
+    if std::process::Command::new("dolphin")
+        .arg("--select")
+        .args(paths)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
+    {
+        return;
+    }
     let _ = std::process::Command::new("xdg-open")
         .arg(folder)
         .stdin(std::process::Stdio::null())
@@ -779,7 +791,20 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
     };
 
     let mut password = password.to_string();
-    let attempt = perform(&engine, &action, &mut password, operation.as_ref());
+    // What the operation wrote, so the file manager can be asked to
+    // select all of it once the whole batch is done.
+    let mut produced: Vec<PathBuf> = Vec::new();
+    let attempt = perform(
+        &engine,
+        &action,
+        &mut password,
+        operation.as_ref(),
+        &mut produced,
+    );
+    // A compression has nothing to report on screen when it worked; only
+    // a failure opens a window.  The archive it wrote is selected in the
+    // file manager instead.
+    let quiet_success = matches!(action, Action::AddQuick { .. });
 
     // A clean extraction goes back to the file manager, which raises
     // itself with the files selected; one with errors leaves the window
@@ -788,7 +813,21 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
         Attempt::Done(text) => {
             match &operation {
                 Some(window) => window.finish(false),
+                None if quiet_success => {
+                    // Menu mode: the operation itself is the feedback;
+                    // the terminal still gets the line.
+                    if !menu_ui {
+                        println!("{}", text.trim());
+                    }
+                }
                 None => finish(&text, false, menu_ui),
+            }
+            // Only now, with the work window out of the way, the file
+            // manager is raised with everything the operation wrote.
+            if menu_ui && !produced.is_empty() {
+                produced.sort();
+                produced.dedup();
+                select_in_file_manager(&produced);
             }
             0
         }
@@ -810,11 +849,14 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
     }
 }
 
-/// What a probe of an archive found: whether it wants a password, and
-/// the size of what is inside when the listing can read it.
+/// What a probe of an archive found: whether it wants a password, the
+/// size of what is inside, and the names of the top-level entries the
+/// extraction will write.  The last are what the file manager is asked
+/// to select afterwards.
 struct Probe {
     needs_password: bool,
     total: u64,
+    roots: Vec<String>,
 }
 
 /// Whether an archive accepts the password: a listing reads the headers
@@ -827,14 +869,28 @@ fn probe(engine: &Engine, archive: &Path, password: &str) -> Probe {
             // Entries can be encrypted while the header is not; they
             // need the password just the same.
             let needs_password = password.is_empty() && entries.iter().any(|entry| entry.encrypted);
+            let mut roots: Vec<String> = Vec::new();
+            for entry in &entries {
+                let root = entry
+                    .path
+                    .trim_start_matches("./")
+                    .split(['/', '\\'])
+                    .find(|part| !part.is_empty() && *part != ".")
+                    .unwrap_or("");
+                if !root.is_empty() && root != ".." && !roots.iter().any(|known| known == root) {
+                    roots.push(root.to_string());
+                }
+            }
             Probe {
                 needs_password,
                 total: entries.iter().map(|entry| entry.size).sum(),
+                roots,
             }
         }
         Err(error) => Probe {
             needs_password: matches!(classify(&error.to_string()), Attempt::NeedsPassword),
             total: 0,
+            roots: Vec::new(),
         },
     }
 }
@@ -861,6 +917,7 @@ fn perform(
     action: &Action,
     password: &mut String,
     operation: Option<&ExtractWindow>,
+    produced: &mut Vec<PathBuf>,
 ) -> Attempt {
     let mut out = String::new();
     macro_rules! push {
@@ -878,7 +935,7 @@ fn perform(
                     .parent()
                     .map(Path::to_path_buf)
                     .unwrap_or_else(|| PathBuf::from("."));
-                match extract_into(engine, archive, &target, password, operation) {
+                match extract_into(engine, archive, &target, password, operation, produced) {
                     Attempt::Done(text) => push!(text),
                     Attempt::Failed(text) => {
                         push!(text);
@@ -906,8 +963,14 @@ fn perform(
                         )
                     })
                     .unwrap_or_else(|| PathBuf::from("extracted"));
-                match extract_into(engine, archive, &target, password, operation) {
-                    Attempt::Done(text) => push!(text),
+                // Each archive goes into its own new folder; that folder
+                // is what the file manager selects, not its contents.
+                let mut top = Vec::new();
+                match extract_into(engine, archive, &target, password, operation, &mut top) {
+                    Attempt::Done(text) => {
+                        produced.push(target.clone());
+                        push!(text)
+                    }
                     Attempt::Failed(text) => {
                         push!(text);
                         failed = true;
@@ -932,7 +995,10 @@ fn perform(
                 return Attempt::Failed("zipbox: nothing to add".to_string());
             };
             match compress_add(engine, &request) {
-                Attempt::Done(text) => push!(text),
+                Attempt::Done(text) => {
+                    produced.push(request.archive.clone());
+                    push!(text)
+                }
                 other => return other,
             }
         }
@@ -1069,6 +1135,7 @@ fn extract_into(
     target: &Path,
     password: &mut String,
     operation: Option<&ExtractWindow>,
+    produced: &mut Vec<PathBuf>,
 ) -> Attempt {
     if !archive.is_file() {
         return record_or_fail(
@@ -1108,7 +1175,7 @@ fn extract_into(
     // The window opens with what is known about the archive; the size
     // inside it follows when the listing can read it.
     let display = archive.display().to_string();
-    let listing = probe(engine, archive, password);
+    let mut listing = probe(engine, archive, password);
     let size = std::fs::metadata(archive)
         .map(|meta| meta.len())
         .unwrap_or(0);
@@ -1128,7 +1195,7 @@ fn extract_into(
         match ask_password("", Some(&ui.window)) {
             Some(answer) => {
                 *password = answer;
-                let listing = probe(engine, archive, password);
+                listing = probe(engine, archive, password);
                 if listing.total > 0 {
                     ui.set_total(listing.total);
                 }
@@ -1173,7 +1240,15 @@ fn extract_into(
 
     match result {
         Ok(report) if report.output.exit_code == 0 => {
-            select_in_file_manager(&written);
+            // The file manager is asked to select everything that was
+            // written: every top-level entry the listing announced, or
+            // what the progress reports named when the listing could
+            // not be read.
+            if listing.roots.is_empty() {
+                produced.extend(written);
+            } else {
+                produced.extend(listing.roots.iter().map(|root| target.join(root)));
+            }
             Attempt::Done(String::new())
         }
         Ok(report) => {
@@ -1335,7 +1410,11 @@ fn add_dialog(paths: &[PathBuf], menu_ui: bool) -> i32 {
     };
     match compress_add(&engine, &request) {
         Attempt::Done(text) => {
-            finish(&text, false, menu_ui);
+            if menu_ui {
+                select_in_file_manager(&[request.archive.clone()]);
+            } else {
+                println!("{}", text.trim());
+            }
             0
         }
         Attempt::Failed(text) => {
