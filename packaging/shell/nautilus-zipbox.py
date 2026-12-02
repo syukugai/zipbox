@@ -13,6 +13,11 @@ worker thread can block on its locks (this was measured: a click once
 waited three minutes before anything appeared).  GLib.spawn_async is
 the one way to start a process from a GLib application that cannot do
 that, and no threads are used at all.
+
+Nautilus can select only one item through its command line and its
+org.freedesktop.FileManager1 interface, so for the verbs that create
+files the extension watches the child and selects everything new in
+the file list directly through its selection model.
 """
 
 import os
@@ -22,7 +27,8 @@ import time
 import gi
 
 gi.require_version("Nautilus", "4.0")
-from gi.repository import GLib, GObject, Nautilus  # noqa: E402
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, GObject, Gtk, Nautilus  # noqa: E402
 
 BINARY = "/usr/bin/zipbox"
 LOG = os.path.expanduser("~/.cache/zipbox/menu.log")
@@ -74,21 +80,125 @@ def log(message):
         pass
 
 
-def launch(binary, args):
-    """Starts one action and returns at once.
+def spawn(binary, args, watch=None):
+    """Starts one action; `watch` runs when it has finished.
 
     The binary runs with --menu: it prompts and reports in windows of
-    its own, so nothing more is needed here.
+    its own, so nothing more is needed here.  A watch needs the child
+    to be reaped by hand, which is what DO_NOT_REAP_CHILD is for.
     """
     log(f"run: {' '.join(args)}")
+    flags = GLib.SpawnFlags.STDOUT_TO_DEV_NULL | GLib.SpawnFlags.STDERR_TO_DEV_NULL
+    if watch is not None:
+        flags |= GLib.SpawnFlags.DO_NOT_REAP_CHILD
     try:
-        GLib.spawn_async(
-            argv=[binary, "--menu"] + args,
-            flags=GLib.SpawnFlags.STDOUT_TO_DEV_NULL
-            | GLib.SpawnFlags.STDERR_TO_DEV_NULL,
+        pid, _stdin, _stdout, _stderr = GLib.spawn_async(
+            argv=[binary, "--menu"] + args, flags=flags
         )
     except GLib.Error as error:
         log(f"spawn failed: {error}")
+        return None
+    if watch is not None:
+        def finished(child, _status):
+            GLib.spawn_close_pid(child)
+            try:
+                watch()
+            except Exception as error:  # never take the file manager down
+                log(f"watch failed: {error!r}")
+            return GLib.SOURCE_REMOVE
+
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, finished)
+    return pid
+
+
+def launch(binary, args):
+    spawn(binary, args)
+
+
+def folder_entries(folder):
+    try:
+        return set(os.listdir(folder))
+    except OSError:
+        return None
+
+
+def find_views(widget):
+    """The list and grid views below a window, whatever the view mode."""
+    if isinstance(widget, (Gtk.GridView, Gtk.ColumnView)):
+        yield widget
+    child = widget.get_first_child()
+    while child:
+        yield from find_views(child)
+        child = child.get_next_sibling()
+
+
+def item_path(model, position):
+    try:
+        item = model.get_item(position)
+        while isinstance(item, Gtk.TreeListRow):
+            item = item.get_item()
+        return item.get_property("file").get_location().get_path()
+    except Exception:
+        return None
+
+
+def select_new(window, folder, before, tries=0):
+    """Selects every row in `folder` that was not in `before`."""
+    if window is None:
+        return 0
+    prefix = folder.rstrip("/") + "/"
+    for view in find_views(window):
+        model = view.get_model()
+        if not isinstance(model, Gtk.SelectionModel):
+            continue
+        chosen = []
+        for position in range(model.get_n_items()):
+            path = item_path(model, position)
+            if not path or not path.startswith(prefix):
+                continue
+            name = path[len(prefix):]
+            if "/" in name or name in before:
+                continue
+            chosen.append(position)
+        if chosen:
+            try:
+                model.unselect_all()
+                for position in chosen:
+                    model.select_item(position, False)
+                view.scroll_to(chosen[0], Gtk.ListScrollFlags.NONE, None)
+            except Exception as error:
+                log(f"select failed: {error!r}")
+            return len(chosen)
+    return 0
+
+
+def launch_and_select(binary, args, folder):
+    """Runs an action that creates files, then selects them."""
+    before = folder_entries(folder)
+    if before is None:
+        launch(binary, args)
+        return
+    app = Gtk.Application.get_default()
+    # The window is held for as long as the child runs (a few seconds):
+    # a weak reference to the Python wrapper is gone by then even while
+    # the window itself is on screen, and the selection then lands
+    # nowhere.
+    window = app.get_active_window() if app else None
+
+    def after():
+        if window is None:
+            return
+        # The file manager may not have the new rows yet: try again a
+        # few times, the last attempt without a delay.
+        def attempt(left):
+            now = folder_entries(folder)
+            expected = (now - before) if now is not None else set()
+            got = select_new(window, folder, before)
+            if expected and got < len(expected) and left > 0:
+                GLib.timeout_add(200, attempt, left - 1)
+        attempt(5)
+
+    spawn(binary, args, watch=after)
 
 
 def is_archive(path):
@@ -104,12 +214,26 @@ def unquote(uri):
     return _unquote(uri[len("file://"):])
 
 
+# The loader can be handed the same extension twice (a copy next to
+# the packaged one); only the first instance then builds the menu, so
+# the user still sees a single submenu.
+_PRIMARY = None
+
+
 class ZipBoxExtension(GObject.GObject, Nautilus.MenuProvider):
     # The GType name is derived from the module name otherwise, and
     # "zipbox.py" starts with a digit, which GType refuses.
     __gtype_name__ = "ZsNautilusMenuExtension"
 
+    def __init__(self):
+        super().__init__()
+        global _PRIMARY
+        if _PRIMARY is None:
+            _PRIMARY = self
+
     def get_file_items(self, *args):
+        if _PRIMARY is not self:
+            return []
         # Nautilus 4 calls get_file_items(files); older versions call
         # get_file_items(window, files).
         files = args[-1]
@@ -141,21 +265,32 @@ class ZipBoxExtension(GObject.GObject, Nautilus.MenuProvider):
                 self._item(
                     "extract-here",
                     T("Extract Here", "解压到当前文件夹"),
-                    lambda: launch(binary, ["--extract-here"] + archives),
+                    lambda: launch_and_select(
+                        binary,
+                        ["--extract-here"] + archives,
+                        os.path.dirname(archives[0]),
+                    ),
                 )
             )
             submenu.append_item(
                 self._item(
                     "extract-to-name",
                     T('Extract to "%s/"', '解压到“%s/”') % stem,
-                    lambda: launch(binary, ["--extract-to-name"] + archives),
+                    lambda: launch_and_select(
+                        binary,
+                        ["--extract-to-name"] + archives,
+                        os.path.dirname(archives[0]),
+                    ),
                 )
             )
             submenu.append_item(
                 self._item(
                     "extract-dialog",
                     T("Extract files...", "解压文件..."),
-                    lambda: launch(binary, ["--extract-dialog"] + archives),
+                    lambda: launch_and_select(
+                        binary, ["--extract-dialog"] + archives,
+                        os.path.dirname(archives[0]),
+                    ),
                 )
             )
             submenu.append_item(
@@ -172,21 +307,29 @@ class ZipBoxExtension(GObject.GObject, Nautilus.MenuProvider):
             self._item(
                 "add",
                 T("Add to archive...", "添加到压缩包..."),
-                lambda: launch(binary, ["--add-dialog"] + paths),
+                lambda: launch_and_select(
+                    binary, ["--add-dialog"] + paths, os.path.dirname(paths[0])
+                ),
             )
         )
         submenu.append_item(
             self._item(
                 "add-7z",
                 T('Add to "%s.7z"', '添加到“%s.7z”') % name,
-                lambda: launch(binary, ["--add-quick", "7z"] + paths),
+                lambda: launch_and_select(
+                    binary, ["--add-quick", "7z"] + paths,
+                    os.path.dirname(paths[0]),
+                ),
             )
         )
         submenu.append_item(
             self._item(
                 "add-zip",
                 T('Add to "%s.zip"', '添加到“%s.zip”') % name,
-                lambda: launch(binary, ["--add-quick", "zip"] + paths),
+                lambda: launch_and_select(
+                    binary, ["--add-quick", "zip"] + paths,
+                    os.path.dirname(paths[0]),
+                ),
             )
         )
 

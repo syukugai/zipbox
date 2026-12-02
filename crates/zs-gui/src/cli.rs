@@ -827,6 +827,10 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
             if menu_ui && !produced.is_empty() {
                 produced.sort();
                 produced.dedup();
+                // A file that was just created may not be in the file
+                // manager's model yet; without the wait the selection
+                // lands nowhere for the archive a compression wrote.
+                std::thread::sleep(std::time::Duration::from_millis(300));
                 select_in_file_manager(&produced);
             }
             0
