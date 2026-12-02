@@ -664,45 +664,45 @@ fn middle_elided(text: &str, max: usize) -> String {
     format!("{head} ... {tail}")
 }
 
-/// Brings the file manager to the front with `paths` selected, the way
-/// `nautilus --select` does it.  Without the command the folder itself
-/// is opened instead.
+/// Brings the file manager to the front with `paths` selected.
+///
+/// The freedesktop `org.freedesktop.FileManager1.ShowItems` call is the
+/// only portable way to select more than one item: Nautilus and Dolphin
+/// both implement it, and their command line `--select` takes a single
+/// file (Nautilus opens a window per name instead).  The command lines
+/// stay as a fallback for a session without the D-Bus interface.
 fn select_in_file_manager(paths: &[PathBuf]) {
+    if !paths.is_empty() && show_items(paths) {
+        return;
+    }
     let Some(folder) = paths.first().and_then(|p| p.parent()) else {
         return;
     };
-    // The file names are passed relative to the folder, which is what
-    // the file manager's --select expects to find them.
-    let names: Vec<&std::ffi::OsStr> = paths
-        .iter()
-        .filter_map(|p| p.strip_prefix(folder).ok())
-        .map(|p| p.as_os_str())
-        .collect();
-    if !names.is_empty() {
-        let mut args: Vec<&std::ffi::OsStr> = vec![std::ffi::OsStr::new("--select")];
-        args.extend(names);
-        let started = std::process::Command::new("nautilus")
-            .current_dir(folder)
-            .args(args)
+    // With one item the file managers' own --select works; with more it
+    // does not select them all, so the folder alone is opened.
+    if let [path] = paths {
+        if std::process::Command::new("nautilus")
+            .arg("--select")
+            .arg(path)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .spawn();
-        if started.is_ok() {
+            .spawn()
+            .is_ok()
+        {
             return;
         }
-    }
-    // Dolphin has its own --select and takes the paths themselves.
-    if std::process::Command::new("dolphin")
-        .arg("--select")
-        .args(paths)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .is_ok()
-    {
-        return;
+        if std::process::Command::new("dolphin")
+            .arg("--select")
+            .arg(path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .is_ok()
+        {
+            return;
+        }
     }
     let _ = std::process::Command::new("xdg-open")
         .arg(folder)
@@ -914,6 +914,36 @@ fn top_level_roots<'a>(paths: impl Iterator<Item = &'a str>) -> Vec<String> {
         }
     }
     roots
+}
+
+/// Asks the session's file manager to show and select `paths` through
+/// the standard `org.freedesktop.FileManager1` interface.
+fn show_items(paths: &[PathBuf]) -> bool {
+    use gtk4::gio;
+
+    let uris: Vec<String> = paths
+        .iter()
+        .map(|path| gio::File::for_path(path).uri().to_string())
+        .collect();
+    if uris.is_empty() {
+        return false;
+    }
+    let Ok(connection) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else {
+        return false;
+    };
+    connection
+        .call_sync(
+            Some("org.freedesktop.FileManager1"),
+            "/org/freedesktop/FileManager1",
+            "org.freedesktop.FileManager1",
+            "ShowItems",
+            Some(&(uris, String::new()).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            None::<&gio::Cancellable>,
+        )
+        .is_ok()
 }
 
 fn t(text: &str) -> String {
