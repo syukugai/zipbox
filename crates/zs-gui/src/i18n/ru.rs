@@ -159,7 +159,7 @@ pub static RU: &[(&str, &str)] = &[
     ("Opened in the editor", "Открыто в редакторе"),
     ("Archive files are opened with zipbox when it is the default program for them.", "Архивы открываются в zipbox, если он назначен программой по умолчанию."),
     ("Set the default program in the file manager, or with xdg-mime.", "Назначьте программу по умолчанию в файловом менеджере или через xdg-mime."),
-    ("The file manager context menus (Extract Here, Add to archive, ...) come with a later version.", "Контекстные меню файлового менеджера («Извлечь сюда», «Добавить в архив», …) появятся в следующей версии."),
+    ("The file manager context menus (Extract Here, Add to archive, ...) are installed with the package and work without opening the main window.", "Контекстные меню файлового менеджера («Извлечь сюда», «Добавить в архив», ...) устанавливаются вместе с пакетом и работают без открытия окна."),
     ("Work folder: 7-Zip keeps the temporary files of an update here.", "Рабочая папка: здесь 7-Zip хранит временные файлы обновления."),
     ("Editor:  the program F4 opens a file with. Empty = the default application.", "Редактор: программа, которой F4 открывает файл. Пусто = приложение по умолчанию."),
     ("Show \"..\" in the lists", "Показывать «..» в списках"),

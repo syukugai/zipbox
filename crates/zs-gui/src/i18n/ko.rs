@@ -159,7 +159,7 @@ pub static KO: &[(&str, &str)] = &[
     ("Opened in the editor", "편집기로 열었습니다"),
     ("Archive files are opened with zipbox when it is the default program for them.", "압축 파일은 zipbox가 기본 프로그램으로 설정된 경우 zipbox로 열립니다."),
     ("Set the default program in the file manager, or with xdg-mime.", "파일 관리자나 xdg-mime에서 기본 프로그램을 설정하십시오."),
-    ("The file manager context menus (Extract Here, Add to archive, ...) come with a later version.", "파일 관리자의 오른쪽 클릭 메뉴(여기에 압축 풀기, 압축 파일에 추가 등)는 이후 버전에서 제공됩니다."),
+    ("The file manager context menus (Extract Here, Add to archive, ...) are installed with the package and work without opening the main window.", "파일 관리자 오른쪽 클릭 메뉴(여기에 압축 풀기, 압축 파일에 추가 등)는 패키지와 함께 설치되며 창을 열지 않고 작동합니다."),
     ("Work folder: 7-Zip keeps the temporary files of an update here.", "작업 폴더: 7-Zip이 업데이트 작업의 임시 파일을 여기에 둡니다."),
     ("Editor:  the program F4 opens a file with. Empty = the default application.", "편집기: F4로 파일을 열 프로그램. 비어 있으면 기본 프로그램."),
     ("Show \"..\" in the lists", "목록에 .. 표시"),

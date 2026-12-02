@@ -159,7 +159,7 @@ pub static NL: &[(&str, &str)] = &[
     ("Opened in the editor", "Geopend in de editor"),
     ("Archive files are opened with zipbox when it is the default program for them.", "Archiefbestanden worden met zipbox geopend wanneer het de standaardtoepassing ervoor is."),
     ("Set the default program in the file manager, or with xdg-mime.", "Stel de standaardtoepassing in de bestandsbeheerder in, of met xdg-mime."),
-    ("The file manager context menus (Extract Here, Add to archive, ...) come with a later version.", "De contextmenu's van de bestandsbeheerder (Hier uitpakken, Toevoegen aan archief, ...) komen in een latere versie."),
+    ("The file manager context menus (Extract Here, Add to archive, ...) are installed with the package and work without opening the main window.", "De contextmenu's van de bestandsbeheerder (Hier uitpakken, Toevoegen aan archief, ...) worden met het pakket geïnstalleerd en werken zonder het venster te openen."),
     ("Work folder: 7-Zip keeps the temporary files of an update here.", "Werkmap: 7-Zip bewaart hier de tijdelijke bestanden van een updatebewerking."),
     ("Editor:  the program F4 opens a file with. Empty = the default application.", "Editor: het programma waarmee F4 een bestand opent. Leeg = de standaardtoepassing."),
     ("Show \"..\" in the lists", "“..” in de lijsten tonen"),

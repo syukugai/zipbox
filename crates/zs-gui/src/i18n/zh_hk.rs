@@ -156,7 +156,7 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("Opened in the editor", "已在編輯器中開啟"),
     ("Archive files are opened with zipbox when it is the default program for them.", "當 zipbox 是壓縮檔的預設程式時，雙擊即可開啟。"),
     ("Set the default program in the file manager, or with xdg-mime.", "可在檔案管理器或用 xdg-mime 設定預設程式。"),
-    ("The file manager context menus (Extract Here, Add to archive, ...) come with a later version.", "檔案管理器右鍵選單（解壓到目前目錄、新增到壓縮檔等）將在後續版本提供。"),
+    ("The file manager context menus (Extract Here, Add to archive, ...) are installed with the package and work without opening the main window.", "檔案管理器右鍵選單（解壓到目前資料夾、新增到壓縮檔等）隨程式安裝，無需開啟主視窗。"),
     ("Work folder: 7-Zip keeps the temporary files of an update here.", "工作目錄：7-Zip 更新壓縮檔時在此存放臨時檔案。"),
     ("Editor:  the program F4 opens a file with. Empty = the default application.", "編輯器：F4 用該程式開啟檔案。留空則用系統預設程式。"),
     ("Show \"..\" in the lists", "在列表中顯示“..”"),

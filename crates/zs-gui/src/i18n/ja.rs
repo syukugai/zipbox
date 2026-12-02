@@ -159,7 +159,7 @@ pub static JA: &[(&str, &str)] = &[
     ("Opened in the editor", "エディターで開きました"),
     ("Archive files are opened with zipbox when it is the default program for them.", "書庫ファイルは、zipbox が既定のプログラムに設定されている場合に zipbox で開かれます。"),
     ("Set the default program in the file manager, or with xdg-mime.", "ファイルマネージャーまたは xdg-mime で既定のプログラムを設定してください。"),
-    ("The file manager context menus (Extract Here, Add to archive, ...) come with a later version.", "ファイルマネージャーの右クリックメニュー（「ここに展開」「書庫に追加」など）は今後のバージョンで提供されます。"),
+    ("The file manager context menus (Extract Here, Add to archive, ...) are installed with the package and work without opening the main window.", "ファイルマネージャーの右クリックメニュー（「ここに展開」「書庫に追加」など）はパッケージと一緒にインストールされ、ウィンドウを開かずに使えます。"),
     ("Work folder: 7-Zip keeps the temporary files of an update here.", "作業フォルダー: 7-Zip は更新操作の一時ファイルをここに置きます。"),
     ("Editor:  the program F4 opens a file with. Empty = the default application.", "エディター: F4 でファイルを開くプログラム。空欄 = 既定のアプリ。"),
     ("Show \"..\" in the lists", "一覧に「..」を表示"),

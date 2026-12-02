@@ -159,7 +159,7 @@ pub static PT: &[(&str, &str)] = &[
     ("Opened in the editor", "Aberto no editor"),
     ("Archive files are opened with zipbox when it is the default program for them.", "Arquivos compactados são abertos com o zipbox quando ele é o programa padrão para eles."),
     ("Set the default program in the file manager, or with xdg-mime.", "Defina o programa padrão no gerenciador de arquivos ou com xdg-mime."),
-    ("The file manager context menus (Extract Here, Add to archive, ...) come with a later version.", "Os menus de contexto do gerenciador de arquivos (Extrair aqui, Adicionar ao arquivo, ...) virão em uma versão posterior."),
+    ("The file manager context menus (Extract Here, Add to archive, ...) are installed with the package and work without opening the main window.", "Os menus de contexto do gerenciador de arquivos (Extrair aqui, Adicionar ao arquivo, ...) são instalados com o pacote e funcionam sem abrir a janela."),
     ("Work folder: 7-Zip keeps the temporary files of an update here.", "Pasta de trabalho: o 7-Zip mantém aqui os arquivos temporários de uma operação de atualização."),
     ("Editor:  the program F4 opens a file with. Empty = the default application.", "Editor: o programa com que F4 abre um arquivo. Vazio = o aplicativo padrão."),
     ("Show \"..\" in the lists", "Mostrar “..” nas listas"),

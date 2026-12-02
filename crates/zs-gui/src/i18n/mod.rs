@@ -366,8 +366,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "可在文件管理器或用 xdg-mime 设置默认程序。",
     ),
     (
-        "The file manager context menus (Extract Here, Add to archive, ...) come with a later version.",
-        "文件管理器右键菜单（解压到当前目录、添加到压缩包等）将在后续版本提供。",
+        "The file manager context menus (Extract Here, Add to archive, ...) are installed with the package and work without opening the main window.",
+        "文件管理器右键菜单（解压到当前文件夹、添加到压缩包等）随程序安装，无需打开主窗口。",
     ),
     (
         "Work folder: 7-Zip keeps the temporary files of an update here.",
