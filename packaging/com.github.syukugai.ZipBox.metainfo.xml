@@ -58,6 +58,13 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.2" date="2026-12-03">
+      <description>
+        <p>New Italian interface language; fourteen languages in total.</p>
+        <p>File manager menus select every extracted file and the new archive after compression; extraction progress covers the whole batch.</p>
+        <p>Compressing from the context menu no longer shows a success dialog; only failures open a window.</p>
+      </description>
+    </release>
     <release version="2.2.1" date="2026-12-01">
       <description>
         <p>New interface languages: Russian, Japanese, Korean, Polish, Portuguese and Dutch.</p>

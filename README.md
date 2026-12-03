@@ -240,7 +240,7 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 环境变量：
 
 - `SEVENZIP_GUI_BINARY` —— 指定 7-Zip 可执行文件，跳过自动查找
-- `ZS_LANG` —— `en` / `zh_CN` / `zh_HK` / `zh_TW` / `fr` / `de` / `es` / `ru` / `ja` / `ko` / `pl` / `pt` / `nl`，覆盖设置里的语言
+- `ZS_LANG` —— `en` / `zh_CN` / `zh_HK` / `zh_TW` / `fr` / `de` / `es` / `ru` / `ja` / `ko` / `pl` / `pt` / `nl` / `it`，覆盖设置里的语言
 - `XDG_CONFIG_HOME` —— 设置目录
 
 升级自 1.x（`7zipshell`）时，首次启动会自动读取旧的
