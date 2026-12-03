@@ -873,18 +873,7 @@ fn probe(engine: &Engine, archive: &Path, password: &str) -> Probe {
             // Entries can be encrypted while the header is not; they
             // need the password just the same.
             let needs_password = password.is_empty() && entries.iter().any(|entry| entry.encrypted);
-            let mut roots: Vec<String> = Vec::new();
-            for entry in &entries {
-                let root = entry
-                    .path
-                    .trim_start_matches("./")
-                    .split(['/', '\\'])
-                    .find(|part| !part.is_empty() && *part != ".")
-                    .unwrap_or("");
-                if !root.is_empty() && root != ".." && !roots.iter().any(|known| known == root) {
-                    roots.push(root.to_string());
-                }
-            }
+            let roots = top_level_roots(entries.iter().map(|entry| entry.path.as_str()));
             Probe {
                 needs_password,
                 total: entries.iter().map(|entry| entry.size).sum(),
