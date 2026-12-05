@@ -3823,6 +3823,12 @@ fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFactory {
         if large {
             label.set_lines(2);
             label.set_wrap(true);
+            label.set_xalign(0.5);
+        } else {
+            // Small icons put the name beside the icon: start it right
+            // after the icon instead of centring short names in the
+            // fixed-width label.
+            label.set_xalign(0.0);
         }
         // The cells of a grid share one size, the largest of them all:
         // a name that asks for more would widen every cell.  A fixed
