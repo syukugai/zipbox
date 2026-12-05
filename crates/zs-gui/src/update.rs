@@ -654,11 +654,12 @@ fn notes_marker(line: &str) -> Option<&str> {
 /// The part of the release notes that speaks `language`.
 ///
 /// A release body may hold several translations, each introduced by a
-/// line such as `<!-- lang:zh_CN -->`.  The section of the language in
-/// use wins; Chinese variants fall back to one another, every other
-/// language to English, and a body without markers is returned as it
-/// is, so releases written before the markers existed keep working.
-/// Text above the first marker (a title, say) is kept in every section.
+/// line such as `<!-- lang:zh_CN -->`.  Only the Simplified Chinese
+/// interface shows the Chinese section; every other language shows
+/// English, whatever sections the body carries.  A body without markers
+/// is returned as it is, so releases written before the markers existed
+/// keep working.  Text above the first marker (a title, say) is kept in
+/// every section.
 pub fn notes_for(notes: &str, language: Language) -> String {
     let mut sections: Vec<(Language, String)> = Vec::new();
     let mut preamble = String::new();
@@ -689,8 +690,15 @@ pub fn notes_for(notes: &str, language: Language) -> String {
     if sections.is_empty() {
         return notes.to_string();
     }
-    let index = preferred(&sections, language)
-        .or_else(|| preferred(&sections, Language::En))
+    let wanted = if language == Language::ZhCn {
+        Language::ZhCn
+    } else {
+        Language::En
+    };
+    let index = sections
+        .iter()
+        .position(|(have, _)| *have == wanted)
+        .or_else(|| sections.iter().position(|(have, _)| *have == Language::En))
         .unwrap_or(0);
     let text = sections[index].1.trim();
     let preamble = preamble.trim();
@@ -699,19 +707,6 @@ pub fn notes_for(notes: &str, language: Language) -> String {
         (false, true) => preamble.to_string(),
         (false, false) => format!("{preamble}\n\n{text}"),
     }
-}
-
-/// The index of the first section that serves `language`.
-fn preferred(sections: &[(Language, String)], language: Language) -> Option<usize> {
-    let order: &[Language] = match language {
-        Language::ZhCn => &[Language::ZhCn, Language::ZhHk, Language::ZhTw],
-        Language::ZhHk => &[Language::ZhHk, Language::ZhTw, Language::ZhCn],
-        Language::ZhTw => &[Language::ZhTw, Language::ZhHk, Language::ZhCn],
-        other => return sections.iter().position(|(have, _)| *have == other),
-    };
-    order
-        .iter()
-        .find_map(|wanted| sections.iter().position(|(have, _)| have == wanted))
 }
 
 /// Fills the notes area, which is always on screen: its height must not
@@ -1375,7 +1370,8 @@ mod tests {
         let notes = "<!-- lang:en -->\nNew\n<!-- lang:zh_CN -->\n新增\n";
         assert_eq!(notes_for(notes, Language::En), "New");
         assert_eq!(notes_for(notes, Language::ZhCn), "新增");
-        assert_eq!(notes_for(notes, Language::ZhTw), "新增");
+        assert_eq!(notes_for(notes, Language::ZhHk), "New");
+        assert_eq!(notes_for(notes, Language::ZhTw), "New");
         assert_eq!(notes_for(notes, Language::Ru), "New");
     }
 
@@ -1399,9 +1395,12 @@ mod tests {
     }
 
     #[test]
-    fn notes_prefer_the_chinese_variant_in_use() {
-        let notes = "<!-- lang:zh_CN -->\n简体\n<!-- lang:zh_TW -->\n繁體";
-        assert_eq!(notes_for(notes, Language::ZhHk), "繁體");
+    fn only_simplified_chinese_shows_the_chinese_notes() {
+        let notes = "<!-- lang:en -->\nEnglish\n<!-- lang:zh_CN -->\n简体\n<!-- lang:zh_TW -->\n繁體\n<!-- lang:de -->\nDeutsch";
         assert_eq!(notes_for(notes, Language::ZhCn), "简体");
+        assert_eq!(notes_for(notes, Language::ZhHk), "English");
+        assert_eq!(notes_for(notes, Language::ZhTw), "English");
+        assert_eq!(notes_for(notes, Language::De), "English");
+        assert_eq!(notes_for(notes, Language::En), "English");
     }
 }
