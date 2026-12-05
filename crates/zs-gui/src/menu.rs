@@ -519,6 +519,15 @@ fn item(label: &str, action: &str) -> gio::MenuItem {
 
 /// A menu entry with a key of its own to show: the Favorites slots are
 /// matched on the physical key, so the text comes from the slot number.
+/// A menu entry that disappears when its action cannot run.  The context
+/// menu should offer only what the current selection can use, not a list
+/// of grey entries.
+fn hidden_item(label: &str, action: &str) -> gio::MenuItem {
+    let entry = item(label, action);
+    entry.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+    entry
+}
+
 fn keyed(label: &str, action: &str, key: &str) -> gio::MenuItem {
     let entry = item(label, action);
     entry.set_attribute_value("accel", Some(&key.to_variant()));
@@ -584,44 +593,44 @@ pub fn context_menu(name: Option<&str>, single: bool) -> gio::Menu {
     section(
         &menu,
         &[
-            item(&t("Add to Archive..."), "add"),
-            item(&add_7z, "add-7z"),
-            item(&add_zip, "add-zip"),
-            item(&t("Extract Here"), "extract-here"),
-            item(&extract_to, "extract-to-name"),
-            item(&t("Extract files..."), "extract"),
-            item(&t("Test Archive"), "test"),
+            hidden_item(&t("Add to Archive..."), "add"),
+            hidden_item(&add_7z, "add-7z"),
+            hidden_item(&add_zip, "add-zip"),
+            hidden_item(&t("Extract Here"), "extract-here"),
+            hidden_item(&extract_to, "extract-to-name"),
+            hidden_item(&t("Extract files..."), "extract"),
+            hidden_item(&t("Test Archive"), "test"),
         ],
     );
     section(
         &menu,
         &[
-            item(&t("Open"), "open"),
-            item(&t("Open Inside"), "open-inside"),
-            item(&t("View"), "view"),
-            item(&t("Edit"), "edit"),
+            hidden_item(&t("Open"), "open"),
+            hidden_item(&t("Open Inside"), "open-inside"),
+            hidden_item(&t("View"), "view"),
+            hidden_item(&t("Edit"), "edit"),
         ],
     );
     section(
         &menu,
         &[
-            item(&t("Rename"), "rename"),
-            item(&t("Copy To..."), "copy-to"),
-            item(&t("Move To..."), "move-to"),
-            item(&t("Link..."), "link"),
-            item(&t("Delete"), "delete"),
+            hidden_item(&t("Rename"), "rename"),
+            hidden_item(&t("Copy To..."), "copy-to"),
+            hidden_item(&t("Move To..."), "move-to"),
+            hidden_item(&t("Link..."), "link"),
+            hidden_item(&t("Delete"), "delete"),
         ],
     );
-    section(&menu, &[item(&t("Properties"), "properties")]);
+    section(&menu, &[hidden_item(&t("Properties"), "properties")]);
     section(
         &menu,
         &[
-            item(&t("Select All"), "select-all"),
-            item(&t("Deselect All"), "select-none"),
-            item(&t("Invert Selection"), "invert"),
+            hidden_item(&t("Select All"), "select-all"),
+            hidden_item(&t("Deselect All"), "select-none"),
+            hidden_item(&t("Invert Selection"), "invert"),
         ],
     );
-    section(&menu, &[item(&t("Refresh"), "refresh")]);
+    section(&menu, &[hidden_item(&t("Refresh"), "refresh")]);
     menu
 }
 
