@@ -1193,6 +1193,39 @@ pub fn show_conflict_dialog(
     strip_root: Option<String>,
     sender: ComponentSender<AppModel>,
 ) {
+    let plan_sender = sender.clone();
+    let cancel_sender = sender.clone();
+    show_conflict_dialog_ui(
+        parent,
+        conflicts,
+        move |actions| {
+            plan_sender.input(Msg::ExtractPlan {
+                request: request.clone(),
+                target: target.clone(),
+                files: files.clone(),
+                dirs: dirs.clone(),
+                actions,
+                strip_root: strip_root.clone(),
+            });
+        },
+        move || cancel_sender.input(Msg::ExtractCancelled),
+    );
+}
+
+/// The conflict list itself.  `on_answer` gets one answer per existing
+/// file; `on_cancel` runs when the window is closed without one.  The
+/// command line mode runs a main loop around this, so the extraction
+/// waits for the answer just like the window does.
+pub fn show_conflict_dialog_ui<W, F, C>(
+    parent: &W,
+    conflicts: Vec<String>,
+    on_answer: F,
+    on_cancel: C,
+) where
+    W: IsA<gtk4::Window>,
+    F: Fn(Vec<(String, crate::jobs::ConflictAction)>) + 'static,
+    C: Fn() + 'static,
+{
     /// More rows than this are not worth building: the buttons above
     /// answer for all of them at once.
     const MAX_ROWS: usize = 200;
@@ -1226,6 +1259,8 @@ pub fn show_conflict_dialog(
     // Closing the window without an answer (Cancel, Escape, the window
     // button) drops the extraction; the OK/quick paths set this first.
     let answered = std::rc::Rc::new(std::cell::Cell::new(false));
+    let on_answer = std::rc::Rc::new(on_answer);
+    let on_cancel = std::rc::Rc::new(on_cancel);
 
     if conflicts.len() > MAX_ROWS {
         // One policy for the whole run, like the dialog of 7zFM.
@@ -1234,12 +1269,7 @@ pub fn show_conflict_dialog(
         let add = |label: String, action: crate::jobs::ConflictAction| {
             let button = gtk4::Button::with_label(&label);
             let dialog = dialog.clone();
-            let sender = sender.clone();
-            let request = request.clone();
-            let target = target.clone();
-            let files = files.clone();
-            let dirs = dirs.clone();
-            let strip_root = strip_root.clone();
+            let on_answer = on_answer.clone();
             let answered = answered.clone();
             let actions: Vec<(String, crate::jobs::ConflictAction)> = conflicts
                 .iter()
@@ -1247,14 +1277,7 @@ pub fn show_conflict_dialog(
                 .collect();
             button.connect_clicked(move |_| {
                 answered.set(true);
-                sender.input(Msg::ExtractPlan {
-                    request: request.clone(),
-                    target: target.clone(),
-                    files: files.clone(),
-                    dirs: dirs.clone(),
-                    actions: actions.clone(),
-                    strip_root: strip_root.clone(),
-                });
+                on_answer(actions.clone());
                 dialog.close();
             });
             buttons.append(&button);
@@ -1319,12 +1342,7 @@ pub fn show_conflict_dialog(
         ok.add_css_class("suggested-action");
         {
             let dialog = dialog.clone();
-            let sender = sender.clone();
-            let request = request.clone();
-            let target = target.clone();
-            let files = files.clone();
-            let dirs = dirs.clone();
-            let strip_root = strip_root.clone();
+            let on_answer = on_answer.clone();
             let rows = rows.clone();
             let answered = answered.clone();
             ok.connect_clicked(move |_| {
@@ -1341,14 +1359,7 @@ pub fn show_conflict_dialog(
                         (entry.clone(), action)
                     })
                     .collect();
-                sender.input(Msg::ExtractPlan {
-                    request: request.clone(),
-                    target: target.clone(),
-                    files: files.clone(),
-                    dirs: dirs.clone(),
-                    actions,
-                    strip_root: strip_root.clone(),
-                });
+                on_answer(actions);
                 dialog.close();
             });
         }
@@ -1359,11 +1370,11 @@ pub fn show_conflict_dialog(
 
     dialog.set_child(Some(&outer));
     {
-        let sender = sender.clone();
+        let on_cancel = on_cancel.clone();
         let answered = answered.clone();
         dialog.connect_close_request(move |_| {
             if !answered.get() {
-                sender.input(Msg::ExtractCancelled);
+                on_cancel();
             }
             gtk4::glib::Propagation::Proceed
         });

@@ -300,6 +300,9 @@ struct ExtractWindow {
     /// Once the work is over the Cancel button becomes Close (C), and
     /// what it does changes with it.
     finished: std::rc::Rc<std::cell::Cell<bool>>,
+    /// The record holds something to read even though the work worked:
+    /// keep the window up for it.
+    keep: std::cell::Cell<bool>,
     stats: std::rc::Rc<Stats>,
     path: std::cell::RefCell<String>,
     last_file: std::cell::RefCell<String>,
@@ -477,6 +480,7 @@ impl ExtractWindow {
             cancel,
             token,
             finished,
+            keep: std::cell::Cell::new(false),
             stats,
             path: std::cell::RefCell::new(String::new()),
             last_file: std::cell::RefCell::new(String::new()),
@@ -548,6 +552,25 @@ impl ExtractWindow {
         while gtk4::glib::MainContext::default().iteration(false) {}
     }
 
+    /// An informational entry in the record: the files an answer left
+    /// alone.  The window stays up for it, like it does for errors.
+    fn log_info(&self, paths: &[PathBuf]) {
+        self.keep.set(true);
+        self.record_scroll.set_has_frame(true);
+        let mut text = format!(
+            "{}\n",
+            t("These files were not extracted because they already exist in the target folder:")
+        );
+        for path in paths {
+            text.push_str(&format!("  {}\n", path.display()));
+        }
+        let buffer = self.record.buffer();
+        let mut end = buffer.end_iter();
+        buffer.insert(&mut end, &text);
+        self.record.scroll_to_iter(&mut end, 0.0, false, 0.0, 0.0);
+        while gtk4::glib::MainContext::default().iteration(false) {}
+    }
+
     fn was_cancelled(&self) -> bool {
         self.token.is_cancelled()
     }
@@ -562,6 +585,7 @@ impl ExtractWindow {
     /// returning from `main` would take the window with it.  Without
     /// errors the window goes at once and the file manager takes over.
     fn finish(&self, keep: bool) {
+        let keep = keep || self.keep.get();
         self.finished.set(true);
         if !self.was_cancelled() {
             // The Windows window ends at 100% whether the work went
@@ -861,6 +885,9 @@ struct Probe {
     needs_password: bool,
     total: u64,
     roots: Vec<String>,
+    /// The file and directory entries a whole-archive extraction writes.
+    files: Vec<String>,
+    dirs: Vec<String>,
 }
 
 /// Whether an archive accepts the password: a listing reads the headers
@@ -874,16 +901,30 @@ fn probe(engine: &Engine, archive: &Path, password: &str) -> Probe {
             // need the password just the same.
             let needs_password = password.is_empty() && entries.iter().any(|entry| entry.encrypted);
             let roots = top_level_roots(entries.iter().map(|entry| entry.path.as_str()));
+            let files = entries
+                .iter()
+                .filter(|entry| !entry.is_dir)
+                .map(|entry| entry.path.clone())
+                .collect();
+            let dirs = entries
+                .iter()
+                .filter(|entry| entry.is_dir)
+                .map(|entry| entry.path.clone())
+                .collect();
             Probe {
                 needs_password,
                 total: entries.iter().map(|entry| entry.size).sum(),
                 roots,
+                files,
+                dirs,
             }
         }
         Err(error) => Probe {
             needs_password: matches!(classify(&error.to_string()), Attempt::NeedsPassword),
             total: 0,
             roots: Vec::new(),
+            files: Vec::new(),
+            dirs: Vec::new(),
         },
     }
 }
@@ -1164,15 +1205,46 @@ fn record_failures(ui: &ExtractWindow, archive: &Path, stderr: &str) {
     }
 }
 
-/// Extracts one archive into `target`, keeping the folder structure and
-/// overwriting silently - the same as 7-Zip's own shell extension.
+/// Asks what to do with the files that already exist.  The menu mode
+/// has no application object to route the answer through, so a nested
+/// main loop keeps the dialog alive until one of its buttons is pressed.
+fn ask_conflicts(
+    parent: &gtk4::Window,
+    conflicts: Vec<String>,
+) -> Option<Vec<(String, crate::jobs::ConflictAction)>> {
+    type Answer = Option<Vec<(String, crate::jobs::ConflictAction)>>;
+    let answer: std::rc::Rc<std::cell::RefCell<Answer>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let loop_handle = gtk4::glib::MainLoop::new(None, false);
+    let answer_for = answer.clone();
+    let loop_for = loop_handle.clone();
+    let loop_cancel = loop_handle.clone();
+    crate::dialogs::show_conflict_dialog_ui(
+        parent,
+        conflicts,
+        move |actions| {
+            *answer_for.borrow_mut() = Some(actions);
+            loop_for.quit();
+        },
+        move || loop_cancel.quit(),
+    );
+    loop_handle.run();
+    let answer = answer.borrow_mut().take();
+    // Let the dialog finish closing before the extraction starts.
+    while gtk4::glib::MainContext::default().iteration(false) {}
+    answer
+}
+
+/// Extracts one archive into `target`, keeping the folder structure.
 ///
 /// In menu mode the whole run happens behind the processing window:
 /// the window opens before the work starts, and its record lists what
 /// fails the way the progress window of the Windows program does.  A
 /// password is asked for in a box over the window when the archive
 /// needs one; the box closes the moment the user confirms - right or
-/// wrong - so it never covers what happens next.
+/// wrong - so it never covers what happens next.  Files that already
+/// exist are listed in a dialog first, one answer per file, and a skip
+/// is reported in the record when the run is over.
 fn extract_into(
     engine: &Engine,
     archive: &Path,
@@ -1250,6 +1322,28 @@ fn extract_into(
 
     // What is written is remembered so the file manager can be raised
     // with the files selected when the work is done.
+    // Files that are already there: the menu cannot overwrite them
+    // silently.  The per-file answers build the plan of this run.
+    let mut plan = crate::jobs::ExtractPlan::default();
+    let conflicts: Vec<String> = listing
+        .files
+        .iter()
+        .filter(|entry| target.join(entry.as_str()).exists())
+        .cloned()
+        .collect();
+    let mut skipped: Vec<PathBuf> = Vec::new();
+    if !conflicts.is_empty() {
+        let Some(actions) = ask_conflicts(&ui.window, conflicts) else {
+            return Attempt::Done(t("Cancelled"));
+        };
+        plan = crate::jobs::plan_extraction(&listing.files, &listing.dirs, &actions, None);
+        skipped = plan
+            .skipped
+            .iter()
+            .map(|entry| target.join(entry))
+            .collect();
+    }
+
     let cancel = ui.token();
     let mut written: Vec<PathBuf> = Vec::new();
     let mut last_file = String::new();
@@ -1275,7 +1369,7 @@ fn extract_into(
                 cancel.cancel();
             }
         };
-        engine.extract(&request, &mut on_progress, &cancel)
+        crate::jobs::run_plan(engine, &request, &plan, &mut on_progress, &cancel)
     };
 
     if ui.was_cancelled() {
@@ -1283,7 +1377,7 @@ fn extract_into(
     }
 
     match result {
-        Ok(report) if report.output.exit_code == 0 => {
+        Ok(()) => {
             // The file manager is asked to select everything that was
             // written: every top-level entry the listing announced, or
             // what the progress reports named when the listing could
@@ -1293,11 +1387,10 @@ fn extract_into(
             } else {
                 produced.extend(listing.roots.iter().map(|root| target.join(root)));
             }
+            if !skipped.is_empty() && crate::config::Config::load().warn_skipped {
+                ui.log_info(&skipped);
+            }
             Attempt::Done(String::new())
-        }
-        Ok(report) => {
-            record_failures(ui, archive, &report.output.stderr);
-            Attempt::Failed(t("The extraction finished with errors"))
         }
         Err(error) => {
             // The record gets what the engine said about the files of
@@ -1310,6 +1403,9 @@ fn extract_into(
                 other => other.to_string(),
             };
             record_failures(ui, archive, &raw);
+            if !skipped.is_empty() && crate::config::Config::load().warn_skipped {
+                ui.log_info(&skipped);
+            }
             Attempt::Failed(t("The extraction finished with errors"))
         }
     }

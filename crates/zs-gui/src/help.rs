@@ -403,6 +403,12 @@ fn command_line() -> Page {
         page.command_pair(command, text);
     }
 
+    page.bullet(
+        "With --menu, a target file that already exists is listed in a dialog \
+         first; every file can be overwritten, renamed or skipped, and the files \
+         an answer left alone are listed when the run is over.",
+    );
+
     page.heading("Hash methods");
     page.command("CRC32 CRC64 XXH64 MD5 SHA1 SHA256 SHA384 SHA512 SHA3-256 BLAKE2sp");
 

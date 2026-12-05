@@ -516,7 +516,8 @@ where
     // "all" when there is none.
     let expected = request.items.len();
     spawn(notify, move |progress, cancel| {
-        match run_plan(&engine, &request, &plan, progress, cancel) {
+        let mut report = |update: &Progress| progress(update.clone());
+        match run_plan(&engine, &request, &plan, &mut report, cancel) {
             Ok(()) => JobResult::Extracted {
                 target: target.clone(),
                 count: expected,
@@ -540,17 +541,17 @@ where
 /// Runs the one or two 7-Zip passes of a plan.  A mixed plan creates the
 /// directories itself: passing a directory entry to 7-Zip would unpack
 /// every file below it, including the ones the user asked to skip.
-fn run_plan(
+pub fn run_plan(
     engine: &Engine,
     request: &ExtractRequest,
     plan: &ExtractPlan,
-    progress: &mut dyn FnMut(Progress),
+    progress: &mut dyn FnMut(&Progress),
     cancel: &CancelToken,
 ) -> Result<(), EngineError> {
     if !plan.mixed {
         let mut request = request.clone();
         request.overwrite = plan.overwrite;
-        engine.extract(&request, &mut |update| progress(update.clone()), cancel)?;
+        engine.extract(&request, &mut |update| progress(update), cancel)?;
         return Ok(());
     }
 
@@ -584,7 +585,7 @@ fn run_plan(
                 } else {
                     ((index as i32) * 100 + update.percent) / total
                 };
-                progress(Progress {
+                progress(&Progress {
                     percent,
                     file: update.file.clone(),
                 });
