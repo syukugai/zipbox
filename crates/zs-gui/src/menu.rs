@@ -517,8 +517,6 @@ fn item(label: &str, action: &str) -> gio::MenuItem {
     entry
 }
 
-/// A menu entry with a key of its own to show: the Favorites slots are
-/// matched on the physical key, so the text comes from the slot number.
 /// A menu entry that disappears when its action cannot run.  The context
 /// menu should offer only what the current selection can use, not a list
 /// of grey entries.
@@ -528,6 +526,8 @@ fn hidden_item(label: &str, action: &str) -> gio::MenuItem {
     entry
 }
 
+/// A menu entry with a key of its own to show: the Favorites slots are
+/// matched on the physical key, so the text comes from the slot number.
 fn keyed(label: &str, action: &str, key: &str) -> gio::MenuItem {
     let entry = item(label, action);
     entry.set_attribute_value("accel", Some(&key.to_variant()));

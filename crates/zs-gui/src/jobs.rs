@@ -908,6 +908,23 @@ mod tests {
     }
 
     #[test]
+    fn destination_honours_the_flat_path_modes() {
+        let mut request = ExtractRequest::new("a.7z", "/tmp/out");
+        request.restore_paths = false;
+        assert_eq!(
+            destination(&request, "dir/x.txt", None),
+            PathBuf::from("x.txt")
+        );
+
+        request.restore_paths = true;
+        request.path_mode = PathMode::NoPaths;
+        assert_eq!(
+            destination(&request, "dir/x.txt", None),
+            PathBuf::from("x.txt")
+        );
+    }
+
+    #[test]
     fn eliminate_root_duplication_strips_the_root_folder() {
         let mut request = ExtractRequest::new("a.7z", "/tmp/mixed");
         request.eliminate_root_duplication = true;

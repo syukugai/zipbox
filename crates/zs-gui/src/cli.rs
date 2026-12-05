@@ -1320,8 +1320,6 @@ fn extract_into(
         }
     }
 
-    // What is written is remembered so the file manager can be raised
-    // with the files selected when the work is done.
     // Files that are already there: the menu cannot overwrite them
     // silently.  The per-file answers build the plan of this run.
     let mut plan = crate::jobs::ExtractPlan::default();
@@ -1344,6 +1342,8 @@ fn extract_into(
             .collect();
     }
 
+    // What is written is remembered so the file manager can be raised
+    // with the files selected when the work is done.
     let cancel = ui.token();
     let mut written: Vec<PathBuf> = Vec::new();
     let mut last_file = String::new();
