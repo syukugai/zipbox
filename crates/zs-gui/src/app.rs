@@ -5114,9 +5114,9 @@ fn build_panel(
             color.blue() as f64,
             color.alpha() as f64,
         );
-        // Four left-aligned lines, each a little shorter or longer.
-        for (y, width) in [(2.0, 13.0), (6.0, 9.0), (10.0, 12.0), (14.0, 8.0)] {
-            cr.rectangle(1.5, y, width, 1.5);
+        // Three left-aligned lines, each a little shorter or longer.
+        for (y, width) in [(3.0, 13.0), (7.0, 9.0), (11.0, 12.0)] {
+            cr.rectangle(1.5, y, width, 2.0);
         }
         let _ = cr.fill();
     });
