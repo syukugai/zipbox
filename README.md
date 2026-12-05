@@ -64,7 +64,7 @@ compression engine is the official 7-Zip command line tool.
 | `退格` / `Ctrl+PgUp` | 上一级 / 退出压缩包 | `F4` | 编辑（`Shift+F4` 新建文件） |
 | `Tab` | 焦点移到另一个面板 | `F5` / `F6` | 复制到… / 移动到… |
 | `F9` | 单面板 / 双面板 | `F7` | 新建文件夹 |
-| `Ctrl+L` | 输入到活动面板地址栏 | `Delete` | 删除（压缩包内为移除条目） |
+| `Ctrl+L` | 输入到活动面板地址栏 | `Delete` | 删除到回收站（压缩包内为移除条目） |
 | `Alt+F1` / `Alt+F2` | 输入到左 / 右面板地址栏 | `Alt+Enter` | 属性 |
 | `Alt+Up` | 在另一个面板显示此文件夹 | `Ctrl+N` | 新建文件 |
 | `Alt+Left` / `Alt+Right` | 在另一个面板打开光标项 | `Ctrl+A` | 全选 |
@@ -73,6 +73,8 @@ compression engine is the official 7-Zip command line tool.
 | `Ctrl+1`…`Ctrl+4` | 大图标 / 小图标 / 列表 / 详细信息 | `Alt+Num+` / `Alt+Num-` | 按类型选择 / 取消 |
 | `Ctrl+F3`…`Ctrl+F7` | 按名称 / 类型 / 日期 / 大小排序 / 不排序 | `Ctrl+H` | 显示隐藏文件 |
 | `Ctrl+R` | 刷新 | `F1` | 帮助 |
+
+`Shift+Delete` 彻底删除文件，删除前会弹出确认对话框；删除压缩包内的条目同样会先确认。
 | `Alt+F` `E` `V` `A` `T` `H` | 打开 文件 / 编辑 / 查看 / 收藏夹 / 工具 / 帮助 菜单 | `Ctrl+W` | 关闭窗口 |
 
 程序内 `F1` 打开的帮助窗口里有同样的表格和更详细的说明（中英双语）。

@@ -236,9 +236,11 @@ fn archives() -> Page {
 
     page.heading("Changing an archive");
     page.bullet(
-        "Delete removes the selected entries from the archive, Rename (F2) renames \
-         one, Create Folder (F7) adds a folder. The engine writes the change into \
-         archives of a writable format such as 7z, zip, tar and wim.",
+        "Delete moves files to the trash; Shift+Delete removes them from the disk \
+         after a confirmation.  Inside an archive, Delete asks for confirmation and \
+         removes the entry, Rename (F2) renames one, Create Folder (F7) adds a \
+         folder. The engine writes the change into archives of a writable format \
+         such as 7z, zip, tar and wim.",
     );
 
     page.heading("Testing, hashes, volumes");
@@ -284,7 +286,11 @@ fn shortcuts() -> Page {
                 ("F5", "Copy To..."),
                 ("F6", "Move To..."),
                 ("F7", "Create Folder"),
-                ("Delete", "Delete; in an archive, remove the entry"),
+                (
+                    "Delete",
+                    "Move to the trash; in an archive, remove the entry",
+                ),
+                ("Shift+Delete", "Delete permanently (asks for confirmation)"),
                 ("Alt+Enter", "Properties"),
                 ("Ctrl+N", "Create File"),
             ],

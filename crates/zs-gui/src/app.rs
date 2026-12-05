@@ -344,6 +344,14 @@ pub enum Msg {
     /// The Compress dialog was accepted.
     CompressChosen(Box<crate::compress_dialog::CompressChoice>),
     DeleteSelected(bool),
+    /// A permanent deletion the user confirmed.  The selection is the one
+    /// the confirmation dialog was opened for.
+    DeleteConfirmed {
+        archive: Option<PathBuf>,
+        items: Vec<String>,
+        folder: PathBuf,
+        password: String,
+    },
     CreateFolder(String),
     TestArchive,
     RenameTo(String),
@@ -2565,8 +2573,77 @@ impl Component for AppModel {
 
             Msg::DeleteSelected(permanent) => {
                 let panel = self.active();
-                match panel.archive.clone() {
-                    // Inside an archive the engine removes the entries.
+                if panel.archive.is_some() {
+                    // Removing an entry rewrites the archive; it is gone
+                    // for good, so ask before the engine touches it.
+                    if panel.selected.is_empty() {
+                        self.set_status(t("Select something to delete"));
+                        return;
+                    }
+                    let archive = panel.archive.clone();
+                    let items = panel.selected.clone();
+                    let folder = panel.folder.clone();
+                    let password = panel.password.clone();
+                    let count = items.len().to_string();
+                    let sender = sender.clone();
+                    dialogs::show_confirm_dialog(
+                        root,
+                        &t("Delete"),
+                        &tr_format("Delete %1 item(s) from the archive?", &[&count]),
+                        &t("Delete"),
+                        move || {
+                            sender.input(Msg::DeleteConfirmed {
+                                archive: archive.clone(),
+                                items: items.clone(),
+                                folder: folder.clone(),
+                                password: password.clone(),
+                            })
+                        },
+                    );
+                    return;
+                }
+                let folder = panel.folder.clone();
+                let items = panel.selected.clone();
+                if items.is_empty() {
+                    self.set_status(t("Select something to delete"));
+                    return;
+                }
+                if !permanent {
+                    // To the trash can: recoverable, so no question.
+                    let paths: Vec<PathBuf> = items.iter().map(|name| folder.join(name)).collect();
+                    let verb = t("Delete");
+                    jobs::local(notifier(&sender), &verb, vec![folder], move || {
+                        ops::remove_items(&paths, false)
+                    });
+                    self.set_status(t("Deleting..."));
+                    return;
+                }
+                // Shift+Delete removes the files from the disk itself.
+                let count = items.len().to_string();
+                let sender = sender.clone();
+                dialogs::show_confirm_dialog(
+                    root,
+                    &t("Delete"),
+                    &tr_format("Delete %1 item(s)?", &[&count]),
+                    &t("Delete"),
+                    move || {
+                        sender.input(Msg::DeleteConfirmed {
+                            archive: None,
+                            items: items.clone(),
+                            folder: folder.clone(),
+                            password: String::new(),
+                        })
+                    },
+                );
+            }
+
+            Msg::DeleteConfirmed {
+                archive,
+                items,
+                folder,
+                password,
+            } => {
+                match archive {
                     Some(archive) => {
                         let Some(engine) = self.engine.clone() else {
                             self.set_status(t("7-Zip engine not found"));
@@ -2574,34 +2651,23 @@ impl Component for AppModel {
                         };
                         let request = zs_engine::SimpleRequest {
                             archive,
-                            items: panel.selected.clone(),
-                            password: panel.password.clone(),
+                            items,
+                            password,
                             work_dir: self.work_dir_path(),
                             ..Default::default()
                         };
                         jobs::simple(notifier(&sender), engine, request, "delete");
-                        self.set_status(t("Deleting..."));
                     }
-                    // A plain folder: to the trash can, or straight away.
                     None => {
-                        let panel = self.active();
-                        let folder = panel.folder.clone();
-                        let paths: Vec<PathBuf> = panel
-                            .selected
-                            .iter()
-                            .map(|name| folder.join(name))
-                            .collect();
-                        if paths.is_empty() {
-                            self.set_status(t("Select something to delete"));
-                            return;
-                        }
+                        let paths: Vec<PathBuf> =
+                            items.iter().map(|name| folder.join(name)).collect();
                         let verb = t("Delete");
                         jobs::local(notifier(&sender), &verb, vec![folder], move || {
-                            ops::remove_items(&paths, permanent)
+                            ops::remove_items(&paths, true)
                         });
-                        self.set_status(t("Deleting..."));
                     }
                 }
+                self.set_status(t("Deleting..."));
             }
 
             Msg::RenameTo(new_name) => {
