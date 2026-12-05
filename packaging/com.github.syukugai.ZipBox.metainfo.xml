@@ -58,6 +58,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.4" date="2026-12-05">
+      <description>
+        <p>The release notes in the update window follow the interface language again: Simplified Chinese shows the Chinese section, every other language shows English.</p>
+      </description>
+    </release>
     <release version="2.2.3" date="2026-12-05">
       <description>
         <p>Password-protected extraction no longer freezes while the password prompt is open; a wrong password is asked again.</p>
