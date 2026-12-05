@@ -5079,11 +5079,14 @@ fn build_panel(
     view_switch.add_css_class("view-switch");
     view_switch.set_valign(gtk::Align::Center);
 
-    let make_view_button = |icon: &str, tooltip: &str, mode: u8| {
+    let icon_widget = |icon: &str| -> gtk::Widget {
         let image = gtk::Image::from_icon_name(icon);
         image.set_pixel_size(16);
+        image.upcast()
+    };
+    let make_view_button = |child: gtk::Widget, tooltip: &str, mode: u8| {
         let button = gtk::ToggleButton::new();
-        button.set_child(Some(&image));
+        button.set_child(Some(&child));
         button.set_tooltip_text(Some(tooltip));
         button.add_css_class("flat");
         // A compact target that does not make the status bar taller.
@@ -5095,10 +5098,32 @@ fn build_panel(
         button.connect_clicked(move |_| sender.input(Msg::PanelViewMode(side, mode)));
         button
     };
-    let view_large = make_view_button("view-grid-symbolic", &t("Large Icons"), 0);
-    let view_small = make_view_button("view-app-grid-symbolic", &t("Small Icons"), 1);
-    let view_list = make_view_button("format-justify-left-symbolic", &t("List"), 2);
-    let view_details = make_view_button("view-list-symbolic", &t("Details"), 3);
+    // The list button draws its own icon: the theme icons square for it
+    // have five lines (Yaru) or miss the staggered look, and four lines
+    // read better at 16 pixels than a block of five.
+    let list_icon = gtk::DrawingArea::new();
+    list_icon.set_content_width(16);
+    list_icon.set_content_height(16);
+    list_icon.set_halign(gtk::Align::Center);
+    list_icon.set_valign(gtk::Align::Center);
+    list_icon.set_draw_func(|area, cr, _width, _height| {
+        let color = area.color();
+        cr.set_source_rgba(
+            color.red() as f64,
+            color.green() as f64,
+            color.blue() as f64,
+            color.alpha() as f64,
+        );
+        // Four left-aligned lines, each a little shorter or longer.
+        for (y, width) in [(2.0, 13.0), (6.0, 9.0), (10.0, 12.0), (14.0, 8.0)] {
+            cr.rectangle(1.5, y, width, 1.5);
+        }
+        let _ = cr.fill();
+    });
+    let view_large = make_view_button(icon_widget("view-grid-symbolic"), &t("Large Icons"), 0);
+    let view_small = make_view_button(icon_widget("view-app-grid-symbolic"), &t("Small Icons"), 1);
+    let view_list = make_view_button(list_icon.upcast(), &t("List"), 2);
+    let view_details = make_view_button(icon_widget("view-list-symbolic"), &t("Details"), 3);
     view_switch.append(&view_large);
     view_switch.append(&view_small);
     view_switch.append(&view_list);
