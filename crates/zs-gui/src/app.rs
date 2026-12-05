@@ -5114,8 +5114,9 @@ fn build_panel(
             color.blue() as f64,
             color.alpha() as f64,
         );
-        // Three thin left-aligned lines, each a little shorter or longer.
-        for (y, width) in [(3.0, 13.0), (7.0, 9.0), (11.0, 12.0)] {
+        // Four thin left-aligned lines with tight spacing; the first
+        // is a little shorter, the lengths vary.
+        for (y, width) in [(3.0, 10.0), (6.0, 13.0), (9.0, 9.0), (12.0, 12.0)] {
             cr.rectangle(1.0, y, width, 1.0);
         }
         let _ = cr.fill();
