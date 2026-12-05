@@ -5097,7 +5097,7 @@ fn build_panel(
     };
     let view_large = make_view_button("view-grid-symbolic", &t("Large Icons"), 0);
     let view_small = make_view_button("view-app-grid-symbolic", &t("Small Icons"), 1);
-    let view_list = make_view_button("view-continuous-symbolic", &t("List"), 2);
+    let view_list = make_view_button("format-justify-left-symbolic", &t("List"), 2);
     let view_details = make_view_button("view-list-symbolic", &t("Details"), 3);
     view_switch.append(&view_large);
     view_switch.append(&view_small);
