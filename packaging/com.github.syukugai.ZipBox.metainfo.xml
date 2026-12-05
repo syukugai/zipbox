@@ -58,6 +58,15 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.3" date="2026-12-05">
+      <description>
+        <p>Password-protected extraction no longer freezes while the password prompt is open; a wrong password is asked again.</p>
+        <p>Existing target files are listed before extraction, with a per-file choice of overwrite, rename or skip; skipped files are reported after the run and the report can be turned off in Options. The file manager menus behave the same way.</p>
+        <p>Permanent deletion (Shift+Delete and archive entries) asks for confirmation.</p>
+        <p>The status bar view switch offers large icons, small icons, list and details; small-icon names are left aligned.</p>
+        <p>Unavailable context-menu entries are hidden instead of greyed out. Fixed the two auto-rename modes using each other's 7-Zip switch.</p>
+      </description>
+    </release>
     <release version="2.2.2" date="2026-12-03">
       <description>
         <p>New Italian interface language; fourteen languages in total.</p>
