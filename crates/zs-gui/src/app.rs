@@ -424,6 +424,8 @@ struct PanelWidgets {
     stack: gtk::Stack,
     /// The small view switch floating over the lower right corner.
     view_large: gtk::ToggleButton,
+    view_small: gtk::ToggleButton,
+    view_list: gtk::ToggleButton,
     view_details: gtk::ToggleButton,
     store: gio::ListStore,
     selection: gtk::MultiSelection,
@@ -3385,6 +3387,8 @@ impl Component for AppModel {
         apply_view_mode(&widgets.right, self.right.view_mode);
         // The floating switch shows the mode of its own panel.
         widgets.left.view_large.set_active(self.left.view_mode == 0);
+        widgets.left.view_small.set_active(self.left.view_mode == 1);
+        widgets.left.view_list.set_active(self.left.view_mode == 2);
         widgets
             .left
             .view_details
@@ -3393,6 +3397,14 @@ impl Component for AppModel {
             .right
             .view_large
             .set_active(self.right.view_mode == 0);
+        widgets
+            .right
+            .view_small
+            .set_active(self.right.view_mode == 1);
+        widgets
+            .right
+            .view_list
+            .set_active(self.right.view_mode == 2);
         widgets
             .right
             .view_details
@@ -5078,8 +5090,12 @@ fn build_panel(
         button
     };
     let view_large = make_view_button("view-grid-symbolic", &t("Large Icons"), 0);
+    let view_small = make_view_button("view-app-grid-symbolic", &t("Small Icons"), 1);
+    let view_list = make_view_button("view-list-bullet-symbolic", &t("List"), 2);
     let view_details = make_view_button("view-list-symbolic", &t("Details"), 3);
     view_switch.append(&view_large);
+    view_switch.append(&view_small);
+    view_switch.append(&view_list);
     view_switch.append(&view_details);
 
     // ---- status bar (four fields, like 7zFM) ---------------------------
@@ -5465,6 +5481,8 @@ fn build_panel(
         grid,
         stack,
         view_large,
+        view_small,
+        view_list,
         view_details,
         store,
         selection,
