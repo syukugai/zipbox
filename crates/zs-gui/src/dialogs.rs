@@ -21,6 +21,7 @@ pub struct OptionsState {
     pub show_parent: bool,
     pub auto_refresh: bool,
     pub check_updates: bool,
+    pub warn_skipped: bool,
     /// The engine the program found at start-up, for the 7-Zip page.
     pub engine_path: String,
     pub engine_version: String,
@@ -1052,6 +1053,21 @@ fn page_for(
                 "Auto Refresh reloads a folder when it changes on disk.",
             )));
 
+            let skipped = gtk4::CheckButton::with_label(&t(
+                "Warn when files are skipped because they already exist",
+            ));
+            skipped.set_active(state.warn_skipped);
+            {
+                let draft = draft.clone();
+                skipped.connect_toggled(move |button| {
+                    draft.borrow_mut().warn_skipped = button.is_active();
+                });
+            }
+            outer.append(&skipped);
+            outer.append(&text(&t(
+                "After extraction, list the files that were skipped because the target folder already has them.",
+            )));
+
             outer.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
             let updates = gtk4::CheckButton::with_label(&t("Check for updates at start-up"));
             updates.set_active(state.check_updates);
@@ -1165,20 +1181,27 @@ fn path_row(
 }
 
 /// "Ask before overwrite": the target already holds some of the files.
-/// The engine cannot ask per file from a GUI, so the whole extraction
-/// gets one policy - the same answers the Windows dialog offers, given
-/// once (Yes to All, No to All, Auto Rename, or stop).
-pub fn show_overwrite_dialog(
+/// The list gives every file its own answer (overwrite, rename or skip);
+/// a very long list falls back to one answer for all of them.
+pub fn show_conflict_dialog(
     parent: &gtk4::ApplicationWindow,
-    conflicts: usize,
     request: zs_engine::ExtractRequest,
+    target: std::path::PathBuf,
+    files: Vec<String>,
+    dirs: Vec<String>,
+    conflicts: Vec<String>,
+    strip_root: Option<String>,
     sender: ComponentSender<AppModel>,
 ) {
+    /// More rows than this are not worth building: the buttons above
+    /// answer for all of them at once.
+    const MAX_ROWS: usize = 200;
+
     let dialog = gtk4::Window::builder()
         .transient_for(parent)
         .modal(true)
         .title(t("Confirm file replace"))
-        .default_width(480)
+        .default_width(560)
         .build();
 
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
@@ -1189,48 +1212,221 @@ pub fn show_overwrite_dialog(
 
     let message = gtk4::Label::new(Some(&crate::i18n::format(
         "%1 file(s) already exist in the target folder",
-        &[&conflicts.to_string()],
+        &[&conflicts.len().to_string()],
     )));
     message.set_xalign(0.0);
     message.set_wrap(true);
     outer.append(&message);
 
-    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    buttons.set_halign(gtk4::Align::End);
     let cancel = gtk4::Button::with_label(&t("Cancel"));
-
-    let add = |label: &str, mode: zs_engine::OverwriteMode| {
-        let button = gtk4::Button::with_label(label);
-        let dialog = dialog.clone();
-        let sender = sender.clone();
-        let base = request.clone();
-        button.connect_clicked(move |_| {
-            let mut request = base.clone();
-            request.overwrite = mode;
-            sender.input(Msg::ExtractChosen(Box::new(
-                crate::extract_dialog::ExtractChoice {
-                    request: request.clone(),
-                    ask: false,
-                },
-            )));
-            dialog.close();
-        });
-        buttons.append(&button);
-    };
-    add(&t("Overwrite all"), zs_engine::OverwriteMode::Overwrite);
-    add(&t("Skip all"), zs_engine::OverwriteMode::Skip);
-    add(
-        &t("Auto rename all"),
-        zs_engine::OverwriteMode::AutoRenameExtracting,
-    );
-    buttons.append(&cancel);
-    outer.append(&buttons);
-
-    dialog.set_child(Some(&outer));
     {
         let dialog = dialog.clone();
         cancel.connect_clicked(move |_| dialog.close());
     }
+    // Closing the window without an answer (Cancel, Escape, the window
+    // button) drops the extraction; the OK/quick paths set this first.
+    let answered = std::rc::Rc::new(std::cell::Cell::new(false));
+
+    if conflicts.len() > MAX_ROWS {
+        // One policy for the whole run, like the dialog of 7zFM.
+        let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        buttons.set_halign(gtk4::Align::End);
+        let add = |label: String, action: crate::jobs::ConflictAction| {
+            let button = gtk4::Button::with_label(&label);
+            let dialog = dialog.clone();
+            let sender = sender.clone();
+            let request = request.clone();
+            let target = target.clone();
+            let files = files.clone();
+            let dirs = dirs.clone();
+            let strip_root = strip_root.clone();
+            let answered = answered.clone();
+            let actions: Vec<(String, crate::jobs::ConflictAction)> = conflicts
+                .iter()
+                .map(|entry| (entry.clone(), action))
+                .collect();
+            button.connect_clicked(move |_| {
+                answered.set(true);
+                sender.input(Msg::ExtractPlan {
+                    request: request.clone(),
+                    target: target.clone(),
+                    files: files.clone(),
+                    dirs: dirs.clone(),
+                    actions: actions.clone(),
+                    strip_root: strip_root.clone(),
+                });
+                dialog.close();
+            });
+            buttons.append(&button);
+        };
+        add(t("Overwrite all"), crate::jobs::ConflictAction::Overwrite);
+        add(t("Auto rename all"), crate::jobs::ConflictAction::Rename);
+        add(t("Skip all"), crate::jobs::ConflictAction::Skip);
+        buttons.append(&cancel);
+        outer.append(&buttons);
+    } else {
+        let choices = [t("Overwrite"), t("Rename"), t("Skip")];
+        let labels: Vec<&str> = choices.iter().map(String::as_str).collect();
+        let rows: std::rc::Rc<std::cell::RefCell<Vec<(String, gtk4::DropDown)>>> =
+            std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+
+        let list = gtk4::ListBox::new();
+        list.set_selection_mode(gtk4::SelectionMode::None);
+        for entry in &conflicts {
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            let name = gtk4::Label::new(Some(entry));
+            name.set_xalign(0.0);
+            name.set_hexpand(true);
+            name.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
+            let choice = gtk4::DropDown::from_strings(&labels);
+            choice.set_selected(0);
+            row.append(&name);
+            row.append(&choice);
+            list.append(&row);
+            rows.borrow_mut().push((entry.clone(), choice));
+        }
+        let scrolled = gtk4::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk4::PolicyType::Never)
+            .vscrollbar_policy(gtk4::PolicyType::Automatic)
+            .min_content_height(160)
+            .max_content_height(320)
+            .build();
+        scrolled.set_child(Some(&list));
+        outer.append(&scrolled);
+
+        // The same answers for the whole list, for a folder of many
+        // files that all need the same treatment.
+        let quick = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        for (label, index) in [
+            (t("Overwrite all"), 0),
+            (t("Auto rename all"), 1),
+            (t("Skip all"), 2),
+        ] {
+            let button = gtk4::Button::with_label(&label);
+            let rows = rows.clone();
+            button.connect_clicked(move |_| {
+                for (_, choice) in rows.borrow().iter() {
+                    choice.set_selected(index);
+                }
+            });
+            quick.append(&button);
+        }
+        outer.append(&quick);
+
+        let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        buttons.set_halign(gtk4::Align::End);
+        let ok = gtk4::Button::with_label(&t("OK"));
+        ok.add_css_class("suggested-action");
+        {
+            let dialog = dialog.clone();
+            let sender = sender.clone();
+            let request = request.clone();
+            let target = target.clone();
+            let files = files.clone();
+            let dirs = dirs.clone();
+            let strip_root = strip_root.clone();
+            let rows = rows.clone();
+            let answered = answered.clone();
+            ok.connect_clicked(move |_| {
+                answered.set(true);
+                let actions: Vec<(String, crate::jobs::ConflictAction)> = rows
+                    .borrow()
+                    .iter()
+                    .map(|(entry, choice)| {
+                        let action = match choice.selected() {
+                            1 => crate::jobs::ConflictAction::Rename,
+                            2 => crate::jobs::ConflictAction::Skip,
+                            _ => crate::jobs::ConflictAction::Overwrite,
+                        };
+                        (entry.clone(), action)
+                    })
+                    .collect();
+                sender.input(Msg::ExtractPlan {
+                    request: request.clone(),
+                    target: target.clone(),
+                    files: files.clone(),
+                    dirs: dirs.clone(),
+                    actions,
+                    strip_root: strip_root.clone(),
+                });
+                dialog.close();
+            });
+        }
+        buttons.append(&cancel);
+        buttons.append(&ok);
+        outer.append(&buttons);
+    }
+
+    dialog.set_child(Some(&outer));
+    {
+        let sender = sender.clone();
+        let answered = answered.clone();
+        dialog.connect_close_request(move |_| {
+            if !answered.get() {
+                sender.input(Msg::ExtractCancelled);
+            }
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+    escape_closes(&dialog);
+    dialog.present();
+}
+
+/// The files an extraction left behind because they already existed in
+/// the target folder.  Shown once, after the whole operation.
+pub fn show_skipped_files_dialog(parent: &gtk4::ApplicationWindow, skipped: &[std::path::PathBuf]) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Files not extracted"))
+        .default_width(560)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(12);
+    outer.set_margin_bottom(12);
+    outer.set_margin_start(12);
+    outer.set_margin_end(12);
+
+    let message = gtk4::Label::new(Some(&t(
+        "These files were not extracted because they already exist in the target folder:",
+    )));
+    message.set_xalign(0.0);
+    message.set_wrap(true);
+    outer.append(&message);
+
+    let view = gtk4::TextView::new();
+    view.set_editable(false);
+    view.set_cursor_visible(false);
+    view.set_monospace(true);
+    let text = skipped
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    view.buffer().set_text(&text);
+    let scrolled = gtk4::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk4::PolicyType::Automatic)
+        .vscrollbar_policy(gtk4::PolicyType::Automatic)
+        .min_content_height(140)
+        .max_content_height(320)
+        .build();
+    scrolled.set_child(Some(&view));
+    outer.append(&scrolled);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let ok = gtk4::Button::with_label(&t("OK"));
+    ok.add_css_class("suggested-action");
+    {
+        let dialog = dialog.clone();
+        ok.connect_clicked(move |_| dialog.close());
+    }
+    buttons.append(&ok);
+    outer.append(&buttons);
+
+    dialog.set_child(Some(&outer));
+    dialog.set_default_widget(Some(&ok));
     escape_closes(&dialog);
     dialog.present();
 }

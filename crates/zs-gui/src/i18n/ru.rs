@@ -783,4 +783,9 @@ pub static RU: &[(&str, &str)] = &[
     ("CRC", "CRC"),
     ("Yes", "Да"),
     ("OK", "ОК"),
+    ("Checking the target folder...", "Проверка целевой папки…"),
+    ("Files not extracted", "Файлы не извлечены"),
+    ("These files were not extracted because they already exist in the target folder:", "Эти файлы не были извлечены, так как уже существуют в целевой папке:"),
+    ("Warn when files are skipped because they already exist", "Предупреждать, если файлы пропущены, так как уже существуют"),
+    ("After extraction, list the files that were skipped because the target folder already has them.", "После извлечения показывать файлы, пропущенные из-за того, что они уже есть в целевой папке."),
 ];

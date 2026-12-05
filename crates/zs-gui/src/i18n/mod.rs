@@ -253,6 +253,20 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("If the file exists:", "如果文件已存在:"),
     ("Overwrite", "覆盖"),
     ("Skip", "跳过"),
+    ("Checking the target folder...", "正在检查目标文件夹..."),
+    ("Files not extracted", "未解压的文件"),
+    (
+        "These files were not extracted because they already exist in the target folder:",
+        "以下文件因目标文件夹中已存在而未被解压：",
+    ),
+    (
+        "Warn when files are skipped because they already exist",
+        "文件因已存在而被跳过时提示",
+    ),
+    (
+        "After extraction, list the files that were skipped because the target folder already has them.",
+        "解压完成后，列出因目标文件夹中已有同名文件而跳过的文件。",
+    ),
     ("Auto rename", "自动重命名"),
     ("Auto rename existing", "自动重命名现有的"),
     ("Path mode:", "路径模式:"),

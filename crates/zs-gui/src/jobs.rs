@@ -6,7 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use zs_engine::args::{CompressRequest, ExtractRequest, ListRequest, SimpleRequest};
+use zs_engine::args::{
+    CompressRequest, ExtractRequest, ListRequest, OverwriteMode, PathMode, SimpleRequest,
+};
 use zs_engine::job::{CancelToken, Engine};
 use zs_engine::progress::Progress;
 use zs_engine::ArchiveEntry;
@@ -36,8 +38,27 @@ pub enum JobResult {
         entries: Vec<ArchiveEntry>,
     },
     /// Extraction finished.  `count` is how many entries the request
-    /// named, 0 for a whole archive.
-    Extracted { target: PathBuf, count: usize },
+    /// named, 0 for a whole archive.  `skipped` lists the entries the
+    /// user chose to skip because they already exist.
+    Extracted {
+        target: PathBuf,
+        count: usize,
+        skipped: Vec<PathBuf>,
+    },
+    /// The archive was read before extracting: what it would write, and
+    /// which of those files already exist in the target folder.
+    CheckedExtract {
+        request: ExtractRequest,
+        target: PathBuf,
+        /// File entries the request selects, relative to the archive.
+        files: Vec<String>,
+        /// Directory entries the request selects.
+        dirs: Vec<String>,
+        /// Entries whose target file already exists.
+        conflicts: Vec<String>,
+        /// Root folder the -spe option drops, when it applies.
+        strip_root: Option<String>,
+    },
     /// Compression finished.
     Compressed { archive: PathBuf },
     /// A test / delete / rename / local file operation finished.
@@ -297,6 +318,341 @@ where
     });
 }
 
+/// What to do with one target file that already exists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictAction {
+    Overwrite,
+    Rename,
+    Skip,
+}
+
+/// How an extraction applies the answers of the conflict dialog.
+#[derive(Debug, Clone)]
+pub struct ExtractPlan {
+    /// The overwrite mode of a single pass, or of the plain pass of a
+    /// mixed plan.
+    pub overwrite: OverwriteMode,
+    /// True when the choices cannot be expressed by one 7-Zip run: some
+    /// files are overwritten while others are renamed or skipped.
+    pub mixed: bool,
+    /// File entries of the plain pass, only used by a mixed plan.
+    pub plain_items: Vec<String>,
+    /// File entries extracted with the auto-rename mode, only used by a
+    /// mixed plan.
+    pub rename_items: Vec<String>,
+    /// Directory entries of a mixed plan; 7-Zip would take the files
+    /// under them as well, so the program creates them itself.
+    pub directories: Vec<String>,
+    /// Entries the user chose to skip; reported after the extraction.
+    pub skipped: Vec<String>,
+    /// Root folder 7-Zip drops with -spe, when it applies.
+    pub strip_root: Option<String>,
+}
+
+impl Default for ExtractPlan {
+    fn default() -> Self {
+        ExtractPlan {
+            overwrite: OverwriteMode::Overwrite,
+            mixed: false,
+            plain_items: Vec::new(),
+            rename_items: Vec::new(),
+            directories: Vec::new(),
+            skipped: Vec::new(),
+            strip_root: None,
+        }
+    }
+}
+
+/// Builds the pass structure from the per-file choices of the conflict
+/// dialog.  A choice that applies to every conflict keeps the single
+/// original 7-Zip run; only a mixture needs more than one pass.
+pub fn plan_extraction(
+    files: &[String],
+    dirs: &[String],
+    actions: &[(String, ConflictAction)],
+    strip_root: Option<String>,
+) -> ExtractPlan {
+    if actions.is_empty() {
+        return ExtractPlan {
+            strip_root,
+            ..ExtractPlan::default()
+        };
+    }
+    let first = actions[0].1;
+    if actions.iter().all(|(_, action)| *action == first) {
+        return match first {
+            ConflictAction::Overwrite => ExtractPlan {
+                strip_root,
+                ..ExtractPlan::default()
+            },
+            ConflictAction::Rename => ExtractPlan {
+                overwrite: OverwriteMode::AutoRenameExtracting,
+                strip_root,
+                ..ExtractPlan::default()
+            },
+            ConflictAction::Skip => ExtractPlan {
+                overwrite: OverwriteMode::Skip,
+                skipped: actions.iter().map(|(entry, _)| entry.clone()).collect(),
+                strip_root,
+                ..ExtractPlan::default()
+            },
+        };
+    }
+
+    let has = |wanted: ConflictAction, entry: &str| {
+        actions
+            .iter()
+            .any(|(name, action)| name == entry && *action == wanted)
+    };
+    let mut plan = ExtractPlan {
+        mixed: true,
+        directories: dirs.to_vec(),
+        strip_root,
+        ..ExtractPlan::default()
+    };
+    for entry in files {
+        if has(ConflictAction::Rename, entry) {
+            plan.rename_items.push(entry.clone());
+        } else if has(ConflictAction::Skip, entry) {
+            plan.skipped.push(entry.clone());
+        } else {
+            plan.plain_items.push(entry.clone());
+        }
+    }
+    // An action can name an entry the listing did not return (a file
+    // added between the check and the extraction, for example).  Keep it
+    // in the pass that matches the answer.
+    for (entry, action) in actions {
+        if files.iter().any(|known| known == entry) {
+            continue;
+        }
+        match action {
+            ConflictAction::Rename => plan.rename_items.push(entry.clone()),
+            ConflictAction::Skip => plan.skipped.push(entry.clone()),
+            ConflictAction::Overwrite => plan.plain_items.push(entry.clone()),
+        }
+    }
+    plan
+}
+
+/// Reads the archive before extracting it and reports which target files
+/// already exist.  The password of the request is used, so an encrypted
+/// header is asked for before the conflict dialog, not in the middle of
+/// the extraction.
+pub fn check_extract<F>(
+    notify: F,
+    engine: Engine,
+    request: ExtractRequest,
+    target: PathBuf,
+) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    spawn(notify, move |_progress, cancel| {
+        let mut listing = ListRequest::new(&request.archive);
+        listing.password = request.password.clone();
+        listing.work_dir = request.work_dir.clone();
+        let entries = match engine.list(&listing) {
+            Ok(entries) => entries,
+            Err(error) => {
+                return JobResult::Failed {
+                    error,
+                    context: format!("cannot read {}", request.archive.display()),
+                    extract: true,
+                }
+            }
+        };
+        if cancel.is_cancelled() {
+            return JobResult::Failed {
+                error: EngineError::Cancelled,
+                context: String::new(),
+                extract: false,
+            };
+        }
+        let strip = strip_root(&request, &entries);
+        let mut files = Vec::new();
+        let mut dirs = Vec::new();
+        let mut conflicts = Vec::new();
+        for entry in entries {
+            if !selected(&request, &entry.path) {
+                continue;
+            }
+            if entry.is_dir {
+                dirs.push(entry.path);
+                continue;
+            }
+            files.push(entry.path.clone());
+            if target
+                .join(destination(&request, &entry.path, strip.as_deref()))
+                .exists()
+            {
+                conflicts.push(entry.path);
+            }
+        }
+        JobResult::CheckedExtract {
+            request,
+            target,
+            files,
+            dirs,
+            conflicts,
+            strip_root: strip,
+        }
+    })
+}
+
+/// Extracts an archive, applying the plan from the conflict dialog.
+pub fn extract_with_plan<F>(
+    notify: F,
+    engine: Engine,
+    request: ExtractRequest,
+    target: PathBuf,
+    plan: ExtractPlan,
+) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    // A named selection is counted from the request; for a whole archive
+    // the count stays at the progress reports and the message says
+    // "all" when there is none.
+    let expected = request.items.len();
+    spawn(notify, move |progress, cancel| {
+        match run_plan(&engine, &request, &plan, progress, cancel) {
+            Ok(()) => JobResult::Extracted {
+                target: target.clone(),
+                count: expected,
+                skipped: plan
+                    .skipped
+                    .iter()
+                    .map(|entry| {
+                        target.join(destination(&request, entry, plan.strip_root.as_deref()))
+                    })
+                    .collect(),
+            },
+            Err(error) => JobResult::Failed {
+                error,
+                context: format!("cannot extract to {}", target.display()),
+                extract: true,
+            },
+        }
+    })
+}
+
+/// Runs the one or two 7-Zip passes of a plan.  A mixed plan creates the
+/// directories itself: passing a directory entry to 7-Zip would unpack
+/// every file below it, including the ones the user asked to skip.
+fn run_plan(
+    engine: &Engine,
+    request: &ExtractRequest,
+    plan: &ExtractPlan,
+    progress: &mut dyn FnMut(Progress),
+    cancel: &CancelToken,
+) -> Result<(), EngineError> {
+    if !plan.mixed {
+        let mut request = request.clone();
+        request.overwrite = plan.overwrite;
+        engine.extract(&request, &mut |update| progress(update.clone()), cancel)?;
+        return Ok(());
+    }
+
+    if request.restore_paths && request.path_mode != PathMode::NoPaths {
+        for dir in &plan.directories {
+            let _ = std::fs::create_dir_all(request.output_dir.join(destination(
+                request,
+                dir,
+                plan.strip_root.as_deref(),
+            )));
+        }
+    }
+
+    let mut passes: Vec<(&Vec<String>, OverwriteMode)> = Vec::new();
+    if !plan.plain_items.is_empty() {
+        passes.push((&plan.plain_items, OverwriteMode::Overwrite));
+    }
+    if !plan.rename_items.is_empty() {
+        passes.push((&plan.rename_items, OverwriteMode::AutoRenameExtracting));
+    }
+    let total = passes.len() as i32;
+    for (index, (items, mode)) in passes.into_iter().enumerate() {
+        let mut request = request.clone();
+        request.items = items.clone();
+        request.overwrite = mode;
+        engine.extract(
+            &request,
+            &mut |update| {
+                let percent = if update.percent < 0 {
+                    update.percent
+                } else {
+                    ((index as i32) * 100 + update.percent) / total
+                };
+                progress(Progress {
+                    percent,
+                    file: update.file.clone(),
+                });
+            },
+            cancel,
+        )?;
+        if cancel.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+    }
+    Ok(())
+}
+
+/// Whether the request names this archive entry.  An empty selection is
+/// the whole archive.
+fn selected(request: &ExtractRequest, entry: &str) -> bool {
+    request.items.is_empty()
+        || request.items.iter().any(|item| {
+            entry == item
+                || entry
+                    .strip_prefix(item)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+}
+
+/// The root folder 7-Zip drops when `-spe` applies: the archive has a
+/// single root folder and the output folder carries the same name.
+fn strip_root(request: &ExtractRequest, entries: &[ArchiveEntry]) -> Option<String> {
+    if !request.eliminate_root_duplication {
+        return None;
+    }
+    let name = request
+        .output_dir
+        .file_name()?
+        .to_string_lossy()
+        .into_owned();
+    if name.is_empty() {
+        return None;
+    }
+    let prefix = format!("{name}/");
+    if !entries.is_empty() && entries.iter().all(|entry| entry.path.starts_with(&prefix)) {
+        Some(name)
+    } else {
+        None
+    }
+}
+
+/// The path of an entry below the output folder, honouring the Path
+/// mode of the request and the root folder `-spe` drops.
+fn destination(request: &ExtractRequest, entry: &str, strip_root: Option<&str>) -> PathBuf {
+    let entry = match strip_root {
+        Some(root) => entry
+            .strip_prefix(root)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .unwrap_or(entry),
+        None => entry,
+    };
+    let flat = !request.restore_paths || request.path_mode == PathMode::NoPaths;
+    if flat {
+        Path::new(entry)
+            .file_name()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(entry))
+    } else {
+        PathBuf::from(entry)
+    }
+}
+
 /// Extracts an archive to `target`.
 pub fn extract<F>(
     notify: F,
@@ -323,6 +679,7 @@ where
             Ok(_) => JobResult::Extracted {
                 target,
                 count: expected,
+                skipped: Vec::new(),
             },
             Err(error) => JobResult::Failed {
                 error,
@@ -474,4 +831,100 @@ pub fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files() -> Vec<String> {
+        vec![
+            "a.txt".to_string(),
+            "b.txt".to_string(),
+            "c.txt".to_string(),
+        ]
+    }
+
+    #[test]
+    fn one_answer_keeps_one_pass() {
+        let files = files();
+        let overwrite = plan_extraction(
+            &files,
+            &[],
+            &[("a.txt".to_string(), ConflictAction::Overwrite)],
+            None,
+        );
+        assert!(!overwrite.mixed);
+        assert_eq!(overwrite.overwrite, OverwriteMode::Overwrite);
+        assert!(overwrite.skipped.is_empty());
+
+        let rename = plan_extraction(
+            &files,
+            &[],
+            &[("a.txt".to_string(), ConflictAction::Rename)],
+            None,
+        );
+        assert!(!rename.mixed);
+        assert_eq!(rename.overwrite, OverwriteMode::AutoRenameExtracting);
+
+        let skip = plan_extraction(
+            &files,
+            &[],
+            &[("a.txt".to_string(), ConflictAction::Skip)],
+            None,
+        );
+        assert!(!skip.mixed);
+        assert_eq!(skip.overwrite, OverwriteMode::Skip);
+        assert_eq!(skip.skipped, vec!["a.txt".to_string()]);
+    }
+
+    #[test]
+    fn different_answers_split_the_files_into_passes() {
+        let plan = plan_extraction(
+            &files(),
+            &["dir".to_string()],
+            &[
+                ("a.txt".to_string(), ConflictAction::Rename),
+                ("b.txt".to_string(), ConflictAction::Skip),
+                ("c.txt".to_string(), ConflictAction::Overwrite),
+            ],
+            None,
+        );
+        assert!(plan.mixed);
+        assert_eq!(plan.rename_items, vec!["a.txt".to_string()]);
+        assert_eq!(plan.skipped, vec!["b.txt".to_string()]);
+        assert_eq!(plan.plain_items, vec!["c.txt".to_string()]);
+        assert_eq!(plan.directories, vec!["dir".to_string()]);
+    }
+
+    #[test]
+    fn no_conflicts_is_the_plain_extraction() {
+        let plan = plan_extraction(&files(), &[], &[], None);
+        assert!(!plan.mixed);
+        assert_eq!(plan.overwrite, OverwriteMode::Overwrite);
+        assert!(plan.plain_items.is_empty());
+        assert!(plan.skipped.is_empty());
+    }
+
+    #[test]
+    fn eliminate_root_duplication_strips_the_root_folder() {
+        let mut request = ExtractRequest::new("a.7z", "/tmp/mixed");
+        request.eliminate_root_duplication = true;
+        let mut entry = ArchiveEntry::default();
+        entry.path = "mixed/x.txt".to_string();
+        let entries = [entry];
+        let strip = strip_root(&request, &entries);
+        assert_eq!(strip.as_deref(), Some("mixed"));
+        assert_eq!(
+            destination(&request, "mixed/x.txt", strip.as_deref()),
+            PathBuf::from("x.txt")
+        );
+
+        request.eliminate_root_duplication = false;
+        assert_eq!(strip_root(&request, &entries), None);
+        assert_eq!(
+            destination(&request, "mixed/x.txt", None),
+            PathBuf::from("mixed/x.txt")
+        );
+    }
 }

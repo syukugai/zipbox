@@ -77,6 +77,15 @@ enum Pending {
     Extract {
         request: ExtractRequest,
         target: PathBuf,
+        plan: jobs::ExtractPlan,
+    },
+    /// The archive is being read to find target files that already exist.
+    /// `ask` is true when the conflict dialog should appear; the Skip
+    /// mode of the Extract dialog only needs the names for the report.
+    ExtractCheck {
+        request: ExtractRequest,
+        target: PathBuf,
+        ask: bool,
     },
     Compress(CompressRequest),
     /// Archives still to extract in a batch, run one after another so a
@@ -319,6 +328,18 @@ pub enum Msg {
     ExtractArchives(Vec<PathBuf>),
     /// The Extract dialog was accepted.
     ExtractChosen(Box<crate::extract_dialog::ExtractChoice>),
+    /// The conflict dialog was accepted: what to do with each existing
+    /// file.  `files` and `dirs` are the archive entries the check found.
+    ExtractPlan {
+        request: ExtractRequest,
+        target: PathBuf,
+        files: Vec<String>,
+        dirs: Vec<String>,
+        actions: Vec<(String, jobs::ConflictAction)>,
+        strip_root: Option<String>,
+    },
+    /// The conflict dialog was closed without an answer.
+    ExtractCancelled,
     CompressSelected,
     /// The Compress dialog was accepted.
     CompressChosen(Box<crate::compress_dialog::CompressChoice>),
@@ -506,6 +527,12 @@ pub struct AppModel {
     last_update_check: u64,
     /// Options ▸ Settings ▸ Show ".." in the lists.
     show_parent: bool,
+    /// Options ▸ Settings ▸ warn when files were skipped because they
+    /// already exist in the target folder.
+    warn_skipped: bool,
+    /// Files skipped in the extraction run in progress, shown in one
+    /// report when the whole operation has finished.
+    skipped_files: Vec<PathBuf>,
     /// Recent folders, newest first, shared by both panels.
     history: Vec<String>,
     /// The ten Favorites slots (Alt+0..9), in `favorites`.
@@ -748,6 +775,31 @@ impl AppModel {
             None
         };
         self.extract_batch = None;
+        self.skipped_files.clear();
+    }
+
+    /// Runs an extraction with the plan the conflict dialog produced.
+    fn start_planned_extraction(
+        &mut self,
+        request: ExtractRequest,
+        target: PathBuf,
+        plan: jobs::ExtractPlan,
+        engine: Engine,
+        sender: &ComponentSender<Self>,
+    ) {
+        self.pending = Pending::Extract {
+            request: request.clone(),
+            target: target.clone(),
+            plan: plan.clone(),
+        };
+        self.cancel = Some(jobs::extract_with_plan(
+            notifier(sender),
+            engine,
+            request,
+            target,
+            plan,
+        ));
+        self.set_status(t("Extracting..."));
     }
 
     /// Starts the next archive of a batch, or stops when the queue is
@@ -903,6 +955,7 @@ impl AppModel {
             flat: self.flat,
             show_hidden: self.active().show_hidden,
             show_parent: self.show_parent,
+            warn_skipped: self.warn_skipped,
             editor: self.editor.clone(),
             work_dir: self.work_dir.clone(),
             language: self.language.clone(),
@@ -1094,9 +1147,14 @@ impl AppModel {
     }
 
     /// Turns an engine result into state changes.
-    fn handle(&mut self, result: JobResult, sender: &ComponentSender<Self>) {
+    fn handle(
+        &mut self,
+        result: JobResult,
+        sender: &ComponentSender<Self>,
+        root: &gtk::ApplicationWindow,
+    ) {
         let finished = !matches!(result, JobResult::Progress { .. });
-        self.handle_inner(result, sender);
+        self.handle_inner(result, sender, root);
         // A batch of archives is one operation: while the next archive
         // starts, the bar and the clock stay instead of disappearing
         // and jumping back to 0%.
@@ -1107,7 +1165,12 @@ impl AppModel {
         }
     }
 
-    fn handle_inner(&mut self, result: JobResult, sender: &ComponentSender<Self>) {
+    fn handle_inner(
+        &mut self,
+        result: JobResult,
+        sender: &ComponentSender<Self>,
+        root: &gtk::ApplicationWindow,
+    ) {
         match result {
             JobResult::Folder {
                 side,
@@ -1173,7 +1236,62 @@ impl AppModel {
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
 
-            JobResult::Extracted { target, count } => {
+            JobResult::CheckedExtract {
+                request,
+                target,
+                files,
+                dirs,
+                conflicts,
+                strip_root,
+            } => {
+                let ask = match std::mem::replace(&mut self.pending, Pending::Nothing) {
+                    Pending::ExtractCheck { ask, .. } => ask,
+                    _ => false,
+                };
+                if conflicts.is_empty() {
+                    // Nothing is in the way: the request's own mode can
+                    // run as it is (Skip is harmless with no conflicts).
+                    let plan = jobs::ExtractPlan {
+                        overwrite: request.overwrite,
+                        strip_root,
+                        ..jobs::ExtractPlan::default()
+                    };
+                    if let Some(engine) = self.engine.clone() {
+                        self.start_planned_extraction(request, target, plan, engine, sender);
+                    }
+                    return;
+                }
+                if ask {
+                    dialogs::show_conflict_dialog(
+                        root,
+                        request,
+                        target,
+                        files,
+                        dirs,
+                        conflicts,
+                        strip_root,
+                        sender.clone(),
+                    );
+                    return;
+                }
+                // The Extract dialog asked for Skip explicitly; there is
+                // nothing to confirm, only the names to report at the end.
+                let plan = jobs::ExtractPlan {
+                    overwrite: OverwriteMode::Skip,
+                    skipped: conflicts,
+                    strip_root,
+                    ..jobs::ExtractPlan::default()
+                };
+                if let Some(engine) = self.engine.clone() {
+                    self.start_planned_extraction(request, target, plan, engine, sender);
+                }
+            }
+
+            JobResult::Extracted {
+                target,
+                count,
+                skipped,
+            } => {
                 let mut changed = vec![target.clone()];
                 // The folder above may have gained the target.  When an
                 // archive needs a password, the attempt that stopped for
@@ -1199,6 +1317,8 @@ impl AppModel {
                 }
                 // The last archive of a batch is done: a failure seen
                 // along the way is reported now that no work is left.
+                self.skipped_files.extend(skipped);
+                let failed = !self.extract_failures.is_empty();
                 self.report_extraction_errors();
                 self.set_status(tr_format(
                     "Extracted %1 item(s) to %2",
@@ -1214,6 +1334,30 @@ impl AppModel {
                 self.refresh_changed(&changed, Some(Reveal::Added), sender);
                 self.extract_baseline = None;
                 self.extract_batch = None;
+                // A successful run lists the files the answer left
+                // behind; failures already have their own dialog, so the
+                // list joins that report instead of a second window.
+                if self.warn_skipped && !self.skipped_files.is_empty() {
+                    let list = self
+                        .skipped_files
+                        .iter()
+                        .map(|path| path.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if failed {
+                        let mut report = self.error_dialog.borrow_mut().take().unwrap_or_default();
+                        report.push_str("\n\n");
+                        report.push_str(&t(
+                            "These files were not extracted because they already exist in the target folder:",
+                        ));
+                        report.push('\n');
+                        report.push_str(&list);
+                        *self.error_dialog.borrow_mut() = Some(report);
+                    } else {
+                        dialogs::show_skipped_files_dialog(root, &self.skipped_files);
+                    }
+                }
+                self.skipped_files.clear();
             }
 
             JobResult::Compressed { archive } => {
@@ -1321,7 +1465,28 @@ impl AppModel {
                             path,
                             request,
                         },
-                        Pending::Extract { request, target } => {
+                        Pending::Extract {
+                            request,
+                            target,
+                            plan,
+                        } => {
+                            self.pending = Pending::Extract {
+                                request: request.clone(),
+                                target: target.clone(),
+                                plan,
+                            };
+                            PasswordRequest::Extract { request, target }
+                        }
+                        Pending::ExtractCheck {
+                            request,
+                            target,
+                            ask,
+                        } => {
+                            self.pending = Pending::ExtractCheck {
+                                request: request.clone(),
+                                target: target.clone(),
+                                ask,
+                            };
                             PasswordRequest::Extract { request, target }
                         }
                         Pending::Compress(request) => PasswordRequest::Compress { request },
@@ -1449,6 +1614,8 @@ impl Component for AppModel {
             check_updates: true,
             last_update_check: 0,
             show_parent: true,
+            warn_skipped: true,
+            skipped_files: Vec::new(),
             history: Vec::new(),
             bookmarks: load_bookmarks(),
             focus_request: std::cell::RefCell::new(None),
@@ -1495,6 +1662,7 @@ impl Component for AppModel {
         model.check_updates = config.check_updates;
         model.last_update_check = config.last_update_check;
         model.show_parent = config.show_parent;
+        model.warn_skipped = config.warn_skipped;
         // The default sort is the name, ascending, in the details view
         // (7zFM starts that way).
         model.left.sort_key = config.sort_left;
@@ -1834,6 +2002,7 @@ impl Component for AppModel {
                         show_parent: self.show_parent,
                         auto_refresh: self.auto_refresh,
                         check_updates: self.check_updates,
+                        warn_skipped: self.warn_skipped,
                         engine_path,
                         engine_version,
                     };
@@ -2162,6 +2331,25 @@ impl Component for AppModel {
                         (request, target)
                     })
                     .collect();
+                if queue.len() == 1 {
+                    // One archive: the folder may already hold some of
+                    // its files, so ask before overwriting them.
+                    let (mut request, target) = queue.into_iter().next().unwrap();
+                    request.overwrite = OverwriteMode::Overwrite;
+                    self.pending = Pending::ExtractCheck {
+                        request: request.clone(),
+                        target: target.clone(),
+                        ask: true,
+                    };
+                    self.cancel = Some(jobs::check_extract(
+                        notifier(&sender),
+                        engine,
+                        request,
+                        target,
+                    ));
+                    self.set_status(t("Checking the target folder..."));
+                    return;
+                }
                 self.extract_next_in_batch(queue, engine, &sender);
             }
 
@@ -2237,7 +2425,9 @@ impl Component for AppModel {
                         .unwrap_or_else(|| archive.with_extension(""));
                     let mut request = ExtractRequest::new(archive, &target);
                     request.restore_paths = true;
-                    request.overwrite = OverwriteMode::AutoRenameExisting;
+                    // Keep what a previous extraction left in the folder
+                    // and rename the incoming file.
+                    request.overwrite = OverwriteMode::AutoRenameExtracting;
                     request.password = self.remembered_password.clone().unwrap_or_default();
                     request.work_dir = work_dir.clone();
                     queue.push((request, target));
@@ -2253,35 +2443,60 @@ impl Component for AppModel {
                     return;
                 };
                 let mut request = choice.request.clone();
-                if choice.ask {
-                    // "Ask before overwrite": what is already in the way?
-                    // Inside an open archive the rows are its entries;
-                    // otherwise the target is counted as it is, which is
-                    // the worst case that can be overwritten.
-                    let conflicts = if self.active().is_archive() {
-                        self.active()
-                            .rows
-                            .iter()
-                            .filter(|row| {
-                                !row.is_dir && request.output_dir.join(&row.name).exists()
-                            })
-                            .count()
-                    } else {
-                        count_files(&request.output_dir)
-                    };
-                    if conflicts > 0 {
-                        dialogs::show_overwrite_dialog(root, conflicts, request, sender.clone());
-                        return;
-                    }
-                    request.overwrite = zs_engine::OverwriteMode::Overwrite;
-                }
                 let target = request.output_dir.clone();
-                self.pending = Pending::Extract {
-                    request: request.clone(),
-                    target: target.clone(),
+                // "Ask before overwrite" and the explicit Skip mode both
+                // need the list of entries: the first to ask per file,
+                // the second to name what it leaves behind.
+                if choice.ask || request.overwrite == OverwriteMode::Skip {
+                    if choice.ask {
+                        // The dialog has already offered the overwrite
+                        // modes; "ask" is the friendly default.
+                        request.overwrite = OverwriteMode::Overwrite;
+                    }
+                    self.pending = Pending::ExtractCheck {
+                        request: request.clone(),
+                        target: target.clone(),
+                        ask: choice.ask,
+                    };
+                    self.cancel = Some(jobs::check_extract(
+                        notifier(&sender),
+                        engine,
+                        request,
+                        target,
+                    ));
+                    self.set_status(t("Checking the target folder..."));
+                    return;
+                }
+                let plan = jobs::ExtractPlan {
+                    overwrite: request.overwrite,
+                    ..jobs::ExtractPlan::default()
                 };
-                self.cancel = Some(jobs::extract(notifier(&sender), engine, request, target));
-                self.set_status(t("Extracting..."));
+                self.start_planned_extraction(request, target, plan, engine, &sender);
+            }
+
+            Msg::ExtractPlan {
+                request,
+                target,
+                files,
+                dirs,
+                actions,
+                strip_root,
+            } => {
+                let plan = jobs::plan_extraction(&files, &dirs, &actions, strip_root);
+                if let Some(engine) = self.engine.clone() {
+                    self.start_planned_extraction(request, target, plan, engine, &sender);
+                }
+            }
+
+            Msg::ExtractCancelled => {
+                self.pending = Pending::Nothing;
+                self.extract_baseline = None;
+                self.extract_batch = None;
+                self.progress = None;
+                self.started = None;
+                self.cancel = None;
+                self.skipped_files.clear();
+                self.set_status(t("Cancelled"));
             }
 
             Msg::CompressSelected => {
@@ -2640,6 +2855,7 @@ impl Component for AppModel {
                 }
                 self.auto_refresh = state.auto_refresh;
                 self.check_updates = state.check_updates;
+                self.warn_skipped = state.warn_skipped;
                 // Down on disk at once: Apply must survive even if the
                 // program never reaches its quit handler.
                 self.save_config();
@@ -2917,15 +3133,18 @@ impl Component for AppModel {
                         request: request.clone(),
                     },
                     PasswordRequest::Extract { request, target } => {
-                        // An extraction that stopped for the password in
-                        // a batch keeps its queue: this archive is
-                        // retried first and the rest follow.  A single
-                        // extraction just waits for its password.
+                        // An extraction that stopped for the password
+                        // keeps what it was doing: a batch keeps its
+                        // queue, a checked plan keeps its choices, and a
+                        // single extraction waits for its answer.
                         match std::mem::replace(&mut self.pending, Pending::Nothing) {
+                            pending @ Pending::ExtractCheck { .. } => pending,
+                            pending @ Pending::Extract { .. } => pending,
                             queue @ Pending::ExtractBatch { .. } => queue,
                             _ => Pending::Extract {
                                 request: request.clone(),
                                 target: target.clone(),
+                                plan: jobs::ExtractPlan::default(),
                             },
                         }
                     }
@@ -2996,18 +3215,34 @@ impl Component for AppModel {
                             jobs::list_archive(notifier(&sender), side, engine, request, path);
                         }
                     }
+                    Pending::ExtractCheck {
+                        mut request,
+                        target,
+                        ask,
+                    } => {
+                        request.password = password;
+                        self.pending = Pending::ExtractCheck {
+                            request: request.clone(),
+                            target: target.clone(),
+                            ask,
+                        };
+                        if let Some(engine) = self.engine.clone() {
+                            self.cancel = Some(jobs::check_extract(
+                                notifier(&sender),
+                                engine,
+                                request,
+                                target,
+                            ));
+                        }
+                    }
                     Pending::Extract {
                         mut request,
                         target,
+                        plan,
                     } => {
                         request.password = password;
-                        self.pending = Pending::Extract {
-                            request: request.clone(),
-                            target: target.clone(),
-                        };
                         if let Some(engine) = self.engine.clone() {
-                            self.cancel =
-                                Some(jobs::extract(notifier(&sender), engine, request, target));
+                            self.start_planned_extraction(request, target, plan, engine, &sender);
                         }
                     }
                     Pending::ExtractBatch {
@@ -3057,7 +3292,7 @@ impl Component for AppModel {
                 }
             }
 
-            Msg::Job(result) => self.handle(*result, &sender),
+            Msg::Job(result) => self.handle(*result, &sender, root),
 
             Msg::ToggleTheme => {
                 self.dark = !self.dark;
@@ -5758,26 +5993,6 @@ fn preview_text(bytes: &[u8]) -> String {
 /// `mm:ss` for the progress window.
 fn clock_text(seconds: u64) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
-}
-
-/// How many files a folder tree holds - the "already there" count of the
-/// overwrite question.
-fn count_files(path: &Path) -> usize {
-    let Ok(reader) = std::fs::read_dir(path) else {
-        return 0;
-    };
-    let mut count = 0;
-    for entry in reader.flatten() {
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        if file_type.is_dir() {
-            count += count_files(&entry.path());
-        } else {
-            count += 1;
-        }
-    }
-    count
 }
 
 #[cfg(test)]

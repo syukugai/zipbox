@@ -784,4 +784,9 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Add to \"%1.7z\"", "新增到“%1.7z”"),
     ("Add to \"%1.zip\"", "新增到“%1.zip”"),
     ("Extract to \"%1/\"", "解壓縮到“%1/”"),
+    ("Checking the target folder...", "正在檢查目標資料夾..."),
+    ("Files not extracted", "未解壓縮的檔案"),
+    ("These files were not extracted because they already exist in the target folder:", "以下檔案因目標資料夾中已存在而未被解壓縮："),
+    ("Warn when files are skipped because they already exist", "檔案因已存在而被略過時提示"),
+    ("After extraction, list the files that were skipped because the target folder already has them.", "解壓縮完成後，列出因目標資料夾中已有同名檔案而略過的檔案。"),
 ];

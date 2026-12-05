@@ -784,4 +784,9 @@ pub static IT: &[(&str, &str)] = &[
     ("CRC", "CRC"),
     ("Yes", "Sì"),
     ("OK", "OK"),
+    ("Checking the target folder...", "Verifica della cartella di destinazione…"),
+    ("Files not extracted", "File non estratti"),
+    ("These files were not extracted because they already exist in the target folder:", "Questi file non sono stati estratti perché esistono già nella cartella di destinazione:"),
+    ("Warn when files are skipped because they already exist", "Avvisa quando i file vengono saltati perché esistono già"),
+    ("After extraction, list the files that were skipped because the target folder already has them.", "Dopo l’estrazione, elenca i file saltati perché la cartella di destinazione li contiene già."),
 ];

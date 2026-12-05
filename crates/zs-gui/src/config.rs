@@ -32,6 +32,8 @@ pub struct Config {
     pub flat: bool,
     pub show_hidden: bool,
     pub show_parent: bool,
+    /// Warn after an extraction about files skipped because they exist.
+    pub warn_skipped: bool,
     pub editor: String,
     pub work_dir: String,
     pub language: String,
@@ -65,6 +67,7 @@ impl Default for Config {
             flat: false,
             show_hidden: false,
             show_parent: true,
+            warn_skipped: true,
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
@@ -145,6 +148,7 @@ impl Config {
                 "flat" => config.flat = value == "true",
                 "show_hidden" => config.show_hidden = value == "true",
                 "show_parent" => config.show_parent = value == "true",
+                "warn_skipped" => config.warn_skipped = value == "true",
                 "editor" => config.editor = value.to_string(),
                 "work_dir" => config.work_dir = value.to_string(),
                 "language" => config.language = value.to_string(),
@@ -188,6 +192,7 @@ impl Config {
         text.push_str(&flag("flat", self.flat));
         text.push_str(&flag("show_hidden", self.show_hidden));
         text.push_str(&flag("show_parent", self.show_parent));
+        text.push_str(&flag("warn_skipped", self.warn_skipped));
         text.push_str(&line("editor", self.editor.clone()));
         text.push_str(&line("work_dir", self.work_dir.clone()));
         text.push_str(&line("language", self.language.clone()));
@@ -211,6 +216,7 @@ mod tests {
         assert_eq!(config.view_mode_left, 3);
         assert!(config.sort_asc_left);
         assert!(config.show_parent);
+        assert!(config.warn_skipped);
     }
 
     #[test]

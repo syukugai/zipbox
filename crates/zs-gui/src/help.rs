@@ -214,6 +214,13 @@ fn archives() -> Page {
         "The overwrite modes are: overwrite the files on disk, skip them, rename the \
          extracted files, or rename the files already there.",
     );
+    page.bullet(
+        "Ask before overwrite reads the archive first and lists every file that \
+         already exists in the target folder; each one can be overwritten, renamed \
+         or skipped.  The files such an answer left alone are reported once the \
+         whole extraction has finished; Tools > Options > Settings can turn that \
+         report off.",
+    );
 
     page.heading("Creating");
     page.bullet(

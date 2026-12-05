@@ -280,8 +280,10 @@ impl ExtractRequest {
         let ao = match self.overwrite {
             OverwriteMode::Overwrite => "a",
             OverwriteMode::Skip => "s",
-            OverwriteMode::AutoRenameExtracting => "t",
-            OverwriteMode::AutoRenameExisting => "u",
+            // -aou renames the file being extracted, -aot the file that
+            // is already there.
+            OverwriteMode::AutoRenameExtracting => "u",
+            OverwriteMode::AutoRenameExisting => "t",
         };
         args.push(format!("-ao{ao}").into());
 
@@ -503,10 +505,10 @@ mod tests {
         assert!(rendered(&request.build_args()).contains(" -aos "));
 
         request.overwrite = OverwriteMode::AutoRenameExtracting;
-        assert!(rendered(&request.build_args()).contains(" -aot "));
+        assert!(rendered(&request.build_args()).contains(" -aou "));
 
         request.overwrite = OverwriteMode::AutoRenameExisting;
-        assert!(rendered(&request.build_args()).contains(" -aou "));
+        assert!(rendered(&request.build_args()).contains(" -aot "));
     }
 
     #[test]
