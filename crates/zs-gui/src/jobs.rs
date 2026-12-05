@@ -35,15 +35,9 @@ pub enum JobResult {
         path: PathBuf,
         entries: Vec<ArchiveEntry>,
     },
-    /// Extraction finished.  `new_folder` says whether `target` did not
-    /// exist before, so the folder above it changed too (its entry is
-    /// new).  `count` is how many entries the request named, 0 for a
-    /// whole archive.
-    Extracted {
-        target: PathBuf,
-        count: usize,
-        new_folder: bool,
-    },
+    /// Extraction finished.  `count` is how many entries the request
+    /// named, 0 for a whole archive.
+    Extracted { target: PathBuf, count: usize },
     /// Compression finished.
     Compressed { archive: PathBuf },
     /// A test / delete / rename / local file operation finished.
@@ -318,9 +312,6 @@ where
     // "all" when there is none.
     let expected = request.items.len();
     spawn(notify, move |progress, cancel| {
-        // Taken before the engine runs: extracting into a folder that
-        // did not exist adds a row to the folder above it as well.
-        let new_folder = !target.is_dir();
         let result = engine.extract(
             &request,
             &mut |update| {
@@ -332,7 +323,6 @@ where
             Ok(_) => JobResult::Extracted {
                 target,
                 count: expected,
-                new_folder,
             },
             Err(error) => JobResult::Failed {
                 error,

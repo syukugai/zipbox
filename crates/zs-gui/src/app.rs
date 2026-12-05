@@ -80,8 +80,11 @@ enum Pending {
     },
     Compress(CompressRequest),
     /// Archives still to extract in a batch, run one after another so a
-    /// shared password is asked only once.
+    /// shared password is asked only once.  The one running (or waiting
+    /// for its password) stays at the front, so a failed attempt is
+    /// retried instead of being dropped.
     ExtractBatch {
+        current: (ExtractRequest, PathBuf),
         remaining: Vec<(ExtractRequest, PathBuf)>,
     },
     /// Archives still to test: the one running and those after it.
@@ -752,9 +755,30 @@ impl AppModel {
     /// is asked only once.
     fn extract_next_in_batch(
         &mut self,
+        queue: Vec<(ExtractRequest, PathBuf)>,
+        engine: Engine,
+        sender: &ComponentSender<Self>,
+    ) {
+        self.start_extraction(queue, engine, sender, false);
+    }
+
+    /// Runs the archive that stopped for its password again.  Its weight
+    /// is already counted in the batch bar, so the counters stay put.
+    fn restart_extraction(
+        &mut self,
+        queue: Vec<(ExtractRequest, PathBuf)>,
+        engine: Engine,
+        sender: &ComponentSender<Self>,
+    ) {
+        self.start_extraction(queue, engine, sender, true);
+    }
+
+    fn start_extraction(
+        &mut self,
         mut queue: Vec<(ExtractRequest, PathBuf)>,
         engine: Engine,
         sender: &ComponentSender<Self>,
+        restart: bool,
     ) {
         let Some((mut request, target)) = queue.first().cloned() else {
             self.pending = Pending::Nothing;
@@ -770,22 +794,24 @@ impl AppModel {
         }
         // Weigh this archive inside the batch: each 7-Zip run reports
         // 0..100 for itself, and the bar must not restart for every one.
-        let current = archive_weight(&request.archive);
-        match &mut self.extract_batch {
-            Some(batch) => {
-                batch.done = batch.done.saturating_add(batch.current);
-                batch.current = current;
-            }
-            None => {
-                let rest: u64 = queue
-                    .iter()
-                    .map(|(request, _)| archive_weight(&request.archive))
-                    .sum();
-                self.extract_batch = Some(BatchProgress {
-                    total: current.saturating_add(rest),
-                    done: 0,
-                    current,
-                });
+        let weight = archive_weight(&request.archive);
+        if !(restart && self.extract_batch.is_some()) {
+            match &mut self.extract_batch {
+                Some(batch) => {
+                    batch.done = batch.done.saturating_add(batch.current);
+                    batch.current = weight;
+                }
+                None => {
+                    let rest: u64 = queue
+                        .iter()
+                        .map(|(request, _)| archive_weight(&request.archive))
+                        .sum();
+                    self.extract_batch = Some(BatchProgress {
+                        total: weight.saturating_add(rest),
+                        done: 0,
+                        current: weight,
+                    });
+                }
             }
         }
         // Give the bar a starting point even for an archive so small
@@ -797,7 +823,10 @@ impl AppModel {
                 .unwrap_or_default();
             self.progress = Some((batch.overall(0), name));
         }
-        self.pending = Pending::ExtractBatch { remaining: queue };
+        self.pending = Pending::ExtractBatch {
+            current: (request.clone(), target.clone()),
+            remaining: queue,
+        };
         self.cancel = Some(jobs::extract(notifier(sender), engine, request, target));
         self.set_status(t("Extracting..."));
     }
@@ -1144,21 +1173,20 @@ impl AppModel {
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
 
-            JobResult::Extracted {
-                target,
-                count,
-                new_folder,
-            } => {
+            JobResult::Extracted { target, count } => {
                 let mut changed = vec![target.clone()];
-                if new_folder {
-                    if let Some(parent) = target.parent() {
-                        changed.push(parent.to_path_buf());
-                    }
+                // The folder above may have gained the target.  When an
+                // archive needs a password, the attempt that stopped for
+                // it has already created the output folder, so the retry
+                // cannot tell that the folder is new; refreshing the
+                // parent keeps it visible either way.
+                if let Some(parent) = target.parent() {
+                    changed.push(parent.to_path_buf());
                 }
                 // More archives waiting in a batch?  Show what this one
                 // wrote, then run the next one.  The last one falls
                 // through to the final listing and message.
-                if let Pending::ExtractBatch { remaining } =
+                if let Pending::ExtractBatch { remaining, .. } =
                     std::mem::replace(&mut self.pending, Pending::Nothing)
                 {
                     if !remaining.is_empty() {
@@ -1297,16 +1325,16 @@ impl AppModel {
                             PasswordRequest::Extract { request, target }
                         }
                         Pending::Compress(request) => PasswordRequest::Compress { request },
-                        Pending::ExtractBatch { remaining } => {
-                            // Ask for the password of the first archive
-                            // in the queue.  The queue is kept as it is:
-                            // once the password is known it is reused for
-                            // every archive that follows.
-                            let (request, target) = match remaining.first() {
-                                Some((request, target)) => (request.clone(), target.clone()),
-                                None => return,
+                        Pending::ExtractBatch { current, remaining } => {
+                            // The archive that stopped is the one to try
+                            // again, and it stays at the front; once the
+                            // password is known it is reused for every
+                            // archive that follows.
+                            let (request, target) = current;
+                            self.pending = Pending::ExtractBatch {
+                                current: (request.clone(), target.clone()),
+                                remaining,
                             };
-                            self.pending = Pending::ExtractBatch { remaining };
                             PasswordRequest::Extract { request, target }
                         }
                         Pending::TestBatch {
@@ -1322,6 +1350,12 @@ impl AppModel {
                         }
                         Pending::Nothing => return,
                     };
+                    // The engine has stopped and the answer is the
+                    // user's: the progress window (and its Cancel) must
+                    // not stay behind the prompt.
+                    self.progress = None;
+                    self.started = None;
+                    self.cancel = None;
                     sender.input(Msg::AskPassword(Box::new(request)));
                 } else {
                     let message = tr_format("%1: %2", &[&context, &error.summary()]);
@@ -1334,7 +1368,7 @@ impl AppModel {
                         let (remaining, target) =
                             match std::mem::replace(&mut self.pending, Pending::Nothing) {
                                 Pending::Extract { target, .. } => (Vec::new(), Some(target)),
-                                Pending::ExtractBatch { remaining } => (remaining, None),
+                                Pending::ExtractBatch { remaining, .. } => (remaining, None),
                                 _ => (Vec::new(), None),
                             };
                         if !remaining.is_empty() {
@@ -2882,10 +2916,19 @@ impl Component for AppModel {
                         path: path.clone(),
                         request: request.clone(),
                     },
-                    PasswordRequest::Extract { request, target } => Pending::Extract {
-                        request: request.clone(),
-                        target: target.clone(),
-                    },
+                    PasswordRequest::Extract { request, target } => {
+                        // An extraction that stopped for the password in
+                        // a batch keeps its queue: this archive is
+                        // retried first and the rest follow.  A single
+                        // extraction just waits for its password.
+                        match std::mem::replace(&mut self.pending, Pending::Nothing) {
+                            queue @ Pending::ExtractBatch { .. } => queue,
+                            _ => Pending::Extract {
+                                request: request.clone(),
+                                target: target.clone(),
+                            },
+                        }
+                    }
                     PasswordRequest::Compress { request } => Pending::Compress(request.clone()),
                     PasswordRequest::Test { path } => {
                         // A test run that stopped for the password keeps
@@ -2921,6 +2964,9 @@ impl Component for AppModel {
                     self.pending = Pending::Nothing;
                     self.extract_baseline = None;
                     self.extract_batch = None;
+                    self.progress = None;
+                    self.started = None;
+                    self.cancel = None;
                     self.set_status(t("Cancelled"));
                     self.report_extraction_errors();
                     return;
@@ -2964,16 +3010,23 @@ impl Component for AppModel {
                                 Some(jobs::extract(notifier(&sender), engine, request, target));
                         }
                     }
-                    Pending::ExtractBatch { mut remaining } => {
-                        // The password applies to every archive in the
-                        // queue: they were selected together and the user
-                        // gave one password for all of them.
+                    Pending::ExtractBatch {
+                        mut current,
+                        mut remaining,
+                    } => {
+                        // The password applies to the archive that
+                        // stopped and to every archive in the queue:
+                        // they were selected together and the user gave
+                        // one password for all of them.
                         self.remembered_password = Some(password.clone());
+                        current.0.password = password.clone();
                         for (request, _) in &mut remaining {
                             request.password = password.clone();
                         }
+                        let mut queue = vec![current];
+                        queue.extend(remaining);
                         if let Some(engine) = self.engine.clone() {
-                            self.extract_next_in_batch(remaining, engine, &sender);
+                            self.restart_extraction(queue, engine, &sender);
                         }
                     }
                     Pending::Compress(mut request) => {
