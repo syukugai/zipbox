@@ -188,6 +188,14 @@ pub static DE: &[(&str, &str)] = &[
     ("Overwrite all", "Alle überschreiben"),
     ("Skip all", "Alle überspringen"),
     ("Auto rename all", "Alle automatisch umbenennen"),
+    (
+        "Use the same answer for the remaining files",
+        "Dieselbe Antwort für die restlichen Dateien verwenden",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "„Vor dem Überschreiben fragen“ liest zuerst das Archiv und fragt für jede bereits im Zielordner vorhandene Datei nach; jede kann überschrieben, umbenannt oder übersprungen werden, und das Kontrollkästchen wendet dieselbe Antwort auf die restlichen Dateien an. Die so ausgelassenen Dateien werden nach der Extraktion gemeldet; unter Werkzeuge > Optionen > Einstellungen lässt sich dieser Bericht abschalten.",
+    ),
     ("%1 file(s) already exist in the target folder", "%1 Datei(en) existieren bereits im Zielordner"),
     ("Compression method:", "Kompressionsmethode:"),
     ("Number of CPU threads:", "Anzahl der CPU-Threads:"),

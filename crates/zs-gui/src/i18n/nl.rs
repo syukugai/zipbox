@@ -191,6 +191,14 @@ pub static NL: &[(&str, &str)] = &[
     ("Overwrite all", "Alles overschrijven"),
     ("Skip all", "Alles overslaan"),
     ("Auto rename all", "Alles hernoemen"),
+    (
+        "Use the same answer for the remaining files",
+        "Dezelfde keuze gebruiken voor de resterende bestanden",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "Voor overschrijven vragen leest eerst het archief en vraagt voor elk bestand dat al in de doelmap staat; elk kan worden overschreven, hernoemd of overgeslagen, en het selectievakje past hetzelfde antwoord toe op de resterende bestanden. De zo overgeslagen bestanden worden na het uitpakken gemeld; dit verslag kan worden uitgeschakeld via Extra > Opties > Instellingen.",
+    ),
     ("%1 file(s) already exist in the target folder", "Er staan al %1 bestand(en) in de doelmap"),
     ("Compression method:", "Compressiemethode:"),
     ("Number of CPU threads:", "Aantal CPU-threads:"),

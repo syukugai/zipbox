@@ -191,6 +191,14 @@ pub static PL: &[(&str, &str)] = &[
     ("Overwrite all", "Nadpisz wszystko"),
     ("Skip all", "Pomiń wszystko"),
     ("Auto rename all", "Zmień nazwę wszystkiego"),
+    (
+        "Use the same answer for the remaining files",
+        "Użyj tej samej odpowiedzi dla pozostałych plików",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "„Pytaj przed nadpisaniem” najpierw odczytuje archiwum i pyta o każdy plik, który już istnieje w folderze docelowym; każdy można nadpisać, zmienić nazwę lub pominąć, a pole wyboru stosuje tę samą odpowiedź do pozostałych plików. Tak pominięte pliki są wymieniane po zakończeniu rozpakowywania; raport można wyłączyć w Narzędzia > Opcje > Ustawienia.",
+    ),
     ("%1 file(s) already exist in the target folder", "W folderze docelowym istnieje już %1 plik(ów)"),
     ("Compression method:", "Metoda kompresji:"),
     ("Number of CPU threads:", "Liczba wątków CPU:"),

@@ -215,11 +215,12 @@ fn archives() -> Page {
          extracted files, or rename the files already there.",
     );
     page.bullet(
-        "Ask before overwrite reads the archive first and lists every file that \
+        "Ask before overwrite reads the archive first and asks about every file that \
          already exists in the target folder; each one can be overwritten, renamed \
-         or skipped.  The files such an answer left alone are reported once the \
-         whole extraction has finished; Tools > Options > Settings can turn that \
-         report off.",
+         or skipped, and the check box spreads the same answer over the files that \
+         are left.  The files such an answer left alone are reported once the whole \
+         extraction has finished; Tools > Options > Settings can turn that report \
+         off.",
     );
 
     page.heading("Creating");

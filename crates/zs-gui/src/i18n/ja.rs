@@ -191,6 +191,14 @@ pub static JA: &[(&str, &str)] = &[
     ("Overwrite all", "すべて上書き"),
     ("Skip all", "すべてスキップ"),
     ("Auto rename all", "すべて名前変更"),
+    (
+        "Use the same answer for the remaining files",
+        "残りのファイルにも同じ処理を使う",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "「上書き前に確認」は先に書庫を読み、出力先に既にある各ファイルについて尋ねます。それぞれ上書き・自動で名前を変更・スキップを選べ、チェックボックスで同じ答えを残りのファイルにも適用できます。このため除外されたファイルは展開の完了後に一覧表示され、「ツール > オプション > 設定」でこの報告をオフにできます。",
+    ),
     ("%1 file(s) already exist in the target folder", "対象フォルダーに %1 個のファイルがすでにあります"),
     ("Compression method:", "圧縮方法:"),
     ("Number of CPU threads:", "CPU スレッド数:"),

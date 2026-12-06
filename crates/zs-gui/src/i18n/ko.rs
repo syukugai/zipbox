@@ -191,6 +191,14 @@ pub static KO: &[(&str, &str)] = &[
     ("Overwrite all", "모두 덮어쓰기"),
     ("Skip all", "모두 건너뛰기"),
     ("Auto rename all", "모두 이름 바꾸기"),
+    (
+        "Use the same answer for the remaining files",
+        "나머지 파일에도 같은 작업 사용",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "\"덮어쓰기 전에 확인\"은 먼저 압축 파일을 읽고 대상 폴더에 이미 있는 각 파일에 대해 묻습니다. 각각 덮어쓰기, 자동으로 이름 바꾸기, 건너뛰기를 선택할 수 있으며 확인란을 선택하면 같은 답을 나머지 파일에도 적용할 수 있습니다. 이렇게 제외된 파일은 압축 풀기가 끝난 뒤 나열되며, 도구 > 옵션 > 설정에서 이 보고를 끌 수 있습니다.",
+    ),
     ("%1 file(s) already exist in the target folder", "대상 폴더에 %1개 파일이 이미 있습니다"),
     ("Compression method:", "압축 방법:"),
     ("Number of CPU threads:", "CPU 스레드 수:"),

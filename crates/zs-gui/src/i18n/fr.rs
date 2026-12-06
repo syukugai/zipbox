@@ -188,6 +188,14 @@ pub static FR: &[(&str, &str)] = &[
     ("Overwrite all", "Tout écraser"),
     ("Skip all", "Tout ignorer"),
     ("Auto rename all", "Tout renommer automatiquement"),
+    (
+        "Use the same answer for the remaining files",
+        "Appliquer la même réponse aux fichiers restants",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "« Demander avant d'écraser » lit d'abord l'archive et demande pour chaque fichier déjà présent dans le dossier cible ; chacun peut être écrasé, renommé ou ignoré, et la case à cocher applique la même réponse aux fichiers restants. Les fichiers ainsi laissés de côté sont signalés une fois l'extraction terminée ; Outils > Options > Paramètres permet de désactiver ce rapport.",
+    ),
     ("%1 file(s) already exist in the target folder", "%1 fichier(s) existent déjà dans le dossier cible"),
     ("Compression method:", "Méthode de compression :"),
     ("Number of CPU threads:", "Nombre de threads CPU :"),

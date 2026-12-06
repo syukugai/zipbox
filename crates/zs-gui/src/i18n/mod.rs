@@ -437,6 +437,14 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Skip all", "全部跳过"),
     ("Auto rename all", "全部自动重命名"),
     (
+        "Use the same answer for the remaining files",
+        "其余文件使用相同处理",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "“覆盖前询问”会先读取压缩包，对目标文件夹中每个已存在的文件逐一询问；可分别选择覆盖、自动重命名或跳过，勾选复选框可将同一选择应用到其余文件。因选择而未被解压的文件会在整个解压结束后列出；可在“工具 > 选项 > 设置”中关闭该提示。",
+    ),
+    (
         "%1 file(s) already exist in the target folder",
         "目标文件夹中已存在 %1 个同名文件",
     ),

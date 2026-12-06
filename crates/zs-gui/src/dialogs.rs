@@ -1181,8 +1181,8 @@ fn path_row(
 }
 
 /// "Ask before overwrite": the target already holds some of the files.
-/// The list gives every file its own answer (overwrite, rename or skip);
-/// a very long list falls back to one answer for all of them.
+/// The dialog walks through them one at a time; a check box spreads an
+/// answer over everything that is left.
 pub fn show_conflict_dialog(
     parent: &gtk4::ApplicationWindow,
     request: zs_engine::ExtractRequest,
@@ -1212,10 +1212,37 @@ pub fn show_conflict_dialog(
     );
 }
 
+/// The answers one click of the conflict dialog gives: the file at
+/// `index`, and with `apply_to_rest` every file after it.  The second
+/// value is the next file that still needs an answer, or the list
+/// length when the click finished the dialog.
+fn conflict_answers(
+    conflicts: &[String],
+    index: usize,
+    action: crate::jobs::ConflictAction,
+    apply_to_rest: bool,
+) -> (Vec<(String, crate::jobs::ConflictAction)>, usize) {
+    let end = if apply_to_rest {
+        conflicts.len()
+    } else {
+        (index + 1).min(conflicts.len())
+    };
+    let answers = conflicts[index..end]
+        .iter()
+        .map(|entry| (entry.clone(), action))
+        .collect();
+    (answers, end)
+}
+
 /// The conflict list itself.  `on_answer` gets one answer per existing
 /// file; `on_cancel` runs when the window is closed without one.  The
 /// command line mode runs a main loop around this, so the extraction
 /// waits for the answer just like the window does.
+///
+/// One file is asked at a time: the three answers take effect on the
+/// spot, so there is no separate confirmation button.  The answers are
+/// collected before the extraction starts, so closing the window early
+/// leaves the target folder untouched.
 pub fn show_conflict_dialog_ui<W, F, C>(
     parent: &W,
     conflicts: Vec<String>,
@@ -1226,9 +1253,23 @@ pub fn show_conflict_dialog_ui<W, F, C>(
     F: Fn(Vec<(String, crate::jobs::ConflictAction)>) + 'static,
     C: Fn() + 'static,
 {
-    /// More rows than this are not worth building: the buttons above
-    /// answer for all of them at once.
-    const MAX_ROWS: usize = 200;
+    use crate::jobs::ConflictAction;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    if conflicts.is_empty() {
+        // Nothing to ask about; the caller's default applies.
+        on_answer(Vec::new());
+        return;
+    }
+
+    let total = conflicts.len();
+    let conflicts = Rc::new(conflicts);
+    let index = Rc::new(Cell::new(0usize));
+    let answers: Rc<RefCell<Vec<(String, ConflictAction)>>> = Rc::new(RefCell::new(Vec::new()));
+    let answered = Rc::new(Cell::new(false));
+    let on_answer = Rc::new(on_answer);
+    let on_cancel = Rc::new(on_cancel);
 
     let dialog = gtk4::Window::builder()
         .transient_for(parent)
@@ -1243,130 +1284,94 @@ pub fn show_conflict_dialog_ui<W, F, C>(
     outer.set_margin_start(12);
     outer.set_margin_end(12);
 
-    let message = gtk4::Label::new(Some(&crate::i18n::format(
-        "%1 file(s) already exist in the target folder",
-        &[&conflicts.len().to_string()],
-    )));
+    let message = gtk4::Label::new(None);
     message.set_xalign(0.0);
     message.set_wrap(true);
+    if total == 1 {
+        message.set_text(&crate::i18n::format("%1 already exists.", &[&conflicts[0]]));
+    } else {
+        message.set_text(&crate::i18n::format(
+            "%1 file(s) already exist in the target folder",
+            &[&total.to_string()],
+        ));
+    }
     outer.append(&message);
 
+    // The name of the file being asked about, shown under the count.
+    let name = gtk4::Label::new(None);
+    name.set_xalign(0.0);
+    name.set_wrap(true);
+    let show_name: Rc<dyn Fn(usize)> = {
+        let dialog = dialog.clone();
+        let name = name.clone();
+        let conflicts = conflicts.clone();
+        Rc::new(move |at: usize| {
+            let title = format!(
+                "{} ({}/{})",
+                t("Confirm file replace"),
+                at + 1,
+                conflicts.len()
+            );
+            gtk4::prelude::GtkWindowExt::set_title(&dialog, Some(&title));
+            name.set_markup(&format!(
+                "<b>{}</b>",
+                gtk4::glib::markup_escape_text(&conflicts[at])
+            ));
+        })
+    };
+
+    let apply_to_rest =
+        gtk4::CheckButton::with_label(&t("Use the same answer for the remaining files"));
+    apply_to_rest.set_active(false);
+    if total > 1 {
+        outer.append(&name);
+        outer.append(&apply_to_rest);
+        show_name(0);
+    }
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let add = |label: String, action: ConflictAction, suggested: bool| {
+        let button = gtk4::Button::with_label(&label);
+        if suggested {
+            button.add_css_class("suggested-action");
+        }
+        let dialog = dialog.clone();
+        let conflicts = conflicts.clone();
+        let index = index.clone();
+        let answers = answers.clone();
+        let answered = answered.clone();
+        let on_answer = on_answer.clone();
+        let apply_to_rest = apply_to_rest.clone();
+        let show_name = show_name.clone();
+        button.connect_clicked(move |_| {
+            let at = index.get();
+            let (decided, next) =
+                conflict_answers(&conflicts, at, action, apply_to_rest.is_active());
+            answers.borrow_mut().extend(decided);
+            if next >= conflicts.len() {
+                answered.set(true);
+                let all = std::mem::take(&mut *answers.borrow_mut());
+                on_answer(all);
+                dialog.close();
+            } else {
+                index.set(next);
+                show_name(next);
+            }
+        });
+        button
+    };
+    let overwrite = add(t("Overwrite"), ConflictAction::Overwrite, true);
+    buttons.append(&overwrite);
+    buttons.append(&add(t("Auto rename"), ConflictAction::Rename, false));
+    buttons.append(&add(t("Skip"), ConflictAction::Skip, false));
     let cancel = gtk4::Button::with_label(&t("Cancel"));
     {
         let dialog = dialog.clone();
         cancel.connect_clicked(move |_| dialog.close());
     }
-    // Closing the window without an answer (Cancel, Escape, the window
-    // button) drops the extraction; the OK/quick paths set this first.
-    let answered = std::rc::Rc::new(std::cell::Cell::new(false));
-    let on_answer = std::rc::Rc::new(on_answer);
-    let on_cancel = std::rc::Rc::new(on_cancel);
-
-    if conflicts.len() > MAX_ROWS {
-        // One policy for the whole run, like the dialog of 7zFM.
-        let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        buttons.set_halign(gtk4::Align::End);
-        let add = |label: String, action: crate::jobs::ConflictAction| {
-            let button = gtk4::Button::with_label(&label);
-            let dialog = dialog.clone();
-            let on_answer = on_answer.clone();
-            let answered = answered.clone();
-            let actions: Vec<(String, crate::jobs::ConflictAction)> = conflicts
-                .iter()
-                .map(|entry| (entry.clone(), action))
-                .collect();
-            button.connect_clicked(move |_| {
-                answered.set(true);
-                on_answer(actions.clone());
-                dialog.close();
-            });
-            buttons.append(&button);
-        };
-        add(t("Overwrite all"), crate::jobs::ConflictAction::Overwrite);
-        add(t("Auto rename all"), crate::jobs::ConflictAction::Rename);
-        add(t("Skip all"), crate::jobs::ConflictAction::Skip);
-        buttons.append(&cancel);
-        outer.append(&buttons);
-    } else {
-        let choices = [t("Overwrite"), t("Rename"), t("Skip")];
-        let labels: Vec<&str> = choices.iter().map(String::as_str).collect();
-        let rows: std::rc::Rc<std::cell::RefCell<Vec<(String, gtk4::DropDown)>>> =
-            std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-
-        let list = gtk4::ListBox::new();
-        list.set_selection_mode(gtk4::SelectionMode::None);
-        for entry in &conflicts {
-            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-            let name = gtk4::Label::new(Some(entry));
-            name.set_xalign(0.0);
-            name.set_hexpand(true);
-            name.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
-            let choice = gtk4::DropDown::from_strings(&labels);
-            choice.set_selected(0);
-            row.append(&name);
-            row.append(&choice);
-            list.append(&row);
-            rows.borrow_mut().push((entry.clone(), choice));
-        }
-        let scrolled = gtk4::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk4::PolicyType::Never)
-            .vscrollbar_policy(gtk4::PolicyType::Automatic)
-            .min_content_height(160)
-            .max_content_height(320)
-            .build();
-        scrolled.set_child(Some(&list));
-        outer.append(&scrolled);
-
-        // The same answers for the whole list, for a folder of many
-        // files that all need the same treatment.
-        let quick = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        for (label, index) in [
-            (t("Overwrite all"), 0),
-            (t("Auto rename all"), 1),
-            (t("Skip all"), 2),
-        ] {
-            let button = gtk4::Button::with_label(&label);
-            let rows = rows.clone();
-            button.connect_clicked(move |_| {
-                for (_, choice) in rows.borrow().iter() {
-                    choice.set_selected(index);
-                }
-            });
-            quick.append(&button);
-        }
-        outer.append(&quick);
-
-        let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-        buttons.set_halign(gtk4::Align::End);
-        let ok = gtk4::Button::with_label(&t("OK"));
-        ok.add_css_class("suggested-action");
-        {
-            let dialog = dialog.clone();
-            let on_answer = on_answer.clone();
-            let rows = rows.clone();
-            let answered = answered.clone();
-            ok.connect_clicked(move |_| {
-                answered.set(true);
-                let actions: Vec<(String, crate::jobs::ConflictAction)> = rows
-                    .borrow()
-                    .iter()
-                    .map(|(entry, choice)| {
-                        let action = match choice.selected() {
-                            1 => crate::jobs::ConflictAction::Rename,
-                            2 => crate::jobs::ConflictAction::Skip,
-                            _ => crate::jobs::ConflictAction::Overwrite,
-                        };
-                        (entry.clone(), action)
-                    })
-                    .collect();
-                on_answer(actions);
-                dialog.close();
-            });
-        }
-        buttons.append(&cancel);
-        buttons.append(&ok);
-        outer.append(&buttons);
-    }
+    buttons.append(&cancel);
+    outer.append(&buttons);
 
     dialog.set_child(Some(&outer));
     {
@@ -1379,8 +1384,53 @@ pub fn show_conflict_dialog_ui<W, F, C>(
             gtk4::glib::Propagation::Proceed
         });
     }
+    dialog.set_default_widget(Some(&overwrite));
     escape_closes(&dialog);
     dialog.present();
+    overwrite.grab_focus();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::conflict_answers;
+    use crate::jobs::ConflictAction;
+
+    fn names() -> Vec<String> {
+        ["a.txt", "b.txt", "c.txt"]
+            .iter()
+            .map(|name| name.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn one_click_answers_one_file() {
+        let (answers, next) = conflict_answers(&names(), 0, ConflictAction::Overwrite, false);
+        assert_eq!(
+            answers,
+            vec![("a.txt".to_string(), ConflictAction::Overwrite)]
+        );
+        assert_eq!(next, 1);
+    }
+
+    #[test]
+    fn apply_to_rest_answers_the_whole_tail() {
+        let (answers, next) = conflict_answers(&names(), 1, ConflictAction::Skip, true);
+        assert_eq!(
+            answers,
+            vec![
+                ("b.txt".to_string(), ConflictAction::Skip),
+                ("c.txt".to_string(), ConflictAction::Skip),
+            ]
+        );
+        assert_eq!(next, 3);
+    }
+
+    #[test]
+    fn the_last_file_finishes_the_list() {
+        let (answers, next) = conflict_answers(&names(), 2, ConflictAction::Rename, false);
+        assert_eq!(answers, vec![("c.txt".to_string(), ConflictAction::Rename)]);
+        assert_eq!(next, 3);
+    }
 }
 
 /// The files an extraction left behind because they already existed in

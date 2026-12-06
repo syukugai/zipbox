@@ -188,6 +188,11 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Overwrite all", "全部覆蓋"),
     ("Skip all", "全部跳過"),
     ("Auto rename all", "全部自動重新命名"),
+    ("Use the same answer for the remaining files", "其餘檔案使用相同處理"),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "「覆蓋前詢問」會先讀取壓縮檔，對目標資料夾中每個已存在的檔案逐一詢問；可分別選擇覆蓋、自動重新命名或跳過，勾選核取方塊可將同一選擇套用到其餘檔案。因選擇而未被解壓的檔案會在整個解壓結束後列出；可在「工具 > 選項 > 設定」中關閉該提示。",
+    ),
     ("%1 file(s) already exist in the target folder", "目標資料夾中已存在 %1 個同名檔案"),
     ("Compression method:", "壓縮方法:"),
     ("Number of CPU threads:", "CPU 執行緒數:"),

@@ -191,6 +191,14 @@ pub static IT: &[(&str, &str)] = &[
     ("Overwrite all", "Sovrascrivi tutto"),
     ("Skip all", "Salta tutto"),
     ("Auto rename all", "Rinomina tutto automaticamente"),
+    (
+        "Use the same answer for the remaining files",
+        "Usa la stessa risposta per i file rimanenti",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "Chiedi prima di sovrascrivere legge prima l'archivio e chiede per ogni file già presente nella cartella di destinazione; ognuno può essere sovrascritto, rinominato o saltato, e la casella applica la stessa risposta ai file rimanenti. I file così lasciati fuori vengono elencati al termine dell'estrazione; Strumenti > Opzioni > Impostazioni può disattivare questo avviso.",
+    ),
     ("%1 file(s) already exist in the target folder", "%1 file esistono già nella cartella di destinazione"),
     ("Compression method:", "Metodo di compressione:"),
     ("Number of CPU threads:", "Numero di thread CPU:"),

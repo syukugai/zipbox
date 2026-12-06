@@ -191,6 +191,14 @@ pub static RU: &[(&str, &str)] = &[
     ("Overwrite all", "Перезаписать все"),
     ("Skip all", "Пропустить все"),
     ("Auto rename all", "Переименовать все"),
+    (
+        "Use the same answer for the remaining files",
+        "Применить тот же ответ к остальным файлам",
+    ),
+    (
+        "Ask before overwrite reads the archive first and asks about every file that already exists in the target folder; each one can be overwritten, renamed or skipped, and the check box spreads the same answer over the files that are left.  The files such an answer left alone are reported once the whole extraction has finished; Tools > Options > Settings can turn that report off.",
+        "«Спрашивать перед перезаписью» сначала читает архив и запрашивает решение для каждого уже существующего в папке назначения файла; каждый можно перезаписать, переименовать или пропустить, а флажок применяет тот же ответ к остальным файлам. Пропущенные таким образом файлы перечисляются после завершения извлечения; отчёт можно отключить в разделе «Инструменты > Параметры > Настройки».",
+    ),
     ("%1 file(s) already exist in the target folder", "В целевой папке уже есть файлов: %1"),
     ("Compression method:", "Метод сжатия:"),
     ("Number of CPU threads:", "Число потоков ЦП:"),
