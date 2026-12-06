@@ -187,7 +187,6 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Up", "上级"),
     ("Home", "主目录"),
     ("Refresh", "刷新"),
-    ("Extract", "提取"),
     ("Compress", "压缩"),
     ("Add to Archive...", "添加到压缩包..."),
     ("Extract...", "解压..."),
@@ -243,6 +242,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "只能删除压缩包内的条目",
     ),
     ("Cannot create a temporary folder", "无法创建临时文件夹"),
+    ("Cannot add archive entries to an archive", "无法将压缩包条目添加到压缩包中"),
     ("Use Extract to unpack %1", "用“提取”来解出 %1"),
     ("Opened %1", "已打开 %1"),
     ("Extracted %1 item(s) to %2", "已提取 %1 个项目到 %2"),
@@ -469,7 +469,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Store symbolic links", "存储符号链接"),
     ("%1 elapsed", "已用 %1"),
     ("%1 elapsed, about %2 left", "已用 %1，预计剩余 %2"),
-    // P5: the extraction window of the menus and its password box.    ("zipbox failed", "zipbox 出错"),
+    // P5: the extraction window of the menus and its password box.
+    ("zipbox failed", "zipbox 出错"),
     ("Done", "完成"),
     ("Extracting", "正在解压"),
     ("Elapsed time:", "已用时间："),
@@ -502,7 +503,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
 
     // ---- Help window (F1) -------------------------------------------
     ("Help", "帮助"),
-    ("Contents", "目录"),
+    ("Contents", "帮助内容"),
     ("Quick Start", "快速上手"),
     ("Shortcuts", "快捷键"),
     ("Command Line", "命令行"),
