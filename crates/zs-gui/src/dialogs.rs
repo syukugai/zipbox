@@ -1275,14 +1275,15 @@ pub fn show_conflict_dialog_ui<W, F, C>(
         .transient_for(parent)
         .modal(true)
         .title(t("Confirm file replace"))
-        .default_width(560)
+        .default_width(if total > 1 { 430 } else { 400 })
+        .default_height(if total > 1 { 230 } else { 150 })
         .build();
 
-    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
-    outer.set_margin_top(12);
-    outer.set_margin_bottom(12);
-    outer.set_margin_start(12);
-    outer.set_margin_end(12);
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
 
     let message = gtk4::Label::new(None);
     message.set_xalign(0.0);
@@ -1331,6 +1332,10 @@ pub fn show_conflict_dialog_ui<W, F, C>(
 
     let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     buttons.set_halign(gtk4::Align::End);
+    // The window has room below the question: keep the answers at its
+    // bottom edge instead of leaving the gap under them.
+    buttons.set_valign(gtk4::Align::End);
+    buttons.set_vexpand(true);
     let add = |label: String, action: ConflictAction, suggested: bool| {
         let button = gtk4::Button::with_label(&label);
         if suggested {

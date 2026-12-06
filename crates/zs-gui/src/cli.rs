@@ -739,6 +739,9 @@ fn select_in_file_manager(paths: &[PathBuf]) {
 /// What an attempt produced: a message, or that a password is needed.
 enum Attempt {
     Done(String),
+    /// The user closed a prompt or cancelled the work: no further
+    /// archive of a batch runs.
+    Cancelled,
     NeedsPassword,
     Failed(String),
 }
@@ -867,6 +870,16 @@ pub fn run(action: Action, password: &str, menu_ui: bool) -> i32 {
                 None => finish(&text, true, menu_ui),
             }
             1
+        }
+        Attempt::Cancelled => {
+            // The user said no to a prompt or stopped the work.  The
+            // window closes and the file manager is left alone: asking
+            // it to select files now would undo the cancellation.
+            match &operation {
+                Some(window) => window.finish(false),
+                None => println!("{}", t("Cancelled")),
+            }
+            0
         }
         Attempt::NeedsPassword => {
             // Only the command line reaches here: menu mode asks for the
@@ -1316,7 +1329,7 @@ fn extract_into(
                     ui.set_total(listing.total);
                 }
             }
-            None => return Attempt::Done(t("Cancelled")),
+            None => return Attempt::Cancelled,
         }
     }
 
@@ -1332,7 +1345,7 @@ fn extract_into(
     let mut skipped: Vec<PathBuf> = Vec::new();
     if !conflicts.is_empty() {
         let Some(actions) = ask_conflicts(&ui.window, conflicts) else {
-            return Attempt::Done(t("Cancelled"));
+            return Attempt::Cancelled;
         };
         plan = crate::jobs::plan_extraction(&listing.files, &listing.dirs, &actions, None);
         skipped = plan
@@ -1373,7 +1386,7 @@ fn extract_into(
     };
 
     if ui.was_cancelled() {
-        return Attempt::Done(t("Cancelled"));
+        return Attempt::Cancelled;
     }
 
     match result {
@@ -1564,6 +1577,7 @@ fn add_dialog(paths: &[PathBuf], menu_ui: bool) -> i32 {
         // A compression never asks for a password: the dialog has its
         // own field for one.
         Attempt::NeedsPassword => 1,
+        Attempt::Cancelled => 0,
     }
 }
 
