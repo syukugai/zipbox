@@ -58,6 +58,13 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.5" date="2026-12-07">
+      <description>
+        <p>The "file already exists" dialog asks about each conflict directly: Overwrite, Auto rename, Skip or Cancel, without a dropdown or an OK button. Several conflicts are shown one after another, and a check box applies the chosen answer to the files that are left.</p>
+        <p>Cancel, Esc or closing the window abandons the whole extraction before anything is written; in the file manager menus it also stops the remaining archives of a batch. The dialog is narrower and taller, with the buttons at the bottom.</p>
+        <p>Filled in the missing "Cannot add archive entries to an archive" text in every language and "zipbox failed" in Russian, Japanese, Korean, Polish, Portuguese and Dutch; restored the Simplified Chinese "zipbox failed" entry and removed duplicate or unused entries.</p>
+      </description>
+    </release>
     <release version="2.2.4" date="2026-12-05">
       <description>
         <p>The release notes in the update window follow the interface language again: Simplified Chinese shows the Chinese section, every other language shows English.</p>
