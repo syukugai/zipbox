@@ -541,7 +541,10 @@ pub static IT: &[(&str, &str)] = &[
     ("Test checksum file", "Verifica file di checksum"),
     ("Testing archive...", "Verifica archivio..."),
     ("Copied %1 item(s).", "Copiati %1 elemento/i."),
-    ("Delete %1 item(s)?", "Eliminare %1 elemento/i?"),
+    (
+        "Permanently delete %1 item(s)?",
+        "Eliminare definitivamente %1 elemento/i?",
+    ),
     ("The file is empty.", "Il file è vuoto."),
     ("%1 already exists.", "%1 esiste già."),
     ("Copied %1 name(s).", "Copiati %1 nomi."),

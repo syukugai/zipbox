@@ -237,11 +237,11 @@ fn archives() -> Page {
 
     page.heading("Changing an archive");
     page.bullet(
-        "Delete moves files to the trash; Shift+Delete removes them from the disk \
-         after a confirmation.  Inside an archive, Delete asks for confirmation and \
-         removes the entry, Rename (F2) renames one, Create Folder (F7) adds a \
-         folder. The engine writes the change into archives of a writable format \
-         such as 7z, zip, tar and wim.",
+        "Delete moves files to the trash; Shift+Delete, or Shift with the toolbar \
+         Delete button, removes them from the disk after a confirmation.  Inside an \
+         archive, Delete asks for confirmation and removes the entry, Rename (F2) \
+         renames one, Create Folder (F7) adds a folder. The engine writes the change \
+         into archives of a writable format such as 7z, zip, tar and wim.",
     );
 
     page.heading("Testing, hashes, volumes");

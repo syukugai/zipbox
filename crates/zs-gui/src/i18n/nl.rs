@@ -541,7 +541,10 @@ pub static NL: &[(&str, &str)] = &[
     ("Test checksum file", "Checksum-bestand testen"),
     ("Testing archive...", "Archief testen..."),
     ("Copied %1 item(s).", "%1 item(s) gekopieerd."),
-    ("Delete %1 item(s)?", "%1 item(s) verwijderen?"),
+    (
+        "Permanently delete %1 item(s)?",
+        "%1 item(s) definitief verwijderen?",
+    ),
     ("The file is empty.", "Het bestand is leeg."),
     ("%1 already exists.", "%1 bestaat al."),
     ("Copied %1 name(s).", "%1 naam/namen gekopieerd."),

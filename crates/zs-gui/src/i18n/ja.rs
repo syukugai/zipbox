@@ -541,7 +541,10 @@ pub static JA: &[(&str, &str)] = &[
     ("Test checksum file", "チェックサムファイルをテスト"),
     ("Testing archive...", "書庫をテスト中…"),
     ("Copied %1 item(s).", "%1 項目をコピーしました。"),
-    ("Delete %1 item(s)?", "%1 項目を削除しますか？"),
+    (
+        "Permanently delete %1 item(s)?",
+        "%1 個の項目を完全に削除しますか？",
+    ),
     ("The file is empty.", "ファイルは空です。"),
     ("%1 already exists.", "%1 はすでに存在します。"),
     ("Copied %1 name(s).", "%1 個の名前をコピーしました。"),

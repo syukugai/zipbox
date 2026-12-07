@@ -541,7 +541,10 @@ pub static RU: &[(&str, &str)] = &[
     ("Test checksum file", "Проверить файл контрольных сумм"),
     ("Testing archive...", "Проверка архива…"),
     ("Copied %1 item(s).", "Скопировано %1 объект(ов)."),
-    ("Delete %1 item(s)?", "Удалить %1 объект(ов)?"),
+    (
+        "Permanently delete %1 item(s)?",
+        "Удалить %1 объект(ов) безвозвратно?",
+    ),
     ("The file is empty.", "Файл пуст."),
     ("%1 already exists.", "%1 уже существует."),
     ("Copied %1 name(s).", "Скопировано имён: %1."),

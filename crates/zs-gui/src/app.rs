@@ -2018,6 +2018,9 @@ impl Component for AppModel {
                     };
                     dialogs::show_options(root, state, sender.clone());
                 }
+                // Reached only when a command carries no modifier of its
+                // own; the action activation takes Shift into account
+                // before it sends the message.
                 Command::Delete => sender.input(Msg::DeleteSelected(false)),
                 Command::Add => sender.input(Msg::CompressSelected),
                 Command::Extract => sender.input(Msg::ExtractSelected),
@@ -2626,7 +2629,7 @@ impl Component for AppModel {
                 dialogs::show_confirm_dialog(
                     root,
                     &t("Delete"),
-                    &tr_format("Delete %1 item(s)?", &[&count]),
+                    &tr_format("Permanently delete %1 item(s)?", &[&count]),
                     &t("Delete"),
                     move || {
                         sender.input(Msg::DeleteConfirmed {
@@ -4515,7 +4518,16 @@ fn add_action(
         // so the menu check mark, the panel and the key twin all follow
         // one truth.  A menu item passes its target here and a key passes
         // nothing; either way the command just runs.
-        sender.input(Msg::Command(command));
+        //
+        // Delete is the one command whose meaning depends on Shift, and
+        // the activation is the only moment that knows: read the modifier
+        // here, synchronously, before the key can be released and before
+        // the queued message reaches `update`.
+        if command == Command::Delete {
+            sender.input(Msg::DeleteSelected(shift_held()));
+        } else {
+            sender.input(Msg::Command(command));
+        }
     });
 
     action.set_enabled(command.implemented());
@@ -5832,6 +5844,23 @@ fn dropped_items(value: &gtk4::glib::Value) -> Option<Vec<DropItem>> {
         return Some(items);
     }
     None
+}
+
+/// Whether Shift is held right now.
+///
+/// A toolbar click reaches the model as an action activation, which has
+/// no event of its own, so the modifier is read from the keyboard device
+/// that delivered the click.
+fn shift_held() -> bool {
+    gtk4::gdk::Display::default()
+        .and_then(|display| display.default_seat())
+        .and_then(|seat| seat.keyboard())
+        .map(|keyboard| {
+            keyboard
+                .modifier_state()
+                .contains(gtk4::gdk::ModifierType::SHIFT_MASK)
+        })
+        .unwrap_or(false)
 }
 
 fn handle_list_key(

@@ -541,7 +541,10 @@ pub static KO: &[(&str, &str)] = &[
     ("Test checksum file", "체크섬 파일 테스트"),
     ("Testing archive...", "압축 파일 테스트 중..."),
     ("Copied %1 item(s).", "%1개 항목을 복사했습니다."),
-    ("Delete %1 item(s)?", "%1개 항목을 삭제하시겠습니까?"),
+    (
+        "Permanently delete %1 item(s)?",
+        "%1개 항목을 영구적으로 삭제하시겠습니까?",
+    ),
     ("The file is empty.", "파일이 비어 있습니다."),
     ("%1 already exists.", "%1이(가) 이미 있습니다."),
     ("Copied %1 name(s).", "이름 %1개를 복사했습니다."),

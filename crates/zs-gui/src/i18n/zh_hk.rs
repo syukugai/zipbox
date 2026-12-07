@@ -535,7 +535,7 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("Test checksum file", "校驗校驗值檔案"),
     ("Testing archive...", "正在測試壓縮檔..."),
     ("Copied %1 item(s).", "已複製 %1 個項目。"),
-    ("Delete %1 item(s)?", "確定刪除 %1 個項目嗎？"),
+    ("Permanently delete %1 item(s)?", "徹底刪除 %1 個項目？"),
     ("The file is empty.", "檔案為空。"),
     ("%1 already exists.", "%1 已存在。"),
     ("Copied %1 name(s).", "已複製 %1 個檔案名。"),

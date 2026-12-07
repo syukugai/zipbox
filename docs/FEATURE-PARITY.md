@@ -69,7 +69,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Copy To | F5 | 本地递归复制；归档内解出选中项到目标 | ✅ |
 | Move To | F6 | 本地移动（跨卷回退复制+删除）；归档内解出后从归档删除 | ◐ 归档内是「解出+删」不是「解出+更新」 |
 | Delete | Del | 本地进回收站（gio trash）；归档内 `7z d` | ✅ |
-| Delete 永久 | Shift+Del | 本地直接删除 | ✅ |
+| Delete 永久 | Shift+Del / Shift+工具栏删除 | 本地直接删除（先确认） | ✅ |
 | Split / Combine | — | 本地 `.001` 拆分与合并（流式） | ✅ |
 | Properties | Alt+Enter | 名称/路径/类型/大小/修改/创建/只读（归档条目显示内路径/大小/时间） | ◐ 无 CRC/方法列 |
 | Comment | Ctrl+Z | 菜单中隐藏 | ⛔ |
