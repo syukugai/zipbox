@@ -5149,24 +5149,23 @@ fn build_panel(
     status_box.set_margin_top(3);
     status_box.set_margin_bottom(3);
 
+    // The status fields take their natural width, but with an ellipsis
+    // their minimum is small: a narrow panel shrinks the fields instead
+    // of forcing the whole panel wider than its half of the window.
     let count = gtk::Label::new(None);
     count.set_xalign(0.0);
-    count.set_width_chars(24);
     count.set_ellipsize(pango::EllipsizeMode::End);
 
     let selected_size = gtk::Label::new(None);
     selected_size.set_xalign(0.0);
-    selected_size.set_width_chars(8);
     selected_size.set_ellipsize(pango::EllipsizeMode::End);
 
     let item_size = gtk::Label::new(None);
     item_size.set_xalign(0.0);
-    item_size.set_width_chars(8);
     item_size.set_ellipsize(pango::EllipsizeMode::End);
 
     let item_time = gtk::Label::new(None);
     item_time.set_xalign(0.0);
-    item_time.set_width_chars(16);
     item_time.set_ellipsize(pango::EllipsizeMode::End);
 
     status_box.append(&count);
