@@ -588,8 +588,12 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     ("Changing an archive", "编辑压缩包"),
     (
-        "Delete removes the selected entries from the archive, Rename (F2) renames one, Create Folder (F7) adds a folder. The engine writes the change into archives of a writable format such as 7z, zip, tar and wim.",
-        "删除从压缩包中移除所选项，F2 重命名其中一项，F7 新建文件夹。引擎直接写入 7z、zip、tar、wim 等可写格式。",
+        "Delete moves files to the trash; Shift+Delete, or Shift with the toolbar Delete button, removes them from the disk after a confirmation.  Inside an archive, Delete asks for confirmation and removes the entry, Rename (F2) renames one, Create Folder (F7) adds a folder. The engine writes the change into archives of a writable format such as 7z, zip, tar and wim.",
+        "删除会把文件移到回收站；按 Shift+Delete，或按住 Shift 点击工具栏的“删除”按钮，会在确认后从磁盘彻底删除。  在压缩包内，删除会先确认再移除条目，F2 重命名其中一项，F7 新建文件夹。引擎会把更改写入 7z、zip、tar、wim 等可写格式的压缩包。",
+    ),
+    (
+        "With --menu, a target file that already exists is listed in a dialog first; every file can be overwritten, renamed or skipped, and the files an answer left alone are listed when the run is over.",
+        "使用 --menu 时，已存在的目标文件会先在对话框中列出；每个文件都可以覆盖、重命名或跳过，被跳过的文件会在运行结束后列出。",
     ),
     ("Testing, hashes, volumes", "测试、校验与分卷"),
     (
@@ -658,7 +662,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     (
         "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja, ko, pl, pt, nl, it) overrides the language of the settings.",
-        "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es、ru、ja、ko、pl、pt、nl）覆盖设置里的界面语言。",
+        "ZS_LANG（en、zh_CN、zh_HK、zh_TW、fr、de、es、ru、ja、ko、pl、pt、nl、it）覆盖设置里的界面语言。",
     ),
     (
         "XDG_CONFIG_HOME moves the settings away from ~/.config.",

@@ -76,10 +76,10 @@ compression engine is the official 7-Zip command line tool.
 | `Ctrl+F3`…`Ctrl+F7` | 按名称 / 类型 / 日期 / 大小排序 / 不排序 | `Ctrl+H` | 显示隐藏文件 |
 | `Ctrl+R` | 刷新 | `F1` | 帮助 |
 
-`Shift+Delete` 彻底删除文件，删除前会弹出确认对话框；删除压缩包内的条目同样会先确认。
+`Shift+Delete` 或 `Shift` + 工具栏删除按钮彻底删除文件，删除前会弹出确认对话框；删除压缩包内的条目同样会先确认。
 | `Alt+F` `E` `V` `A` `T` `H` | 打开 文件 / 编辑 / 查看 / 收藏夹 / 工具 / 帮助 菜单 | `Ctrl+W` | 关闭窗口 |
 
-程序内 `F1` 打开的帮助窗口里有同样的表格和更详细的说明（中英双语）。
+程序内 `F1` 打开的帮助窗口里有同样的表格和更详细的说明（随界面语言显示）。
 
 ## 命令行 / Command line
 
@@ -238,7 +238,7 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 | `timestamp_utc` | `false` | 显示 UTC 时间 |
 | `auto_refresh` / `flat` / `show_hidden` | `false` | 视图选项 |
 | `editor` / `work_dir` | 空 | F4 的编辑器 / 工作目录 |
-| `language` | 空 | `en`、`zh_CN`、`zh_HK`、`zh_TW`、`fr`、`de`、`es`，空 = 跟随系统 |
+| `language` | 空 | `en`、`zh_CN`、`zh_HK`、`zh_TW`、`fr`、`de`、`es`、`ru`、`ja`、`ko`、`pl`、`pt`、`nl`、`it`，空 = 跟随系统 |
 | `check_updates` | `true` | 启动时检查更新（每天最多一次） |
 | `last_update_check` | `0` | 上次自动检查的 Unix 时间戳（秒） |
 
