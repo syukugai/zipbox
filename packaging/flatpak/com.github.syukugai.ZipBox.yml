@@ -1,0 +1,62 @@
+app-id: com.github.syukugai.ZipBox
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: zipbox
+
+finish-args:
+  # A file manager needs to see the files it manages.  Flathub may ask
+  # for a narrower permission; see packaging/flatpak/README.md.
+  - --filesystem=host
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --talk-name=org.freedesktop.FileManager1
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/zipbox/cargo
+  # Cargo needs the crates index while building from a git checkout.
+  # A Flathub submission should vendor the crates instead
+  # (flatpak-cargo-generator) and drop this argument.
+  build-args:
+    - --share=network
+
+modules:
+  - name: 7zip
+    buildsystem: simple
+    build-commands:
+      - install -d /app/lib/zipbox
+      - tar -xOf 7z.tar.xz 7zz > /app/lib/zipbox/7zz
+      - chmod 755 /app/lib/zipbox/7zz
+    sources:
+      - type: file
+        url: https://github.com/ip7z/7zip/releases/download/26.05/7z2605-linux-x64.tar.xz
+        sha256: 22cf82fcc6eb7474f1d5bb4f02c0f8ebd573a718089d6833dc30f8350a3b232e
+        dest-filename: 7z.tar.xz
+
+  - name: zipbox
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked
+      - install -Dm755 target/release/zipbox /app/bin/zipbox
+      - install -Dm644 packaging/zipbox.desktop /app/share/applications/com.github.syukugai.ZipBox.desktop
+      - sed -i 's/^Icon=.*/Icon=com.github.syukugai.ZipBox/' /app/share/applications/com.github.syukugai.ZipBox.desktop
+      - install -Dm644 resources/zipbox.svg /app/share/icons/hicolor/scalable/apps/com.github.syukugai.ZipBox.svg
+      - install -Dm644 packaging/com.github.syukugai.ZipBox.metainfo.xml /app/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - target
+          - dist
+          - build-appimage
+          - build-deb-rust
+          - build-snap
+          - snap/stage

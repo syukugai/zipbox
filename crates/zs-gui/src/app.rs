@@ -575,6 +575,7 @@ pub struct AppWidgets {
     progress_file: gtk::Label,
     progress_bar: gtk::ProgressBar,
     progress_time: gtk::Label,
+    progress_log: gtk::TextView,
     progress_pause: gtk::Button,
 }
 
@@ -588,6 +589,8 @@ pub struct AppModel {
     status: String,
     /// Last progress report, shown by the status bar while a job runs.
     progress: Option<(i32, String)>,
+    /// The files the running job has named, for the progress window's log.
+    progress_files: Vec<String>,
     /// A password the user asked to keep for the rest of the session.
     /// Used for the next archive that needs one, so a batch of archives
     /// with the same password asks only once.
@@ -1288,6 +1291,7 @@ impl AppModel {
         // and jumping back to 0%.
         if finished && self.extract_batch.is_none() {
             self.progress = None;
+            self.progress_files.clear();
             self.started = None;
             self.cancel = None;
         }
@@ -1620,6 +1624,12 @@ impl AppModel {
                 if self.started.is_none() {
                     self.started = Some(std::time::Instant::now());
                 }
+                if !file.is_empty() && self.progress_files.last() != Some(&file) {
+                    self.progress_files.push(file.clone());
+                    if self.progress_files.len() > 200 {
+                        self.progress_files.remove(0);
+                    }
+                }
                 self.progress = Some((percent, file));
             }
 
@@ -1928,6 +1938,32 @@ fn delete_temporary_files() -> Result<String, zs_engine::EngineError> {
 }
 
 /// Removes staged drags that a run which ended abruptly left behind.
+/// F4 leaves the extracted file in the system temporary folder.  A run
+/// that ended before the editor closed leaves the folder behind; remove
+/// the ones older than a day, like the drag staging folders.
+fn clean_stale_edits() {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("zipbox-edit-") {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|when| now.duration_since(when).ok())
+            .map(|age| age.as_secs() > 24 * 60 * 60)
+            .unwrap_or(false);
+        if stale {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 fn clean_stale_drags() {
     let Ok(entries) = std::fs::read_dir(drag_staging_root()) else {
         return;

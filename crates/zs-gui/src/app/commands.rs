@@ -24,6 +24,7 @@ impl Component for AppModel {
         // A drag of archive entries unpacks them for the drop target;
         // what a run which ended abruptly left behind is removed here.
         clean_stale_drags();
+        clean_stale_edits();
         let engine = Engine::detect().ok();
         let mut model = AppModel {
             left: Panel::default(),
@@ -34,6 +35,7 @@ impl Component for AppModel {
             dark: false,
             status: t("Ready"),
             progress: None,
+            progress_files: Vec::new(),
             remembered_password: None,
             two_panels: true,
             show_archive_toolbar: true,
@@ -2317,6 +2319,16 @@ impl Component for AppModel {
                 widgets.progress_op.set_text(&self.status);
                 widgets.progress_file.set_text(file);
                 widgets.progress_bar.set_fraction(fraction);
+                let log = self
+                    .progress_files
+                    .iter()
+                    .rev()
+                    .take(40)
+                    .rev()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                widgets.progress_log.buffer().set_text(&log);
                 let paused = self
                     .cancel
                     .as_ref()

@@ -1198,6 +1198,19 @@ pub(super) fn build(
     progress_file.set_ellipsize(pango::EllipsizeMode::Middle);
     progress_outer.append(&progress_file);
 
+    let progress_log = gtk::TextView::new();
+    progress_log.set_editable(false);
+    progress_log.set_cursor_visible(false);
+    progress_log.set_monospace(true);
+    let progress_log_scroll = gtk4::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk4::PolicyType::Automatic)
+        .vscrollbar_policy(gtk4::PolicyType::Automatic)
+        .min_content_height(80)
+        .max_content_height(140)
+        .build();
+    progress_log_scroll.set_child(Some(&progress_log));
+    progress_outer.append(&progress_log_scroll);
+
     let progress_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let progress_time = gtk4::Label::new(None);
     progress_time.set_xalign(0.0);
@@ -1254,6 +1267,7 @@ pub(super) fn build(
         progress_file,
         progress_bar,
         progress_time,
+        progress_log,
         progress_pause,
     }
 }

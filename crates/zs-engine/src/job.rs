@@ -14,6 +14,7 @@
 
 use std::ffi::OsString;
 use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -48,6 +49,7 @@ extern "C" {
 /// Linux: freezing and thawing a process.
 const SIGSTOP: i32 = 19;
 const SIGCONT: i32 = 18;
+const SIGKILL: i32 = 9;
 
 impl CancelToken {
     pub fn new() -> Self {
@@ -93,8 +95,10 @@ impl CancelToken {
             return;
         }
         self.0.signalled.store(paused, Ordering::SeqCst);
+        // The child is a process-group leader, so the signal reaches
+        // stdbuf and anything else it started.
         unsafe {
-            kill(pid, if paused { SIGSTOP } else { SIGCONT });
+            kill(-pid, if paused { SIGSTOP } else { SIGCONT });
         }
     }
 }
@@ -425,6 +429,7 @@ impl Engine {
     ) -> Result<CommandOutput, EngineError> {
         let mut command = Command::new(program);
         command
+            .process_group(0)
             .args(args)
             // Relative item names resolve against this directory.
             .current_dir(working_dir.unwrap_or(Path::new(".")))
@@ -476,7 +481,10 @@ impl Engine {
         loop {
             cancel.sync_child();
             if cancel.is_cancelled() {
-                let _ = child.kill();
+                let pid = child.id() as i32;
+                unsafe {
+                    kill(-pid, SIGKILL);
+                }
                 let _ = child.wait();
                 // The pipes close with the process; the readers finish
                 // and the join collects what is left.
