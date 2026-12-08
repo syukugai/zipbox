@@ -818,4 +818,7 @@ pub static JA: &[(&str, &str)] = &[
     ("Editing...", "編集中..."),
     ("Updating archive...", "アーカイブを更新中..."),
     ("Archive updated", "アーカイブを更新しました"),
+    ("Could not read the answer: %1", "応答を読み取れませんでした: %1"),
+    ("The release has no checksum for this package", "このリリースにはこのパッケージのチェックサムがありません"),
+    ("The downloaded file does not match its checksum", "ダウンロードしたファイルがチェックサムと一致しません"),
 ];

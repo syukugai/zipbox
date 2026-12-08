@@ -818,4 +818,7 @@ pub static RU: &[(&str, &str)] = &[
     ("Editing...", "Редактирование..."),
     ("Updating archive...", "Обновление архива..."),
     ("Archive updated", "Архив обновлён"),
+    ("Could not read the answer: %1", "Не удалось прочитать ответ: %1"),
+    ("The release has no checksum for this package", "В выпуске нет контрольной суммы для этого пакета"),
+    ("The downloaded file does not match its checksum", "Загруженный файл не соответствует контрольной сумме"),
 ];

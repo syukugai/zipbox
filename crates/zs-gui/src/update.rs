@@ -1,17 +1,20 @@
 //! Checking for, downloading and installing a newer release.
 //!
 //! The releases live on Gitee.  The newest one is read from the public
-//! API with `curl` or `wget`, so the program needs no HTTP library; a
-//! downloaded package is checked with `dpkg-deb` and then handed to
-//! `pkexec apt-get`, which asks for the administrator password in its own
-//! dialog.  Copies that do not come from the package manager are only
-//! downloaded - updating those is the business of whoever installed them.
+//! API with the built-in Rust HTTP client, so a machine without `curl`
+//! or `wget` can still check and download.  When the release publishes a
+//! `SHA256SUMS` asset, the downloaded package is hashed and compared;
+//! it is then checked with `dpkg-deb` and handed to `pkexec apt-get`,
+//! which asks for the administrator password in its own dialog.  Copies
+//! that do not come from the package manager are only downloaded -
+//! updating those is the business of whoever installed them.
 //!
 //! Everything that touches the network or the package tools runs on a
 //! worker thread; the window is filled from the main context, because
 //! GTK widgets may only be touched there.
 
 use std::cell::RefCell;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
@@ -19,6 +22,7 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
+use sha2::{Digest, Sha256};
 
 use crate::i18n::{current, format as tr_format, t, Language};
 
@@ -197,104 +201,99 @@ pub fn fetch_release() -> Result<Release, String> {
         .ok_or_else(|| t("The update server sent an unexpected answer").to_string())
 }
 
-/// Fetches a URL with whichever of curl and wget is installed.
+/// The HTTP client used for the API and the package files.
+fn agent() -> ureq::Agent {
+    agent_with_timeout(20)
+}
+
+fn download_agent() -> ureq::Agent {
+    agent_with_timeout(300)
+}
+
+fn agent_with_timeout(seconds: u64) -> ureq::Agent {
+    let mut builder = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(seconds))
+        .user_agent(concat!("zipbox/", env!("CARGO_PKG_VERSION")));
+    let proxy = std::env::var("HTTPS_PROXY")
+        .or_else(|_| std::env::var("https_proxy"))
+        .or_else(|_| std::env::var("HTTP_PROXY"))
+        .or_else(|_| std::env::var("http_proxy"));
+    if let Ok(proxy) = proxy {
+        if let Ok(proxy) = ureq::Proxy::new(&proxy) {
+            builder = builder.proxy(proxy);
+        }
+    }
+    builder.build()
+}
+
+/// Reads a URL into a string.
 fn http_get(url: &str) -> Result<String, String> {
-    // curl is told to report the status last, so that a refusal of the
-    // server ("403") reads differently from a server that is not there.
-    let mut detail = String::new();
-    match Command::new("curl")
-        .args(["-sSL", "--max-time", "20", "-w", "\n%{http_code}"])
-        .arg(url)
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            let text = String::from_utf8_lossy(&output.stdout).to_string();
-            let (body, code) = match text.rsplit_once('\n') {
-                Some((body, code)) => (body.to_string(), code.trim().to_string()),
-                None => (text, String::new()),
-            };
-            if code == "200" {
-                return Ok(body);
-            }
-            if !code.is_empty() {
-                return Err(tr_format("The update server answered with %1", &[&code]));
-            }
-        }
-        Ok(output) => detail = last_line(&String::from_utf8_lossy(&output.stderr)),
-        Err(error) => detail = error.to_string(),
-    }
-
-    match Command::new("wget")
-        .args(["-qO-", "--timeout=20"])
-        .arg(url)
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
-        }
-        Ok(output) => {
-            let line = last_line(&String::from_utf8_lossy(&output.stderr));
-            if !line.is_empty() {
-                detail = line;
-            }
-        }
-        Err(error) => {
-            if detail.is_empty() {
-                detail = error.to_string();
-            }
-        }
-    }
-
-    if detail.is_empty() {
-        Err(t("Could not reach the update server").to_string())
-    } else {
-        Err(tr_format(
+    match agent().get(url).call() {
+        Ok(response) => response
+            .into_string()
+            .map_err(|error| tr_format("Could not read the answer: %1", &[&error.to_string()])),
+        Err(ureq::Error::Status(code, _)) => Err(tr_format(
+            "The update server answered with %1",
+            &[&code.to_string()],
+        )),
+        Err(ureq::Error::Transport(error)) => Err(tr_format(
             "Could not reach the update server (%1)",
-            &[&detail],
-        ))
+            &[&error.to_string()],
+        )),
     }
 }
 
-/// The last line of a message from one of the download programs.
-fn last_line(text: &str) -> String {
-    text.lines()
-        .last()
-        .unwrap_or("")
-        .trim()
-        .chars()
-        .take(200)
-        .collect()
-}
-
-/// Downloads one asset into the update folder under the temporary
-/// directory and returns where it landed.
-fn download(asset: &Asset, target: &Path) -> Result<(), String> {
+/// Downloads one asset into the update folder and returns its SHA-256.
+fn download(asset: &Asset, target: &Path) -> Result<String, String> {
     if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
     let _ = std::fs::remove_file(target);
 
-    let attempts: [(&str, &str, &[&str]); 2] = [
-        ("curl", "--output", &["-fsSL", "--max-time", "300"]),
-        ("wget", "-O", &["-q", "--timeout=30"]),
-    ];
-    for (program, output_flag, flags) in attempts {
-        let output = Command::new(program)
-            .args(flags)
-            .arg(output_flag)
-            .arg(target)
-            .arg(&asset.url)
-            .output();
-        if matches!(&output, Ok(output) if output.status.success()) && file_size(target) > 0 {
-            return Ok(());
+    let response = match download_agent().get(&asset.url).call() {
+        Ok(response) => response,
+        Err(ureq::Error::Status(code, _)) => {
+            return Err(tr_format(
+                "The update server answered with %1",
+                &[&code.to_string()],
+            ))
         }
-        // The next program gets a clean file.
+        Err(ureq::Error::Transport(error)) => {
+            return Err(tr_format(
+                "Could not reach the update server (%1)",
+                &[&error.to_string()],
+            ))
+        }
+    };
+
+    let result = (|| -> Result<String, String> {
+        let mut reader = response.into_reader();
+        let mut file = std::fs::File::create(target).map_err(|error| error.to_string())?;
+        let mut hasher = Sha256::new();
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let read = reader
+                .read(&mut buffer)
+                .map_err(|error| error.to_string())?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+            file.write_all(&buffer[..read])
+                .map_err(|error| error.to_string())?;
+        }
+        file.flush().map_err(|error| error.to_string())?;
+        Ok(format!("{:x}", hasher.finalize()))
+    })();
+
+    if result.is_err() || file_size(target) == 0 {
         let _ = std::fs::remove_file(target);
+        return Err(tr_format(
+            "The download failed: %1",
+            &[&t("Could not reach the update server")],
+        ));
     }
-    Err(tr_format(
-        "The download failed: %1",
-        &[&t("Could not reach the update server")],
-    ))
+    result
 }
 
 fn file_size(path: &Path) -> u64 {
@@ -424,10 +423,39 @@ fn pkexec_install(path: &Path) -> Result<(), Pkexec> {
     }
 }
 
+/// The hash of `name` in a `SHA256SUMS` file.
+fn checksum_for(table: &str, name: &str) -> Option<String> {
+    for line in table.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(hash), Some(file)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let file = file.trim_start_matches('*');
+        if file == name && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Some(hash.to_string());
+        }
+    }
+    None
+}
+
 /// Downloads and, when this copy came from a package, installs the
 /// release.
-fn install_release(asset: &Asset, target: &Path, version: &str) -> Result<Outcome, String> {
-    download(asset, target)?;
+fn install_release(
+    asset: &Asset,
+    target: &Path,
+    version: &str,
+    sums: Option<&Asset>,
+) -> Result<Outcome, String> {
+    let digest = download(asset, target)?;
+    if let Some(sums) = sums {
+        let table = http_get(&sums.url)?;
+        let expected = checksum_for(&table, &asset.name)
+            .ok_or_else(|| t("The release has no checksum for this package").to_string())?;
+        if !digest.eq_ignore_ascii_case(&expected) {
+            let _ = std::fs::remove_file(target);
+            return Err(t("The downloaded file does not match its checksum").to_string());
+        }
+    }
     if !installed_by_package_manager() {
         return Ok(Outcome::Saved(target.to_path_buf()));
     }
@@ -1122,6 +1150,14 @@ fn start_install(widgets: &Rc<Widgets>) {
     };
     let target = download_path(&asset.name);
     let version = release.version.clone();
+    let sums = release
+        .assets
+        .iter()
+        .find(|candidate| {
+            candidate.name.eq_ignore_ascii_case("SHA256SUMS")
+                || candidate.name.eq_ignore_ascii_case("SHA256SUMS.txt")
+        })
+        .cloned();
 
     widgets.install.set_sensitive(false);
     widgets.check_again.set_sensitive(false);
@@ -1130,7 +1166,7 @@ fn start_install(widgets: &Rc<Widgets>) {
 
     let answer = widgets.clone();
     watch(
-        move || install_release(&asset, &target, &version),
+        move || install_release(&asset, &target, &version, sums.as_ref()),
         move |result| {
             answer.spinner.stop();
             answer.check_again.set_sensitive(true);
@@ -1498,5 +1534,86 @@ mod tests {
         let parent = (1200, 900, 300, 200);
         let screen = (0, 0, 1280, 1024);
         assert_eq!(centered_in(parent, (800, 600), screen), (480, 424));
+    }
+
+    #[test]
+    fn reads_a_sha256sums_file() {
+        let table = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  zipbox_2.4.0-1_amd64.deb\n";
+        assert_eq!(
+            checksum_for(table, "zipbox_2.4.0-1_amd64.deb").as_deref(),
+            Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        );
+        assert!(checksum_for(table, "other.deb").is_none());
+    }
+
+    #[test]
+    fn a_short_hash_is_not_accepted() {
+        let table = "abc  zipbox_2.4.0-1_amd64.deb\n";
+        assert!(checksum_for(table, "zipbox_2.4.0-1_amd64.deb").is_none());
+    }
+
+    #[test]
+    fn http_get_reads_a_local_answer() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 1024];
+            let _ = stream.read(&mut buffer);
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+                )
+                .unwrap();
+        });
+        let body = http_get(&format!("http://{address}/")).unwrap();
+        assert_eq!(body, "hello");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_wrong_checksum_is_rejected() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..read]);
+                let body = if request.starts_with("GET /sums") {
+                    format!("{}  package.deb\n", "0".repeat(64))
+                } else {
+                    "not the real package".to_string()
+                };
+                let answer = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                stream.write_all(answer.as_bytes()).unwrap();
+            }
+        });
+
+        let base = std::env::temp_dir().join(format!("zs-sums-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let asset = Asset {
+            name: "package.deb".to_string(),
+            url: format!("http://{address}/package"),
+        };
+        let sums = Asset {
+            name: "SHA256SUMS".to_string(),
+            url: format!("http://{address}/sums"),
+        };
+        let result = install_release(&asset, &base.join("package.deb"), "2.4.0", Some(&sums));
+        assert!(result.is_err());
+        assert!(!base.join("package.deb").is_file());
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

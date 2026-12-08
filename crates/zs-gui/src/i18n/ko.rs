@@ -818,4 +818,7 @@ pub static KO: &[(&str, &str)] = &[
     ("Editing...", "편집 중..."),
     ("Updating archive...", "압축 파일 업데이트 중..."),
     ("Archive updated", "압축 파일이 업데이트되었습니다"),
+    ("Could not read the answer: %1", "응답을 읽을 수 없습니다: %1"),
+    ("The release has no checksum for this package", "이 릴리스에는 이 패키지의 체크섬이 없습니다"),
+    ("The downloaded file does not match its checksum", "다운로드한 파일이 체크섬과 일치하지 않습니다"),
 ];

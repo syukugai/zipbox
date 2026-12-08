@@ -812,4 +812,7 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Editing...", "正在編輯..."),
     ("Updating archive...", "正在更新壓縮檔..."),
     ("Archive updated", "壓縮檔已更新"),
+    ("Could not read the answer: %1", "無法讀取伺服器回應：%1"),
+    ("The release has no checksum for this package", "該發行版沒有此安裝包的校驗值"),
+    ("The downloaded file does not match its checksum", "下載的檔案與其校驗值不一致"),
 ];

@@ -27,8 +27,8 @@ compression engine is the official 7-Zip command line tool.
 - 界面语言：英语 / 德语 / 西班牙语 / 法语 / 意大利语 / 荷兰语 / 波兰语 / 葡萄牙语 / 芬兰语 / 瑞典语 / 越南语 / 俄语 / 日语 / 韩语 / 简体中文 / 繁体中文（香港、台湾），
   切换后程序自动重启生效
 - 在线更新：`帮助 > 检查更新...` 读取 Gitee 上的最新发行版，有新版时显示发行说明并可
-  下载安装（窗口在应用窗口内居中，`重新检查` 可原地再查一次）；启动时每天最多检查一次，可在
-  `工具 > 选项 > 设置` 关闭
+  下载安装（内置 HTTP 客户端，按发行版的 `SHA256SUMS` 校验；窗口在应用窗口内居中，
+  `重新检查` 可原地再查一次）；启动时每天最多检查一次，可在 `工具 > 选项 > 设置` 关闭
 
 **压缩包**
 
@@ -154,6 +154,10 @@ sudo apt remove zipbox
 构建脚本会下载官方 7-Zip 26.05 引擎并打进包里（`ENGINE_TARBALL=` 可复用已下载的
 tarball），`DEBVERSION=` 可覆盖版本号。包名 `zipbox` 带 `Conflicts/Replaces/
 Provides: 7zipshell`，可直接替换旧的 `7zipshell` 包。
+
+发布时运行 `bash ci/checksums.sh` 生成 `dist/SHA256SUMS`，与 `.deb` / `.snap`
+一起上传到 Gitee 发行版；更新器会下载它并核对包的 SHA-256。旧发行版没有
+`SHA256SUMS` 时仍可下载，新发布应始终带上。
 
 安装内容：
 

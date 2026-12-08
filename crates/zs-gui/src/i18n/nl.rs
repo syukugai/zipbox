@@ -818,4 +818,7 @@ pub static NL: &[(&str, &str)] = &[
     ("Editing...", "Bewerken..."),
     ("Updating archive...", "Archief bijwerken..."),
     ("Archive updated", "Archief bijgewerkt"),
+    ("Could not read the answer: %1", "Het antwoord kon niet worden gelezen: %1"),
+    ("The release has no checksum for this package", "De release bevat geen controlesom voor dit pakket"),
+    ("The downloaded file does not match its checksum", "Het gedownloade bestand komt niet overeen met de controlesom"),
 ];

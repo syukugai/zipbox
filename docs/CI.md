@@ -90,6 +90,17 @@ markdown 表格。基线数据与解读见 [benchmarks.md](benchmarks.md)。基�
 不进 CI 门禁，避免共享 runner 的噪声导致误报；M5 的性能门禁会单独
 设计阈值。
 
+## 发布校验值
+
+```bash
+bash ci/checksums.sh          # 读取 dist/，写 dist/SHA256SUMS
+```
+
+把 `SHA256SUMS` 和 `.deb` / `.snap` / `.AppImage` 一起上传到 Gitee
+发行版。更新器会拉取 `SHA256SUMS`，按资产名找到对应哈希，下载后
+比较 SHA-256，不一致就拒绝安装。旧发行版没有该文件时仍允许下载；
+新发布应始终生成并上传。
+
 ## Gitee Go
 
 仓库里有两份流水线配置：

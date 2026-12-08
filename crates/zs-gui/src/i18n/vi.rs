@@ -809,4 +809,7 @@ pub static VI: &[(&str, &str)] = &[
     ("Editing...", "Đang chỉnh sửa..."),
     ("Updating archive...", "Đang cập nhật kho lưu trữ..."),
     ("Archive updated", "Đã cập nhật kho lưu trữ"),
+    ("Could not read the answer: %1", "Không thể đọc phản hồi: %1"),
+    ("The release has no checksum for this package", "Bản phát hành không có mã kiểm tra cho gói này"),
+    ("The downloaded file does not match its checksum", "Tệp đã tải xuống không khớp với mã kiểm tra"),
 ];

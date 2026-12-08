@@ -815,4 +815,7 @@ pub static DE: &[(&str, &str)] = &[
     ("Editing...", "Bearbeiten..."),
     ("Updating archive...", "Archiv wird aktualisiert..."),
     ("Archive updated", "Archiv aktualisiert"),
+    ("Could not read the answer: %1", "Die Antwort konnte nicht gelesen werden: %1"),
+    ("The release has no checksum for this package", "Die Veröffentlichung enthält keine Prüfsumme für dieses Paket"),
+    ("The downloaded file does not match its checksum", "Die heruntergeladene Datei stimmt nicht mit ihrer Prüfsumme überein"),
 ];

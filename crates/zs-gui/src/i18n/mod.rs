@@ -825,6 +825,9 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Editing...", "正在编辑..."),
     ("Updating archive...", "正在更新压缩包..."),
     ("Archive updated", "压缩包已更新"),
+    ("Could not read the answer: %1", "无法读取服务器响应：%1"),
+    ("The release has no checksum for this package", "该发行版没有此安装包的校验值"),
+    ("The downloaded file does not match its checksum", "下载的文件与其校验值不一致"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

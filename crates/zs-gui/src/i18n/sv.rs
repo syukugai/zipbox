@@ -815,4 +815,7 @@ pub static SV: &[(&str, &str)] = &[
     ("Editing...", "Redigerar..."),
     ("Updating archive...", "Uppdaterar arkiv..."),
     ("Archive updated", "Arkivet uppdaterat"),
+    ("Could not read the answer: %1", "Det gick inte att läsa svaret: %1"),
+    ("The release has no checksum for this package", "Utgåvan innehåller ingen kontrollsumma för detta paket"),
+    ("The downloaded file does not match its checksum", "Den nedladdade filen stämmer inte med sin kontrollsumma"),
 ];

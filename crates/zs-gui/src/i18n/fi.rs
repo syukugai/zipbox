@@ -809,4 +809,7 @@ pub static FI: &[(&str, &str)] = &[
     ("Editing...", "Muokataan..."),
     ("Updating archive...", "Päivitetään arkistoa..."),
     ("Archive updated", "Arkisto päivitetty"),
+    ("Could not read the answer: %1", "Vastausta ei voitu lukea: %1"),
+    ("The release has no checksum for this package", "Julkaisussa ei ole tämän paketin tarkistussummaa"),
+    ("The downloaded file does not match its checksum", "Ladattu tiedosto ei vastaa tarkistussummaansa"),
 ];

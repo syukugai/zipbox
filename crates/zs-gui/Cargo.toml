@@ -12,6 +12,8 @@ zs-engine = { path = "../zs-engine" }
 gtk4 = { version = "0.9", features = ["v4_14"] }
 relm4 = "0.9"
 libc = "0.2"
+ureq = { version = "2", default-features = false, features = ["tls", "gzip"] }
+sha2 = "0.10"
 
 [[bin]]
 name = "zipbox"
