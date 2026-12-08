@@ -29,6 +29,8 @@ modules:
       - make -C CPP/7zip/Bundles/Alone2 -f makefile.gcc -j"${FLATPAK_BUILDER_N_JOBS:-1}"
       - install -d /app/lib/zipbox
       - install -m755 CPP/7zip/Bundles/Alone2/_o/7zz /app/lib/zipbox/7zz
+      - find . -name License.txt -exec install -Dm644 {} /app/share/licenses/7zip/License.txt \;
+      - find . -name unRarLicense.txt -exec install -Dm644 {} /app/share/licenses/7zip/unRarLicense.txt \;
     sources:
       - type: archive
         strip-components: 0
