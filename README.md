@@ -157,6 +157,17 @@ sudo apt remove zipbox
 tarball），`DEBVERSION=` 可覆盖版本号。包名 `zipbox` 带 `Conflicts/Replaces/
 Provides: 7zipshell`，可直接替换旧的 `7zipshell` 包。
 
+### 自建 APT 仓库
+
+```bash
+bash ci/deb-repo.sh                 # build-deb/repo
+REPO=~/public_html/zipbox bash ci/deb-repo.sh
+```
+
+需要 `reprepro` 或 `aptly`。脚本把 `dist/zipbox_*.deb` 加进 `stable`
+仓库；正式对外时请给 Release 文件签名，否则客户端要写
+`deb [trusted=yes] ...` 才能安装。
+
 发布时运行 `bash ci/checksums.sh` 生成 `dist/SHA256SUMS`，再运行
 `bash ci/sign.sh` 生成 `dist/SHA256SUMS.sig`，把两者与 `.deb` / `.snap`
 一起上传到 Gitee 发行版；更新器会先验证 Ed25519 签名，再核对包的
