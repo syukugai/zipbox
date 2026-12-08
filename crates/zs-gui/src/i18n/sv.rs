@@ -818,4 +818,6 @@ pub static SV: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "Det gick inte att läsa svaret: %1"),
     ("The release has no checksum for this package", "Utgåvan innehåller ingen kontrollsumma för detta paket"),
     ("The downloaded file does not match its checksum", "Den nedladdade filen stämmer inte med sin kontrollsumma"),
+    ("The release's checksum file is not signed", "Utgåvans kontrollsummefil är inte signerad"),
+    ("The checksum file signature is invalid", "Signaturen för kontrollsummefilen är ogiltig"),
 ];

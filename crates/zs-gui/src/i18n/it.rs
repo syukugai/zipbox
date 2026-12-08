@@ -821,4 +821,6 @@ pub static IT: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "Impossibile leggere la risposta: %1"),
     ("The release has no checksum for this package", "La versione non contiene un checksum per questo pacchetto"),
     ("The downloaded file does not match its checksum", "Il file scaricato non corrisponde al suo checksum"),
+    ("The release's checksum file is not signed", "Il file dei checksum della versione non è firmato"),
+    ("The checksum file signature is invalid", "La firma del file dei checksum non è valida"),
 ];

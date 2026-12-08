@@ -812,4 +812,6 @@ pub static VI: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "Không thể đọc phản hồi: %1"),
     ("The release has no checksum for this package", "Bản phát hành không có mã kiểm tra cho gói này"),
     ("The downloaded file does not match its checksum", "Tệp đã tải xuống không khớp với mã kiểm tra"),
+    ("The release's checksum file is not signed", "Tệp mã kiểm tra của bản phát hành chưa được ký"),
+    ("The checksum file signature is invalid", "Chữ ký của tệp mã kiểm tra không hợp lệ"),
 ];

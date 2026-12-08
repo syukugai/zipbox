@@ -815,4 +815,6 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "無法讀取伺服器回應：%1"),
     ("The release has no checksum for this package", "該發行版沒有此安裝包的校驗值"),
     ("The downloaded file does not match its checksum", "下載的檔案與其校驗值不一致"),
+    ("The release's checksum file is not signed", "該發行版的校驗值檔案沒有簽名"),
+    ("The checksum file signature is invalid", "校驗值檔案的簽名無效"),
 ];

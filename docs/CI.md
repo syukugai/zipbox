@@ -102,12 +102,19 @@ LIMIT_MS=1500 LIMIT_MB=200 bash ci/bench-gate.sh
 
 ```bash
 bash ci/checksums.sh          # 读取 dist/，写 dist/SHA256SUMS
+bash ci/sign.sh               # 写 dist/SHA256SUMS.sig
 ```
 
-把 `SHA256SUMS` 和 `.deb` / `.snap` / `.AppImage` 一起上传到 Gitee
-发行版。更新器会拉取 `SHA256SUMS`，按资产名找到对应哈希，下载后
-比较 SHA-256，不一致就拒绝安装。旧发行版没有该文件时仍允许下载；
-新发布应始终生成并上传。
+把 `SHA256SUMS`、`SHA256SUMS.sig` 和 `.deb` / `.snap` / `.AppImage`
+一起上传到 Gitee 发行版。更新器先验证 `SHA256SUMS` 的 Ed25519 签名，
+再按资产名找到对应哈希，下载后比较 SHA-256，不一致就拒绝安装。
+
+私钥默认在 `~/.config/zipbox/release-signing/ed25519.pem`，用
+`ZIPBOX_SIGNING_KEY` 可改；公钥内嵌在 `crates/zs-gui/src/update.rs`
+的 `RELEASE_KEYS`。私钥必须离线备份：丢失后旧版本无法验证新发行版；
+轮换时把新公钥加入 `RELEASE_KEYS`，先用旧私钥签一次，再换新私钥。
+
+旧发行版没有 `SHA256SUMS` 时仍允许下载；新发布应始终生成并上传。
 
 ## Gitee Go
 

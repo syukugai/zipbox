@@ -821,4 +821,6 @@ pub static NL: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "Het antwoord kon niet worden gelezen: %1"),
     ("The release has no checksum for this package", "De release bevat geen controlesom voor dit pakket"),
     ("The downloaded file does not match its checksum", "Het gedownloade bestand komt niet overeen met de controlesom"),
+    ("The release's checksum file is not signed", "Het controlesombestand van de release is niet ondertekend"),
+    ("The checksum file signature is invalid", "De handtekening van het controlesombestand is ongeldig"),
 ];

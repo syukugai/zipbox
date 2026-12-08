@@ -821,4 +821,6 @@ pub static KO: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "응답을 읽을 수 없습니다: %1"),
     ("The release has no checksum for this package", "이 릴리스에는 이 패키지의 체크섬이 없습니다"),
     ("The downloaded file does not match its checksum", "다운로드한 파일이 체크섬과 일치하지 않습니다"),
+    ("The release's checksum file is not signed", "릴리스의 체크섬 파일이 서명되지 않았습니다"),
+    ("The checksum file signature is invalid", "체크섬 파일 서명이 유효하지 않습니다"),
 ];

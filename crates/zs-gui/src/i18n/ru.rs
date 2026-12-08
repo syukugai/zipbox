@@ -821,4 +821,6 @@ pub static RU: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "Не удалось прочитать ответ: %1"),
     ("The release has no checksum for this package", "В выпуске нет контрольной суммы для этого пакета"),
     ("The downloaded file does not match its checksum", "Загруженный файл не соответствует контрольной сумме"),
+    ("The release's checksum file is not signed", "Файл контрольных сумм выпуска не подписан"),
+    ("The checksum file signature is invalid", "Подпись файла контрольных сумм недействительна"),
 ];

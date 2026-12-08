@@ -821,4 +821,6 @@ pub static JA: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "応答を読み取れませんでした: %1"),
     ("The release has no checksum for this package", "このリリースにはこのパッケージのチェックサムがありません"),
     ("The downloaded file does not match its checksum", "ダウンロードしたファイルがチェックサムと一致しません"),
+    ("The release's checksum file is not signed", "リリースのチェックサムファイルが署名されていません"),
+    ("The checksum file signature is invalid", "チェックサムファイルの署名が無効です"),
 ];

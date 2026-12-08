@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 
+use ed25519_dalek::{Signature, VerifyingKey};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
@@ -28,6 +29,11 @@ use crate::i18n::{current, format as tr_format, t, Language};
 
 /// The public API entry of the newest release.
 pub const API: &str = "https://gitee.com/api/v5/repos/syukugai/zipbox/releases/latest";
+
+/// Ed25519 public keys that may sign `SHA256SUMS`.  More than one is
+/// kept so a key can be rotated: the new release is signed with the old
+/// key and carries the next public key in its binary.
+const RELEASE_KEYS: &[&str] = &["7772e5d526098e645a149eabb4559cada33c1f4f8ba52404ad489bbbf5f21aac"];
 
 /// The project page; the releases hang off it.
 pub const PROJECT: &str = "https://gitee.com/syukugai/zipbox";
@@ -226,12 +232,19 @@ fn agent_with_timeout(seconds: u64) -> ureq::Agent {
     builder.build()
 }
 
-/// Reads a URL into a string.
-fn http_get(url: &str) -> Result<String, String> {
+/// Reads a URL into bytes.
+fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
     match agent().get(url).call() {
-        Ok(response) => response
-            .into_string()
-            .map_err(|error| tr_format("Could not read the answer: %1", &[&error.to_string()])),
+        Ok(response) => {
+            let mut bytes = Vec::new();
+            response
+                .into_reader()
+                .read_to_end(&mut bytes)
+                .map_err(|error| {
+                    tr_format("Could not read the answer: %1", &[&error.to_string()])
+                })?;
+            Ok(bytes)
+        }
         Err(ureq::Error::Status(code, _)) => Err(tr_format(
             "The update server answered with %1",
             &[&code.to_string()],
@@ -241,6 +254,45 @@ fn http_get(url: &str) -> Result<String, String> {
             &[&error.to_string()],
         )),
     }
+}
+
+/// Reads a URL into a string.
+fn http_get(url: &str) -> Result<String, String> {
+    let bytes = http_get_bytes(url)?;
+    String::from_utf8(bytes)
+        .map_err(|error| tr_format("Could not read the answer: %1", &[&error.to_string()]))
+}
+
+/// True when `signature` is a valid Ed25519 signature of `table` by one
+/// of `keys` (32-byte public keys written as hex).
+fn verify_signature(table: &[u8], signature: &[u8], keys: &[&str]) -> bool {
+    let Ok(signature) = Signature::from_slice(signature) else {
+        return false;
+    };
+    for key in keys {
+        let Some(bytes) = decode_key(key) else {
+            continue;
+        };
+        let Ok(key) = VerifyingKey::from_bytes(&bytes) else {
+            continue;
+        };
+        if key.verify_strict(table, &signature).is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+fn decode_key(text: &str) -> Option<[u8; 32]> {
+    if text.len() != 64 {
+        return None;
+    }
+    let mut bytes = [0u8; 32];
+    for (index, pair) in text.as_bytes().chunks(2).enumerate() {
+        let pair = std::str::from_utf8(pair).ok()?;
+        bytes[index] = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(bytes)
 }
 
 /// Downloads one asset into the update folder and returns its SHA-256.
@@ -445,10 +497,22 @@ fn install_release(
     target: &Path,
     version: &str,
     sums: Option<&Asset>,
+    signature: Option<&Asset>,
 ) -> Result<Outcome, String> {
     let digest = download(asset, target)?;
     if let Some(sums) = sums {
-        let table = http_get(&sums.url)?;
+        let table = http_get_bytes(&sums.url)?;
+        let Some(signature) = signature else {
+            let _ = std::fs::remove_file(target);
+            return Err(t("The release's checksum file is not signed").to_string());
+        };
+        let signature_bytes = http_get_bytes(&signature.url)?;
+        if !verify_signature(&table, &signature_bytes, RELEASE_KEYS) {
+            let _ = std::fs::remove_file(target);
+            return Err(t("The checksum file signature is invalid").to_string());
+        }
+        let table = String::from_utf8(table)
+            .map_err(|error| tr_format("Could not read the answer: %1", &[&error.to_string()]))?;
         let expected = checksum_for(&table, &asset.name)
             .ok_or_else(|| t("The release has no checksum for this package").to_string())?;
         if !digest.eq_ignore_ascii_case(&expected) {
@@ -1158,6 +1222,11 @@ fn start_install(widgets: &Rc<Widgets>) {
                 || candidate.name.eq_ignore_ascii_case("SHA256SUMS.txt")
         })
         .cloned();
+    let signature = release
+        .assets
+        .iter()
+        .find(|candidate| candidate.name.eq_ignore_ascii_case("SHA256SUMS.sig"))
+        .cloned();
 
     widgets.install.set_sensitive(false);
     widgets.check_again.set_sensitive(false);
@@ -1166,7 +1235,7 @@ fn start_install(widgets: &Rc<Widgets>) {
 
     let answer = widgets.clone();
     watch(
-        move || install_release(&asset, &target, &version, sums.as_ref()),
+        move || install_release(&asset, &target, &version, sums.as_ref(), signature.as_ref()),
         move |result| {
             answer.spinner.stop();
             answer.check_again.set_sensitive(true);
@@ -1610,10 +1679,43 @@ mod tests {
             name: "SHA256SUMS".to_string(),
             url: format!("http://{address}/sums"),
         };
-        let result = install_release(&asset, &base.join("package.deb"), "2.4.0", Some(&sums));
+        let result = install_release(
+            &asset,
+            &base.join("package.deb"),
+            "2.4.0",
+            Some(&sums),
+            None,
+        );
         assert!(result.is_err());
         assert!(!base.join("package.deb").is_file());
         server.join().unwrap();
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn signature_verification_uses_the_public_key() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let public = signing.verifying_key().to_bytes();
+        let hex: String = public.iter().map(|byte| format!("{byte:02x}")).collect();
+        let signature = signing.sign(b"the table").to_bytes();
+        assert!(verify_signature(b"the table", &signature, &[&hex]));
+        assert!(!verify_signature(b"another table", &signature, &[&hex]));
+    }
+
+    #[test]
+    fn the_embedded_key_is_valid_hex() {
+        assert!(decode_key(RELEASE_KEYS[0]).is_some());
+    }
+
+    #[test]
+    fn the_embedded_key_verifies_a_known_signature() {
+        let signature = "d951278a0f4af7447a45286ccd69454e9da0b4885d4a46482f8ad0e39d6cb31fd85aa2f3c1f97b6e4972d3ba47358edf25d09d702b6d1fabcf0c6b8e4126180f";
+        let bytes: Vec<u8> = (0..signature.len())
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&signature[index..index + 2], 16).unwrap())
+            .collect();
+        assert!(verify_signature(b"test table\n", &bytes, RELEASE_KEYS));
     }
 }

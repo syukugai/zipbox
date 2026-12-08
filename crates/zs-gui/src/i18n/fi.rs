@@ -812,4 +812,6 @@ pub static FI: &[(&str, &str)] = &[
     ("Could not read the answer: %1", "Vastausta ei voitu lukea: %1"),
     ("The release has no checksum for this package", "Julkaisussa ei ole tämän paketin tarkistussummaa"),
     ("The downloaded file does not match its checksum", "Ladattu tiedosto ei vastaa tarkistussummaansa"),
+    ("The release's checksum file is not signed", "Julkaisun tarkistussummatedostoa ei ole allekirjoitettu"),
+    ("The checksum file signature is invalid", "Tarkistussummatedoston allekirjoitus on virheellinen"),
 ];

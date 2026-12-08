@@ -155,9 +155,12 @@ sudo apt remove zipbox
 tarball），`DEBVERSION=` 可覆盖版本号。包名 `zipbox` 带 `Conflicts/Replaces/
 Provides: 7zipshell`，可直接替换旧的 `7zipshell` 包。
 
-发布时运行 `bash ci/checksums.sh` 生成 `dist/SHA256SUMS`，与 `.deb` / `.snap`
-一起上传到 Gitee 发行版；更新器会下载它并核对包的 SHA-256。旧发行版没有
-`SHA256SUMS` 时仍可下载，新发布应始终带上。
+发布时运行 `bash ci/checksums.sh` 生成 `dist/SHA256SUMS`，再运行
+`bash ci/sign.sh` 生成 `dist/SHA256SUMS.sig`，把两者与 `.deb` / `.snap`
+一起上传到 Gitee 发行版；更新器会先验证 Ed25519 签名，再核对包的
+SHA-256。旧发行版没有 `SHA256SUMS` 时仍可下载，新发布应始终带上。
+签名私钥默认在 `~/.config/zipbox/release-signing/ed25519.pem`，务必离线
+备份；公钥内嵌在 `crates/zs-gui/src/update.rs` 的 `RELEASE_KEYS`。
 
 安装内容：
 
