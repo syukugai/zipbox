@@ -62,7 +62,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 |---|---|---|---|
 | Open | Enter | 列表光标行激活（目录进入、归档打开） | ◐ 打开的是光标行，不是全部选中项 |
 | Open Inside / `*` / `#` | Ctrl+PgDn | Open Inside 已做；`*`/`#` 不在菜单中 | ◐ |
-| Open Outside | Shift+Enter | 菜单中隐藏 | ❌ |
+| Open Outside | Shift+Enter | `File ▸ Open Outside`：本地文件/文件夹交给桌面；压缩包条目提示先解压 | ◐ |
 | View | F3 | 内置文本查看器（>256KB 截断并提示；归档内先解到临时目录） | ◐ 无十六进制 |
 | Edit | F4 | 用系统默认程序打开；归档内提示先解压 | ◐ 保存后不写回归档 |
 | Rename | F2 | 本地 fs::rename；归档 `7z rn`（按最后一段替换） | ✅ |

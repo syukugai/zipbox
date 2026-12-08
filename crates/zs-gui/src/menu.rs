@@ -670,6 +670,7 @@ pub fn menus() -> Menus {
         &[
             item(&t("Open"), "open"),
             item(&t("Open Inside"), "open-inside"),
+            item(&t("Open Outside"), "open-outside"),
         ],
     );
     section(

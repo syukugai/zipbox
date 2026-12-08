@@ -482,6 +482,7 @@ impl Component for AppModel {
 
             Msg::Command(command) => match command {
                 Command::Open => sender.input(Msg::OpenSelected),
+                Command::OpenOutside => sender.input(Msg::OpenOutside),
                 Command::OpenInside => {
                     let panel = self.active();
                     if panel.is_archive() {
@@ -1350,6 +1351,26 @@ impl Component for AppModel {
                     ops::combine(&first, &output)
                 });
                 self.set_status(t("Combining..."));
+            }
+
+            Msg::OpenOutside => {
+                let panel = self.active();
+                if panel.is_archive() {
+                    let name = panel.focused.clone().unwrap_or_default();
+                    self.set_status(tr_format("Use Extract to unpack %1", &[&name]));
+                    return;
+                }
+                let Some(name) = panel.focused.clone() else {
+                    return;
+                };
+                let path = panel.folder.join(&name);
+                let uri = format!("file://{}", path.display());
+                if let Err(error) = gtk4::gio::AppInfo::launch_default_for_uri(
+                    &uri,
+                    None::<&gtk4::gio::AppLaunchContext>,
+                ) {
+                    self.set_status(error.to_string());
+                }
             }
 
             Msg::Crc { method } => {

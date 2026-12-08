@@ -411,6 +411,8 @@ pub enum Msg {
     Crc {
         method: String,
     },
+    /// File ▸ Open Outside: hand a local file or folder to the desktop.
+    OpenOutside,
     RenameTo(String),
     CopyTo(PathBuf),
     MoveTo(PathBuf),
