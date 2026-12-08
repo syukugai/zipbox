@@ -802,4 +802,11 @@ pub static RU: &[(&str, &str)] = &[
     ("Nested archives are read-only", "Вложенные архивы доступны только для чтения"),
     ("Select the files to hash first.", "Сначала выберите файлы для вычисления хеша."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC для записей архива пока не поддерживается.\nСначала извлеките файл."),
+    ("Cut", "Вырезать"),
+    ("Paste", "Вставить"),
+    ("Copied %1 item(s) to the clipboard.", "Скопировано %1 элемент(ов) в буфер обмена."),
+    ("Cut %1 item(s) to the clipboard.", "Вырезано %1 элемент(ов) в буфер обмена."),
+    ("Cut is only supported between folders.", "Вырезание поддерживается только между папками."),
+    ("Copying...", "Копирование..."),
+    ("Moving...", "Перемещение..."),
 ];

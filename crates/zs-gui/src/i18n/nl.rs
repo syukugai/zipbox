@@ -802,4 +802,11 @@ pub static NL: &[(&str, &str)] = &[
     ("Nested archives are read-only", "Geneste archieven zijn alleen-lezen"),
     ("Select the files to hash first.", "Selecteer eerst de bestanden waarvan u de hash wilt berekenen."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC van archiefvermeldingen wordt nog niet ondersteund.\nPak het bestand eerst uit."),
+    ("Cut", "Knippen"),
+    ("Paste", "Plakken"),
+    ("Copied %1 item(s) to the clipboard.", "%1 item(s) naar het klembord gekopieerd."),
+    ("Cut %1 item(s) to the clipboard.", "%1 item(s) naar het klembord geknipt."),
+    ("Cut is only supported between folders.", "Knippen wordt alleen tussen mappen ondersteund."),
+    ("Copying...", "Kopiëren..."),
+    ("Moving...", "Verplaatsen..."),
 ];

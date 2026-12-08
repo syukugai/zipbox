@@ -413,6 +413,12 @@ pub enum Msg {
     },
     /// File ▸ Open Outside: hand a local file or folder to the desktop.
     OpenOutside,
+    /// Edit ▸ Copy (cut = false) or Cut (cut = true).
+    ClipCopy {
+        cut: bool,
+    },
+    /// Edit ▸ Paste.
+    ClipPaste,
     RenameTo(String),
     CopyTo(PathBuf),
     MoveTo(PathBuf),
@@ -587,6 +593,8 @@ pub struct AppModel {
     /// The last row activation, to ignore the second click of a double
     /// click after the view has already moved.
     last_activate: Option<(std::time::Instant, Side, String)>,
+    /// Edit ▸ Cut/Copy/Paste: real files or archive entries.
+    clipboard: Option<(Vec<DropItem>, bool)>,
     /// The editor F4 opens files with; empty = the default application.
     editor: String,
     /// Where 7-Zip keeps the temporary files of an update.

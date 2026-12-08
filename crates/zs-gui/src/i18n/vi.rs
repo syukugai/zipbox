@@ -793,4 +793,11 @@ pub static VI: &[(&str, &str)] = &[
     ("Nested archives are read-only", "Các kho lưu trữ lồng nhau chỉ được đọc"),
     ("Select the files to hash first.", "Trước tiên hãy chọn các tệp cần tính mã băm."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC cho mục trong kho lưu trữ chưa được hỗ trợ.\nHãy giải nén tệp trước."),
+    ("Cut", "Cắt"),
+    ("Paste", "Dán"),
+    ("Copied %1 item(s) to the clipboard.", "Đã sao chép %1 mục vào bộ nhớ tạm."),
+    ("Cut %1 item(s) to the clipboard.", "Đã cắt %1 mục vào bộ nhớ tạm."),
+    ("Cut is only supported between folders.", "Chỉ hỗ trợ cắt giữa các thư mục."),
+    ("Copying...", "Đang sao chép..."),
+    ("Moving...", "Đang di chuyển..."),
 ];

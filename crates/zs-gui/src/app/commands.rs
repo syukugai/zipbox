@@ -48,6 +48,7 @@ impl Component for AppModel {
             benchmark: None,
             started: None,
             last_activate: None,
+            clipboard: None,
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
@@ -483,6 +484,9 @@ impl Component for AppModel {
             Msg::Command(command) => match command {
                 Command::Open => sender.input(Msg::OpenSelected),
                 Command::OpenOutside => sender.input(Msg::OpenOutside),
+                Command::ClipCopy => sender.input(Msg::ClipCopy { cut: false }),
+                Command::ClipCut => sender.input(Msg::ClipCopy { cut: true }),
+                Command::ClipPaste => sender.input(Msg::ClipPaste),
                 Command::OpenInside => {
                     let panel = self.active();
                     if panel.is_archive() {
@@ -1351,6 +1355,92 @@ impl Component for AppModel {
                     ops::combine(&first, &output)
                 });
                 self.set_status(t("Combining..."));
+            }
+
+            Msg::ClipCopy { cut } => {
+                let panel = self.active();
+                let names: Vec<String> = if panel.selected.is_empty() {
+                    panel.focused.iter().cloned().collect()
+                } else {
+                    panel.selected.clone()
+                };
+                let items: Vec<DropItem> = if panel.is_archive() {
+                    let archive = panel.archive.clone().expect("an archive panel has one");
+                    names
+                        .iter()
+                        .filter_map(|name| {
+                            panel.rows.iter().find(|row| &row.name == name).map(|row| {
+                                DropItem::Entry {
+                                    archive: archive.clone(),
+                                    entry: row.path.display().to_string(),
+                                }
+                            })
+                        })
+                        .collect()
+                } else {
+                    names
+                        .iter()
+                        .filter(|name| name.as_str() != "..")
+                        .map(|name| DropItem::File(panel.folder.join(name)))
+                        .collect()
+                };
+                if items.is_empty() {
+                    self.set_status(t("Select the files to copy first."));
+                    return;
+                }
+                if cut && panel.is_archive() {
+                    self.set_status(t("Cut is only supported between folders."));
+                    return;
+                }
+                let count = items.len().to_string();
+                self.clipboard = Some((items, cut));
+                self.set_status(if cut {
+                    tr_format("Cut %1 item(s) to the clipboard.", &[&count])
+                } else {
+                    tr_format("Copied %1 item(s) to the clipboard.", &[&count])
+                });
+            }
+
+            Msg::ClipPaste => {
+                let Some((items, cut)) = self.clipboard.clone() else {
+                    return;
+                };
+                if items.is_empty() {
+                    return;
+                }
+                let side = self.active;
+                if cut {
+                    let panel = self.panel(side);
+                    if panel.is_archive() {
+                        self.set_status(t("Cut is only supported between folders."));
+                        return;
+                    }
+                    let files: Vec<PathBuf> = items
+                        .iter()
+                        .filter_map(|item| match item {
+                            DropItem::File(path) => Some(path.clone()),
+                            DropItem::Entry { .. } => None,
+                        })
+                        .collect();
+                    if files.len() != items.len() {
+                        self.set_status(t("Cut is only supported between folders."));
+                        return;
+                    }
+                    let folder = panel.folder.clone();
+                    let changed = vec![folder.clone()];
+                    self.set_status(t("Moving..."));
+                    self.cancel = Some(jobs::local(
+                        notifier(&sender),
+                        &t("Moving..."),
+                        changed,
+                        move || ops::move_items(&files, &folder),
+                    ));
+                    self.clipboard = None;
+                    return;
+                }
+                // Paste without cut is the drop path: it already handles
+                // folders, archives, extraction and the nested refusal.
+                sender.input(Msg::Dropped { side, items });
             }
 
             Msg::OpenOutside => {

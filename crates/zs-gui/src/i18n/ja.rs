@@ -802,4 +802,11 @@ pub static JA: &[(&str, &str)] = &[
     ("Nested archives are read-only", "ネストされたアーカイブは読み取り専用です"),
     ("Select the files to hash first.", "先にハッシュを計算するファイルを選択してください。"),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "アーカイブ内の項目の CRC はまだ未対応です。\n先にファイルを展開してください。"),
+    ("Cut", "切り取り"),
+    ("Paste", "貼り付け"),
+    ("Copied %1 item(s) to the clipboard.", "%1 個の項目をクリップボードにコピーしました。"),
+    ("Cut %1 item(s) to the clipboard.", "%1 個の項目をクリップボードに切り取りました。"),
+    ("Cut is only supported between folders.", "切り取りはフォルダー間でのみ対応しています。"),
+    ("Copying...", "コピー中..."),
+    ("Moving...", "移動中..."),
 ];

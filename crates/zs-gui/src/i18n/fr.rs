@@ -802,4 +802,11 @@ pub static FR: &[(&str, &str)] = &[
     ("Nested archives are read-only", "Les archives imbriquées sont en lecture seule"),
     ("Select the files to hash first.", "Sélectionnez d'abord les fichiers à hacher."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "Le CRC des entrées d'archive n'est pas encore pris en charge.\nExtrayez d'abord le fichier."),
+    ("Cut", "Couper"),
+    ("Paste", "Coller"),
+    ("Copied %1 item(s) to the clipboard.", "%1 élément(s) copié(s) dans le presse-papiers."),
+    ("Cut %1 item(s) to the clipboard.", "%1 élément(s) coupé(s) dans le presse-papiers."),
+    ("Cut is only supported between folders.", "Le couper n'est pris en charge qu'entre dossiers."),
+    ("Copying...", "Copie..."),
+    ("Moving...", "Déplacement..."),
 ];

@@ -799,4 +799,11 @@ pub static DE: &[(&str, &str)] = &[
     ("Nested archives are read-only", "Verschachtelte Archive sind schreibgeschützt"),
     ("Select the files to hash first.", "Wählen Sie zuerst die zu hashenden Dateien aus."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC für Archiv-Einträge wird noch nicht unterstützt.\nEntpacken Sie die Datei zuerst."),
+    ("Cut", "Ausschneiden"),
+    ("Paste", "Einfügen"),
+    ("Copied %1 item(s) to the clipboard.", "Kopiert: %1 Element(e) in die Zwischenablage."),
+    ("Cut %1 item(s) to the clipboard.", "Ausgeschnitten: %1 Element(e) in die Zwischenablage."),
+    ("Cut is only supported between folders.", "Ausschneiden wird nur zwischen Ordnern unterstützt."),
+    ("Copying...", "Kopieren..."),
+    ("Moving...", "Verschieben..."),
 ];

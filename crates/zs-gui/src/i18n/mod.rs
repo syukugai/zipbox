@@ -809,6 +809,13 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Nested archives are read-only", "嵌套压缩包为只读"),
     ("Select the files to hash first.", "请先选择要计算校验值的文件。"),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "暂不支持计算压缩包内条目的 CRC。\n请先解压该文件。"),
+    ("Cut", "剪切"),
+    ("Paste", "粘贴"),
+    ("Copied %1 item(s) to the clipboard.", "已复制 %1 个项目到剪贴板。"),
+    ("Cut %1 item(s) to the clipboard.", "已剪切 %1 个项目到剪贴板。"),
+    ("Cut is only supported between folders.", "仅支持在文件夹之间剪切。"),
+    ("Copying...", "正在复制..."),
+    ("Moving...", "正在移动..."),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

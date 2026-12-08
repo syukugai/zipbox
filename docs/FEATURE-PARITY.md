@@ -26,7 +26,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 |---|---|---|
 | 窗口骨架 | ✅ | 菜单栏 6 项、两套工具栏、每面板路径栏+历史下拉+4 段状态栏、F9 单双面板、查看 ▸ 路径栏开关 |
 | 菜单体系 | ◐ | 六菜单条目/顺序/分隔符与 resource.rc 一致；未实现的命令不出现在菜单中；File 菜单尚不随选中动态使能全部条目 |
-| 快捷键 | ◐ | F1/F2(F7)/F9/Tab/Enter/Backspace/Del/Ctrl+A/Ctrl+PgUp/Ctrl+PgDn/Ctrl+R/Ctrl+W/Alt+F1/F2/Alt+Up/Alt+←→/Alt+0..9/Alt+Shift+0..9、Ctrl+1..4、Ctrl+F3..F7、Num±/Num* 生效；Insert 与 Ctrl+X/C/V 未绑 |
+| 快捷键 | ◐ | F1/F2(F7)/F9/Tab/Enter/Backspace/Del/Ctrl+A/Ctrl+PgUp/Ctrl+PgDn/Ctrl+R/Ctrl+W/Alt+F1/F2/Alt+Up/Alt+←→/Alt+0..9/Alt+Shift+0..9、Ctrl+1..4、Ctrl+F3..F7、Num±/Num*、Ctrl+C/X/V、Ctrl+Insert、Shift+Insert 生效；单独 Insert 仍未绑 |
 | 文件操作 | ✅ | 打开/解压/压缩/删除（本地进回收站，Shift+Del 永久；归档内 `d`）/重命名（本地+归档 `rn`）/复制/移动/新建文件夹/新建文件/链接/拆分/合并/测试 |
 | 列表体验 | ◐ | 视图（大图标/小图标/列表/详细信息，Ctrl+1..4）、排序（列头点击 + 菜单 + Ctrl+F3..F7）、选择命令（全选/取消/反选/掩码/按类型 + 小键盘）、时间戳精度（日/分/秒/100ns/ns + UTC）、扁平视图、自动刷新；列表与详细信息无图标 |
 | 归档导航 | ◐ | 可进入归档、进入子目录、Open Inside；无嵌套归档、无多卷识别 |
@@ -119,9 +119,9 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | F7 | 新建文件夹 | 有 | ✅ |
 | F8 | （无） | 空出（旧的“测试”绑定已移除） | ✅ |
 | Delete / Shift+Delete | 删除 / 永久删除 | 本地进回收站 / 直接删；归档内 `7z d` | ✅ |
-| Insert / Ctrl+Insert / Shift+Insert | 切换选择 / 复制 / 粘贴 | 无 | ❌ |
+| Insert / Ctrl+Insert / Shift+Insert | 切换选择 / 复制 / 粘贴 | Ctrl+Insert、Shift+Insert 已绑；单独 Insert 未绑 | ◐ |
 | Ctrl+A | 全选 | 有 | ✅ |
-| Ctrl+X / C / V | 归档内剪切复制粘贴 | 无 | ❌ |
+| Ctrl+X / C / V | 归档内剪切复制粘贴 | 本地↔本地复制/剪切、归档→本地解压、本地→归档添加；归档↔归档拒绝 | ◐ |
 | Ctrl+N | 新建文件 | 有 | ✅ |
 | Ctrl+R / Ctrl+W | 刷新 / 关闭 | 有 | ✅ |
 | Ctrl+1..4 / Ctrl+F3..F7 | 视图/排序 | 有（`menu.rs` 的 ACCELS 与 KEY_ACTIONS） | ✅ |

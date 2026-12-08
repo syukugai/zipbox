@@ -802,4 +802,11 @@ pub static KO: &[(&str, &str)] = &[
     ("Nested archives are read-only", "중첩된 압축 파일은 읽기 전용입니다"),
     ("Select the files to hash first.", "먼저 해시를 계산할 파일을 선택하십시오."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "압축 파일 항목의 CRC는 아직 지원되지 않습니다.\n먼저 파일을 추출하십시오."),
+    ("Cut", "잘라내기"),
+    ("Paste", "붙여넣기"),
+    ("Copied %1 item(s) to the clipboard.", "%1개 항목을 클립보드로 복사했습니다."),
+    ("Cut %1 item(s) to the clipboard.", "%1개 항목을 클립보드로 잘라냈습니다."),
+    ("Cut is only supported between folders.", "잘라내기는 폴더 간에만 지원됩니다."),
+    ("Copying...", "복사 중..."),
+    ("Moving...", "이동 중..."),
 ];

@@ -793,4 +793,11 @@ pub static FI: &[(&str, &str)] = &[
     ("Nested archives are read-only", "Sisäkkäiset arkistot ovat vain luku -tilassa"),
     ("Select the files to hash first.", "Valitse ensin tiedostot, joiden tiiviste lasketaan."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "Arkiston merkintöjen CRC ei ole vielä tuettu.\nPura tiedosto ensin."),
+    ("Cut", "Leikkaa"),
+    ("Paste", "Liitä"),
+    ("Copied %1 item(s) to the clipboard.", "Kopioitu %1 kohde(tta) leikepöydälle."),
+    ("Cut %1 item(s) to the clipboard.", "Leikattu %1 kohde(tta) leikepöydälle."),
+    ("Cut is only supported between folders.", "Leikkaaminen on tuettu vain kansioiden välillä."),
+    ("Copying...", "Kopioidaan..."),
+    ("Moving...", "Siirretään..."),
 ];

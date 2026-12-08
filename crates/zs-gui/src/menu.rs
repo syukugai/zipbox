@@ -38,6 +38,9 @@ pub enum Command {
     AltStreams,
     Quit,
     // Edit
+    ClipCopy,
+    ClipCut,
+    ClipPaste,
     SelectAll,
     SelectNone,
     Invert,
@@ -197,6 +200,9 @@ impl Command {
             Command::Link => "link",
             Command::AltStreams => "alt-streams",
             Command::Quit => "quit",
+            Command::ClipCopy => "clip-copy",
+            Command::ClipCut => "clip-cut",
+            Command::ClipPaste => "clip-paste",
             Command::SelectAll => "select-all",
             Command::SelectNone => "select-none",
             Command::Invert => "invert",
@@ -310,6 +316,9 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("split", Command::Split),
     ("combine", Command::Combine),
     ("properties", Command::Properties),
+    ("clip-copy", Command::ClipCopy),
+    ("clip-cut", Command::ClipCut),
+    ("clip-paste", Command::ClipPaste),
     ("comment", Command::Comment),
     ("crc32", Command::Crc("CRC32")),
     ("crc64", Command::Crc("CRC64")),
@@ -480,6 +489,9 @@ pub const MENU_KEYS: &[(&str, &str)] = &[
     ("new-file", "<Control>n"),
     ("quit", "<Control>w"),
     // Edit
+    ("clip-copy", "<Control>c"),
+    ("clip-cut", "<Control>x"),
+    ("clip-paste", "<Control>v"),
     ("select-all", "<Control>a"),
     // View
     ("view-large", "<Control>1"),
@@ -743,6 +755,14 @@ pub fn menus() -> Menus {
     section(
         &edit,
         &[
+            item(&t("Cut"), "clip-cut"),
+            item(&t("Copy"), "clip-copy"),
+            item(&t("Paste"), "clip-paste"),
+        ],
+    );
+    section(
+        &edit,
+        &[
             item(&t("Select All"), "select-all"),
             item(&t("Deselect All"), "select-none"),
             item(&t("Invert Selection"), "invert"),
@@ -978,6 +998,9 @@ pub const ACCELS: &[(&str, &[&str])] = &[
     ("win.focus-active", &["<Control>l"]),
     ("win.new-file", &["<Control>n"]),
     ("win.properties", &["<Alt>Return"]),
+    ("win.clip-copy", &["<Control>c", "<Control>Insert"]),
+    ("win.clip-cut", &["<Control>x"]),
+    ("win.clip-paste", &["<Control>v", "<Shift>Insert"]),
     ("win.quit", &["<Control>w"]),
     ("win.history", &["<Alt>F12"]),
     ("win.focus-left", &["<Alt>F1"]),

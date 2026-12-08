@@ -796,4 +796,11 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("Nested archives are read-only", "嵌套壓縮包為唯讀"),
     ("Select the files to hash first.", "請先選擇要計算校驗值的檔案。"),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "暫不支援計算壓縮包內項目的 CRC。\n請先解壓該檔案。"),
+    ("Cut", "剪下"),
+    ("Paste", "貼上"),
+    ("Copied %1 item(s) to the clipboard.", "已複製 %1 個項目到剪貼簿。"),
+    ("Cut %1 item(s) to the clipboard.", "已剪下 %1 個項目到剪貼簿。"),
+    ("Cut is only supported between folders.", "僅支援在資料夾之間剪下。"),
+    ("Copying...", "正在複製..."),
+    ("Moving...", "正在移動..."),
 ];

@@ -799,4 +799,11 @@ pub static SV: &[(&str, &str)] = &[
     ("Nested archives are read-only", "Kapslade arkiv är skrivskyddade"),
     ("Select the files to hash first.", "Välj först filerna som ska hashas."),
     ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC för arkivposter stöds ännu inte.\nPacka upp filen först."),
+    ("Cut", "Klipp ut"),
+    ("Paste", "Klistra in"),
+    ("Copied %1 item(s) to the clipboard.", "%1 objekt har kopierats till urklipp."),
+    ("Cut %1 item(s) to the clipboard.", "%1 objekt har klippts ut till urklipp."),
+    ("Cut is only supported between folders.", "Klipp ut stöds bara mellan mappar."),
+    ("Copying...", "Kopierar..."),
+    ("Moving...", "Flyttar..."),
 ];
