@@ -50,25 +50,26 @@ pub enum Language {
 }
 
 impl Language {
-    /// Every language, in menu order: English language name A-Z.
+    /// Every language, in menu order: English first, then the others by
+    /// their displayed name.
     pub const ALL: [Language; 17] = [
+        Language::En,
+        Language::De,
+        Language::Es,
+        Language::Fr,
+        Language::It,
+        Language::Nl,
+        Language::Pl,
+        Language::Pt,
+        Language::Fi,
+        Language::Sv,
+        Language::Vi,
+        Language::Ru,
+        Language::Ja,
+        Language::Ko,
         Language::ZhCn,
         Language::ZhHk,
         Language::ZhTw,
-        Language::Nl,
-        Language::En,
-        Language::Fi,
-        Language::Fr,
-        Language::De,
-        Language::It,
-        Language::Ja,
-        Language::Ko,
-        Language::Pl,
-        Language::Pt,
-        Language::Ru,
-        Language::Es,
-        Language::Sv,
-        Language::Vi,
     ];
 
     /// The code stored in the settings and understood by `ZS_LANG`.
@@ -1015,6 +1016,33 @@ mod tests {
     fn the_locale_decides_when_nothing_is_set() {
         assert_eq!(pick(None, "", "zh_CN"), "zh_CN");
         assert_eq!(pick(None, "", ""), "en");
+    }
+
+    #[test]
+    fn english_is_first_and_the_rest_follow_the_displayed_name() {
+        assert_eq!(Language::ALL[0], Language::En);
+        let labels: Vec<&str> = Language::ALL[1..].iter().map(|l| l.label()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Deutsch",
+                "Español",
+                "Français",
+                "Italiano",
+                "Nederlands",
+                "Polski",
+                "Português",
+                "Suomi",
+                "Svenska",
+                "Tiếng Việt",
+                "Русский",
+                "日本語",
+                "한국어",
+                "简体中文",
+                "繁體中文（香港）",
+                "繁體中文（台灣）",
+            ]
+        );
     }
 
     #[test]

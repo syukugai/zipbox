@@ -17,9 +17,10 @@ description: |
     - Password protected archives, encryption and volume splitting
     - Favorites, history, flat view, wildcard selection
     - Benchmark and temporary-file cleanup
-    - Seventeen interface languages: Chinese (Simplified, Hong Kong and
-      Taiwan), Dutch, English, Finnish, French, German, Italian, Japanese,
-      Korean, Polish, Portuguese, Russian, Spanish, Swedish and Vietnamese
+    - Seventeen interface languages: English, German, Spanish, French,
+      Italian, Dutch, Polish, Portuguese, Finnish, Swedish, Vietnamese,
+      Russian, Japanese, Korean and Chinese (Simplified, Hong Kong and
+      Taiwan)
 
   Notes on the sandbox: this snap can read and write your home folder and,
   after `snap connect zipbox:removable-media`, external drives. System
