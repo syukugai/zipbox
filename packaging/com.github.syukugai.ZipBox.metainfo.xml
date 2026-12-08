@@ -21,7 +21,7 @@
       <li>Password protection, encryption and splitting into volumes</li>
       <li>Test and repair damaged archives</li>
       <li>Favorites, history, flat view and wildcard selection</li>
-      <li>English, Simplified and Traditional Chinese, French, German, Spanish, Russian, Japanese, Korean, Polish, Portuguese and Dutch interface</li>
+      <li>English, German, Spanish, French, Italian, Dutch, Polish, Portuguese, Finnish, Swedish, Vietnamese, Russian, Japanese, Korean and Simplified/Traditional Chinese interface</li>
     </ul>
     <p xml:lang="zh_CN">
       zipbox 是参照 Windows 版 7-Zip 文件管理器制作的双栏压缩包管理器，
@@ -35,7 +35,7 @@
       <li>密码保护、加密与分卷</li>
       <li>测试与修复损坏的压缩包</li>
       <li>收藏夹、历史、平铺视图与通配符选择</li>
-      <li>英文、简体中文、繁体中文、法文、德文、西班牙文、俄文、日文、韩文、波兰文、葡萄牙文与荷兰文界面</li>
+      <li>英文、德文、西班牙文、法文、意大利文、荷兰文、波兰文、葡萄牙文、芬兰文、瑞典文、越南文、俄文、日文、韩文与简体/繁体中文界面</li>
     </ul>
   </description>
 
@@ -57,6 +57,22 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.4.0" date="2026-12-08">
+      <description>
+        <p>Nested archives can be browsed in place: an inner archive is extracted to a bounded cache and opened read-only, up to eight levels deep.</p>
+        <p>Multi-volume sets are recognized from any volume (.001, .z01, .rNN, .partN.rar), with a missing-volume message; file magic is checked, so an archive with an unknown extension still opens.</p>
+        <p>New File menu commands: CRC SHA, Open Outside and Comment; the list and details views show type icons; Properties show the method, CRC and encryption of archive entries.</p>
+        <p>Cut, copy and paste work between folders, from an archive to a folder and from folders into an archive. F4 on an archive entry edits it in place: the file is extracted, watched, then written back through a temporary archive, a test and a .zipbox-bak backup.</p>
+        <p>The progress window can pause and resume the engine and keeps a list of the files it has touched.</p>
+        <p>Updates use a built-in HTTP client, check the release's SHA256SUMS and verify its Ed25519 signature before installing. AppImage and Flatpak builds are available.</p>
+        <p xml:lang="zh_CN">可直接浏览压缩包里的压缩包：内层归档惰性解到有上限的缓存，只读，最多 8 层。</p>
+        <p xml:lang="zh_CN">支持从任意分卷打开（.001、.z01、.rNN、.partN.rar），缺卷会提示；按文件魔数识别格式，扩展名不认识的归档也能打开。</p>
+        <p xml:lang="zh_CN">新增 CRC SHA、Open Outside、注释菜单；列表与详细信息显示类型图标；归档条目的属性显示压缩方法、CRC 和加密。</p>
+        <p xml:lang="zh_CN">剪贴板支持文件夹之间、归档到文件夹、文件夹到归档的剪切/复制/粘贴；归档内 F4 编辑会先解出，保存后经临时归档、校验和 .zipbox-bak 备份写回。</p>
+        <p xml:lang="zh_CN">进度窗口可暂停/继续，并保留最近处理过的文件列表。</p>
+        <p xml:lang="zh_CN">更新使用内置 HTTP 客户端，校验 SHA256SUMS 与 Ed25519 签名后再安装；新增 AppImage 与 Flatpak 构建。</p>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-12-08">
       <description>
         <p>Three new interface languages: Vietnamese, Finnish and Swedish, each with a complete 786-entry catalog.</p>

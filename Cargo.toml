@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/zs-engine", "crates/zs-gui"]
 
 [workspace.package]
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 license = "MIT"
 repository = "https://gitee.com/syukugai/zipbox"
