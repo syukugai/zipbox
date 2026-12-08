@@ -158,6 +158,14 @@ impl Component for AppModel {
             }
 
             Msg::OpenArchive(side, path) => {
+                // A double click may land on any volume of a set; open
+                // the first one and say which member is missing.
+                let volumes = zs_engine::volume::resolve(&path.to_string_lossy());
+                if let Some(missing) = volumes.missing.first() {
+                    self.set_status(tr_format("Missing volume: %1", &[missing]));
+                    return;
+                }
+                let path = PathBuf::from(volumes.first);
                 let Some(engine) = self.engine.clone() else {
                     self.set_status(t("7-Zip engine not found"));
                     return;
@@ -368,7 +376,7 @@ impl Component for AppModel {
                 let target = self.panel(side).folder.join(&name);
                 if is_dir {
                     sender.input(Msg::Navigate(side, target));
-                } else if is_archive_name(&name) {
+                } else if is_archive_name(&name) || zs_engine::probe::looks_like_archive(&target) {
                     sender.input(Msg::OpenArchive(side, target));
                 } else {
                     self.set_status(t("Double click a folder or an archive"));

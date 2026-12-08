@@ -30,7 +30,8 @@ compression engine is the official 7-Zip command line tool.
 **压缩包**
 
 - 直接进入压缩包浏览（7z / zip / tar / rar / iso / cab / wim / gz / bz2 / xz …），
-  支持从任意分卷（`.001` / `.partN.rar`）打开；`退格` 或 `Ctrl+PgUp` 退出
+  支持从任意分卷（`.001` / `.z01` / `.rNN` / `.partN.rar`）打开，缺卷会提示；
+  `退格` 或 `Ctrl+PgUp` 退出
 - 嵌套压缩包：压缩包里的压缩包可直接进入浏览（只读，惰性解到缓存，
   最多 8 层）；缓存默认上限 2 GiB
 - 解压：解压到当前文件夹、解压到同名文件夹、解压文件…（目标目录、四种覆盖方式、

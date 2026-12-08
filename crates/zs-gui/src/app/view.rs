@@ -565,10 +565,18 @@ pub(super) fn is_archive_name(name: &str) -> bool {
     let Some((_, extension)) = name.rsplit_once('.') else {
         return false;
     };
-    matches!(
-        extension.to_ascii_lowercase().as_str(),
-        "7z" | "zip" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "cab" | "iso" | "wim" | "001"
-    )
+    let extension = extension.to_ascii_lowercase();
+    if matches!(
+        extension.as_str(),
+        "7z" | "zip" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "cab" | "iso" | "wim"
+    ) {
+        return true;
+    }
+    // Any numbered volume: name.001, name.z01, name.r00.
+    extension.len() == 3 && extension.bytes().all(|b| b.is_ascii_digit())
+        || (extension.len() == 3
+            && (extension.starts_with('z') || extension.starts_with('r'))
+            && extension[1..].bytes().all(|b| b.is_ascii_digit()))
 }
 
 pub(super) fn describe(what: &PasswordRequest) -> String {
@@ -1970,6 +1978,16 @@ pub(super) fn text_column(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volume_names_are_archives() {
+        for name in ["a.7z.001", "a.7z.002", "a.z01", "a.r00", "a.part2.rar"] {
+            assert!(is_archive_name(name), "{name}");
+        }
+        for name in ["notes.txt", "photo.png", "a.01"] {
+            assert!(!is_archive_name(name), "{name}");
+        }
+    }
 
     #[test]
     fn row_names_are_relative_to_the_current_folder() {

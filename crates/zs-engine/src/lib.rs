@@ -29,6 +29,7 @@ pub mod entry;
 pub mod error;
 pub mod job;
 pub mod nested;
+pub mod probe;
 pub mod progress;
 pub mod slt;
 pub mod vfs;
@@ -40,5 +41,7 @@ pub use args::{
 pub use entry::ArchiveEntry;
 pub use error::EngineError;
 pub use nested::{Materialized, NestedCache, NestedRequest, NestedStep};
+pub use probe::Format;
 pub use progress::{Event, Progress, ProgressParser};
 pub use vfs::{ArchiveSource, Node, Source, VfsError};
+pub use volume::{Scheme, VolumeSet};
