@@ -558,6 +558,9 @@ pub(super) fn archive_entry_row(entry: ArchiveEntry, inner: &str) -> LocalEntry 
                 .unwrap_or_else(|| t("File"))
         },
         modified_raw: entry.modified_nanos(),
+        method: entry.method.clone(),
+        crc: entry.crc.clone(),
+        encrypted: entry.encrypted,
     }
 }
 

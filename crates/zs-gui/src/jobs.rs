@@ -109,6 +109,10 @@ pub struct LocalEntry {
     pub kind: String,
     /// Modification time in nanoseconds since the epoch; 0 when unknown.
     pub modified_raw: i64,
+    /// Archive-only properties, empty/false for local files.
+    pub method: String,
+    pub crc: String,
+    pub encrypted: bool,
 }
 
 impl LocalEntry {
@@ -157,6 +161,9 @@ where
                         is_parent: false,
                         kind: kind_name(&name, metadata.is_dir()),
                         modified_raw: time_nanos(metadata.modified().ok()),
+                        method: String::new(),
+                        crc: String::new(),
+                        encrypted: false,
                     });
                 }
             }
@@ -267,6 +274,9 @@ fn walk_flat(
             is_parent: false,
             kind: kind_name(&name, file_type.is_dir()),
             modified_raw: time_nanos(metadata.modified().ok()),
+            method: String::new(),
+            crc: String::new(),
+            encrypted: false,
         });
         if file_type.is_dir() {
             walk_flat(base, &item.path(), entries, cancel, show_hidden)?;

@@ -1195,6 +1195,16 @@ impl AppModel {
                         t("Modified"),
                         crate::file_item::format_timestamp(row.modified_raw),
                     ));
+                    if !row.method.is_empty() {
+                        rows.push((t("Method:"), row.method.clone()));
+                    }
+                    if !row.crc.is_empty() {
+                        rows.push((t("CRC:"), row.crc.clone()));
+                    }
+                    rows.push((
+                        t("Encrypted"),
+                        if row.encrypted { t("Yes") } else { t("No") },
+                    ));
                 }
             }
             None => {
@@ -2298,6 +2308,9 @@ mod tests {
             is_parent: false,
             kind: String::new(),
             modified_raw: 0,
+            method: String::new(),
+            crc: String::new(),
+            encrypted: false,
         }
     }
 
