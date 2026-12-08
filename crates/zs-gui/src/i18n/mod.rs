@@ -822,6 +822,9 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Running", "正在运行"),
     ("Comment", "注释"),
     ("No comment", "没有注释"),
+    ("Editing...", "正在编辑..."),
+    ("Updating archive...", "正在更新压缩包..."),
+    ("Archive updated", "压缩包已更新"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

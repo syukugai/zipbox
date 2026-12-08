@@ -38,6 +38,16 @@ pub enum JobResult {
         path: PathBuf,
         entries: Vec<ArchiveEntry>,
     },
+    /// One archive entry was extracted for F4 and is ready to edit.
+    EditReady {
+        archive: PathBuf,
+        entry: String,
+        temp_dir: PathBuf,
+        temp_file: PathBuf,
+        password: String,
+    },
+    /// An edited file was written back to its archive.
+    Edited { archive: PathBuf },
     /// A checksum run finished: the method and the lines 7-Zip printed.
     Hashed { method: String, text: String },
     /// An inner archive was extracted to the cache and is ready to list.
@@ -342,6 +352,134 @@ where
             },
         }
     });
+}
+
+/// The archive entry a write-back job updates.
+#[derive(Debug, Clone)]
+pub struct EditTarget {
+    pub archive: PathBuf,
+    pub entry: String,
+    pub temp_dir: PathBuf,
+    pub password: String,
+}
+
+/// Extracts one entry to a temporary folder for F4.
+pub fn prepare_edit<F>(
+    notify: F,
+    engine: Engine,
+    archive: PathBuf,
+    entry: String,
+    password: String,
+) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    let context = format!("cannot edit {}", entry);
+    spawn(notify, move |_progress, cancel| {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0);
+        let temp_dir =
+            std::env::temp_dir().join(format!("zipbox-edit-{}-{stamp}", std::process::id()));
+        let mut request = ExtractRequest::new(&archive, &temp_dir);
+        request.items = vec![entry.clone()];
+        request.password = password.clone();
+        request.restore_paths = true;
+        request.overwrite = OverwriteMode::Overwrite;
+        match engine.extract(&request, &mut |_| {}, cancel) {
+            Ok(_) => {
+                let temp_file = temp_dir.join(&entry);
+                if temp_file.is_file() {
+                    JobResult::EditReady {
+                        archive,
+                        entry,
+                        temp_dir,
+                        temp_file,
+                        password,
+                    }
+                } else {
+                    JobResult::Failed {
+                        error: EngineError::MissingFile(temp_file),
+                        context,
+                        extract: false,
+                    }
+                }
+            }
+            Err(error) => JobResult::Failed {
+                error,
+                context,
+                extract: false,
+            },
+        }
+    })
+}
+
+/// Writes the edited file back through a temporary archive.
+pub fn write_back<F>(notify: F, engine: Engine, target: EditTarget) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    let archive = target.archive.clone();
+    let context = format!("cannot update {}", archive.display());
+    spawn(notify, move |_progress, cancel| {
+        match write_back_now(&engine, &target, cancel) {
+            Ok(()) => JobResult::Edited {
+                archive: target.archive,
+            },
+            Err(error) => JobResult::Failed {
+                error,
+                context,
+                extract: false,
+            },
+        }
+    })
+}
+
+fn write_back_now(
+    engine: &Engine,
+    target: &EditTarget,
+    cancel: &CancelToken,
+) -> Result<(), EngineError> {
+    let name = target
+        .archive
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "archive".to_string());
+    let temp = target
+        .archive
+        .with_file_name(format!(".{name}.zipbox-edit"));
+    let backup = target.archive.with_file_name(format!("{name}.zipbox-bak"));
+    let _ = std::fs::remove_file(&temp);
+    std::fs::copy(&target.archive, &temp).map_err(|error| EngineError::Other(error.to_string()))?;
+
+    let request = SimpleRequest {
+        archive: temp.clone(),
+        items: vec![target.entry.clone()],
+        password: target.password.clone(),
+        working_dir: Some(target.temp_dir.clone()),
+        work_dir: None,
+        ..SimpleRequest::default()
+    };
+    if let Err(error) = engine.update(&request) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
+    let test = SimpleRequest {
+        archive: temp.clone(),
+        password: target.password.clone(),
+        ..SimpleRequest::default()
+    };
+    if let Err(error) = engine.test(&test) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
+    std::fs::copy(&target.archive, &backup)
+        .map_err(|error| EngineError::Other(error.to_string()))?;
+    std::fs::rename(&temp, &target.archive)
+        .map_err(|error| EngineError::Other(error.to_string()))?;
+    let _ = cancel;
+    Ok(())
 }
 
 /// Hashes the selected local files with the requested method.
@@ -1026,5 +1164,52 @@ mod tests {
             destination(&request, "mixed/x.txt", None),
             PathBuf::from("mixed/x.txt")
         );
+    }
+}
+
+#[cfg(test)]
+mod edit_tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn write_back_updates_the_archive_and_keeps_a_backup() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = std::env::temp_dir().join(format!("zs-edit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("one.txt"), b"old").unwrap();
+        fs::write(base.join("two.txt"), b"keep").unwrap();
+        let archive = base.join("a.7z");
+        let mut compress = CompressRequest::new(&archive);
+        compress.items = vec!["one.txt".to_string(), "two.txt".to_string()];
+        compress.working_dir = Some(base.clone());
+        engine
+            .compress(&compress, &mut |_| {}, &CancelToken::new())
+            .unwrap();
+
+        let edit = base.join("edit");
+        fs::create_dir_all(&edit).unwrap();
+        fs::write(edit.join("one.txt"), b"new contents").unwrap();
+        let target = EditTarget {
+            archive: archive.clone(),
+            entry: "one.txt".to_string(),
+            temp_dir: edit,
+            password: String::new(),
+        };
+        write_back_now(&engine, &target, &CancelToken::new()).unwrap();
+
+        let entries = engine.list(&ListRequest::new(&archive)).unwrap();
+        let one = entries
+            .iter()
+            .find(|entry| entry.path == "one.txt")
+            .unwrap();
+        assert_eq!(one.size, "new contents".len() as u64);
+        assert!(base.join("a.7z.zipbox-bak").is_file());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

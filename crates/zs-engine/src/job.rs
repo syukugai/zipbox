@@ -270,6 +270,17 @@ impl Engine {
         Ok(output)
     }
 
+    /// `u` - updates entries from their files on disk.
+    pub fn update(&self, request: &SimpleRequest) -> Result<CommandOutput, EngineError> {
+        let output = self.run_in(
+            request.working_dir.as_deref(),
+            &request.update_args(),
+            |_| {},
+        )?;
+        ensure_success(&output)?;
+        Ok(output)
+    }
+
     /// `h` - the checksum of local files.
     ///
     /// Returns only the lines that carry a hash: 7-Zip prints a banner

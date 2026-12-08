@@ -403,3 +403,36 @@ fn hashes_local_files() {
     assert_eq!(first.len(), 64, "not a SHA-256: {text:?}");
     assert!(first.chars().all(|c| c.is_ascii_hexdigit()), "{text:?}");
 }
+
+#[test]
+fn update_replaces_one_entry_from_disk() {
+    let work = WorkDir::new();
+    let engine = engine();
+    work.write("one.txt", "old");
+    work.write("two.txt", "keep");
+    let archive = work.path().join("update.7z");
+    let mut compress = CompressRequest::new(&archive);
+    compress.items = vec!["one.txt".to_string(), "two.txt".to_string()];
+    compress.working_dir = Some(work.path().to_path_buf());
+    engine
+        .compress(&compress, &mut |_| {}, &CancelToken::new())
+        .unwrap();
+
+    work.write("one.txt", "new contents");
+    let request = SimpleRequest {
+        archive: archive.clone(),
+        items: vec!["one.txt".to_string()],
+        password: String::new(),
+        working_dir: Some(work.path().to_path_buf()),
+        work_dir: None,
+        ..SimpleRequest::default()
+    };
+    engine.update(&request).unwrap();
+
+    let entries = engine.list(&ListRequest::new(&archive)).unwrap();
+    let one = entries
+        .iter()
+        .find(|entry| entry.path == "one.txt")
+        .unwrap();
+    assert_eq!(one.size, "new contents".len() as u64);
+}

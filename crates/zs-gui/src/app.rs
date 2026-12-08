@@ -25,6 +25,8 @@ use crate::password::{PasswordRequest, PasswordResponse};
 mod commands;
 mod view;
 
+use commands::open_editor;
+
 pub(crate) use view::relaunch;
 use view::{archive_entry_row, is_archive_name};
 
@@ -68,6 +70,19 @@ pub enum DropItem {
         archive: PathBuf,
         entry: String,
     },
+}
+
+/// One file opened with F4 from inside an archive.
+struct EditWatch {
+    archive: PathBuf,
+    entry: String,
+    temp_dir: PathBuf,
+    password: String,
+    /// Kept alive so the monitor keeps reporting.
+    #[allow(dead_code)]
+    monitor: gio::FileMonitor,
+    writing: bool,
+    dirty: bool,
 }
 
 /// What an operation is waiting for when a password is asked.
@@ -423,6 +438,8 @@ pub enum Msg {
     ShowComment,
     /// Pause or resume the running engine process.
     PauseJob,
+    /// The editor of an F4 file wrote something.
+    EditSaved,
     RenameTo(String),
     CopyTo(PathBuf),
     MoveTo(PathBuf),
@@ -600,6 +617,8 @@ pub struct AppModel {
     last_activate: Option<(std::time::Instant, Side, String)>,
     /// Edit ▸ Cut/Copy/Paste: real files or archive entries.
     clipboard: Option<(Vec<DropItem>, bool)>,
+    /// The archive entry currently open in an editor with F4.
+    edit_watch: Option<EditWatch>,
     /// The editor F4 opens files with; empty = the default application.
     editor: String,
     /// Where 7-Zip keeps the temporary files of an update.
@@ -1349,6 +1368,60 @@ impl AppModel {
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
 
+            JobResult::EditReady {
+                archive,
+                entry,
+                temp_dir,
+                temp_file,
+                password,
+            } => match open_editor(&self.editor, &temp_file) {
+                Ok(()) => {
+                    let file = gio::File::for_path(&temp_file);
+                    match file.monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>)
+                    {
+                        Ok(monitor) => {
+                            let sender = sender.clone();
+                            monitor.connect_changed(move |_, _, _, event| {
+                                if matches!(
+                                    event,
+                                    gio::FileMonitorEvent::Changed
+                                        | gio::FileMonitorEvent::ChangesDoneHint
+                                        | gio::FileMonitorEvent::Created
+                                ) {
+                                    sender.input(Msg::EditSaved);
+                                }
+                            });
+                            self.edit_watch = Some(EditWatch {
+                                archive,
+                                entry,
+                                temp_dir,
+                                password,
+                                monitor,
+                                writing: false,
+                                dirty: false,
+                            });
+                            self.set_status(t("Editing..."));
+                        }
+                        Err(error) => self.set_status(error.to_string()),
+                    }
+                }
+                Err(error) => self.set_status(error),
+            },
+
+            JobResult::Edited { archive } => {
+                let dirty = if let Some(watch) = &mut self.edit_watch {
+                    watch.writing = false;
+                    watch.dirty
+                } else {
+                    false
+                };
+                self.set_status(t("Archive updated"));
+                self.refresh_changed(&[archive], None, sender);
+                if dirty {
+                    sender.input(Msg::EditSaved);
+                }
+            }
+
             JobResult::Hashed { method, text } => {
                 dialogs::show_viewer(root, &t("CRC SHA"), &text);
                 self.set_status(tr_format("%1 checksums ready.", &[&method]));
@@ -1559,6 +1632,11 @@ impl AppModel {
                 // are reported in a modal dialog once the work stops, a
                 // status bar line is too easy to miss.
                 let extraction = extract;
+                if context.starts_with("cannot update") {
+                    if let Some(watch) = &mut self.edit_watch {
+                        watch.writing = false;
+                    }
+                }
                 if matches!(error, zs_engine::EngineError::Cancelled) {
                     // A walk that a newer listing replaced, or work the
                     // user stopped: nothing to report - unless it was an

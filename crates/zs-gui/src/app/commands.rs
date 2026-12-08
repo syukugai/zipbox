@@ -49,6 +49,7 @@ impl Component for AppModel {
             started: None,
             last_activate: None,
             clipboard: None,
+            edit_watch: None,
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
@@ -1444,6 +1445,33 @@ impl Component for AppModel {
                 sender.input(Msg::Dropped { side, items });
             }
 
+            Msg::EditSaved => {
+                let busy = self.cancel.is_some();
+                let target = {
+                    let Some(watch) = self.edit_watch.as_mut() else {
+                        return;
+                    };
+                    if watch.writing || busy {
+                        watch.dirty = true;
+                        return;
+                    }
+                    watch.writing = true;
+                    watch.dirty = false;
+                    jobs::EditTarget {
+                        archive: watch.archive.clone(),
+                        entry: watch.entry.clone(),
+                        temp_dir: watch.temp_dir.clone(),
+                        password: watch.password.clone(),
+                    }
+                };
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                self.cancel = Some(jobs::write_back(notifier(&sender), engine, target));
+                self.set_status(t("Updating archive..."));
+            }
+
             Msg::ShowComment => {
                 let panel = self.active();
                 let Some(name) = panel.focused.clone() else {
@@ -1607,9 +1635,31 @@ impl Component for AppModel {
                     return;
                 };
                 if panel.is_archive() {
-                    self.set_status(t(
-                        "Editing files inside an archive is not supported yet.\nExtract the file first.",
+                    if panel.is_nested() {
+                        self.set_status(t("Nested archives are read-only"));
+                        return;
+                    }
+                    let Some(engine) = self.engine.clone() else {
+                        self.set_status(t("7-Zip engine not found"));
+                        return;
+                    };
+                    let Some(archive) = panel.archive.clone() else {
+                        return;
+                    };
+                    let entry = panel
+                        .rows
+                        .iter()
+                        .find(|row| row.name == name)
+                        .map(|row| row.path.display().to_string())
+                        .unwrap_or(name);
+                    self.cancel = Some(jobs::prepare_edit(
+                        notifier(&sender),
+                        engine,
+                        archive,
+                        entry,
+                        panel.password.clone(),
                     ));
+                    self.set_status(t("Extracting..."));
                     return;
                 }
                 let path = panel.folder.join(name);
@@ -2333,4 +2383,18 @@ impl Component for AppModel {
             }
         }
     }
+}
+
+/// Starts the configured editor, or the desktop's default application.
+pub(super) fn open_editor(editor: &str, path: &Path) -> Result<(), String> {
+    if !editor.trim().is_empty() && std::env::var_os("SNAP").is_none() {
+        return std::process::Command::new(editor.trim())
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string());
+    }
+    let uri = gtk4::gio::File::for_path(path).uri();
+    gtk4::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk4::gio::AppLaunchContext>)
+        .map_err(|error| error.to_string())
 }

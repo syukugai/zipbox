@@ -815,4 +815,7 @@ pub static RU: &[(&str, &str)] = &[
     ("Running", "Выполняется"),
     ("Comment", "Комментарий"),
     ("No comment", "Нет комментария"),
+    ("Editing...", "Редактирование..."),
+    ("Updating archive...", "Обновление архива..."),
+    ("Archive updated", "Архив обновлён"),
 ];

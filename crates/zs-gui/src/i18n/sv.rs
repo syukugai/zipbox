@@ -812,4 +812,7 @@ pub static SV: &[(&str, &str)] = &[
     ("Running", "Körs"),
     ("Comment", "Kommentar"),
     ("No comment", "Ingen kommentar"),
+    ("Editing...", "Redigerar..."),
+    ("Updating archive...", "Uppdaterar arkiv..."),
+    ("Archive updated", "Arkivet uppdaterat"),
 ];

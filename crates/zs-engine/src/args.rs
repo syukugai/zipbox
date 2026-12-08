@@ -329,6 +329,11 @@ impl SimpleRequest {
         self.simple_args("rn", false)
     }
 
+    /// `u` - update the named entries from the working directory.
+    pub fn update_args(&self) -> Vec<OsString> {
+        self.simple_args("u", true)
+    }
+
     fn simple_args(&self, command: &str, with_items: bool) -> Vec<OsString> {
         let mut args: Vec<OsString> = vec![command.into()];
         if !self.password.is_empty() {

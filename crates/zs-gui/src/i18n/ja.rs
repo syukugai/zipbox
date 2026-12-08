@@ -815,4 +815,7 @@ pub static JA: &[(&str, &str)] = &[
     ("Running", "実行中"),
     ("Comment", "コメント"),
     ("No comment", "コメントはありません"),
+    ("Editing...", "編集中..."),
+    ("Updating archive...", "アーカイブを更新中..."),
+    ("Archive updated", "アーカイブを更新しました"),
 ];

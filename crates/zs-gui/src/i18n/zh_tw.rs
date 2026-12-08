@@ -809,4 +809,7 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Running", "執行中"),
     ("Comment", "註解"),
     ("No comment", "沒有註解"),
+    ("Editing...", "正在編輯..."),
+    ("Updating archive...", "正在更新壓縮檔..."),
+    ("Archive updated", "壓縮檔已更新"),
 ];

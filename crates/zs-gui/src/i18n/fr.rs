@@ -815,4 +815,7 @@ pub static FR: &[(&str, &str)] = &[
     ("Running", "En cours"),
     ("Comment", "Commentaire"),
     ("No comment", "Aucun commentaire"),
+    ("Editing...", "Édition..."),
+    ("Updating archive...", "Mise à jour de l'archive..."),
+    ("Archive updated", "Archive mise à jour"),
 ];

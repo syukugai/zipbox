@@ -806,4 +806,7 @@ pub static VI: &[(&str, &str)] = &[
     ("Running", "Đang chạy"),
     ("Comment", "Chú thích"),
     ("No comment", "Không có chú thích"),
+    ("Editing...", "Đang chỉnh sửa..."),
+    ("Updating archive...", "Đang cập nhật kho lưu trữ..."),
+    ("Archive updated", "Đã cập nhật kho lưu trữ"),
 ];

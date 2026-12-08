@@ -815,4 +815,7 @@ pub static NL: &[(&str, &str)] = &[
     ("Running", "Bezig"),
     ("Comment", "Opmerking"),
     ("No comment", "Geen opmerking"),
+    ("Editing...", "Bewerken..."),
+    ("Updating archive...", "Archief bijwerken..."),
+    ("Archive updated", "Archief bijgewerkt"),
 ];

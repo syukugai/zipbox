@@ -815,4 +815,7 @@ pub static KO: &[(&str, &str)] = &[
     ("Running", "실행 중"),
     ("Comment", "설명"),
     ("No comment", "설명 없음"),
+    ("Editing...", "편집 중..."),
+    ("Updating archive...", "압축 파일 업데이트 중..."),
+    ("Archive updated", "압축 파일이 업데이트되었습니다"),
 ];
