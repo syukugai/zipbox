@@ -1101,7 +1101,12 @@ fn page_for(
             let selected = crate::i18n::Language::ALL
                 .iter()
                 .position(|language| *language == current)
-                .unwrap_or(0);
+                .unwrap_or_else(|| {
+                    crate::i18n::Language::ALL
+                        .iter()
+                        .position(|language| *language == crate::i18n::Language::En)
+                        .unwrap_or(0)
+                });
             choices.set_selected(selected as u32);
             {
                 let draft = draft.clone();

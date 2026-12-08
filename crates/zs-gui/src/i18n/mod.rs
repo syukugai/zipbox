@@ -50,23 +50,23 @@ pub enum Language {
 }
 
 impl Language {
-    /// Every language, in menu order.
+    /// Every language, in menu order: English language name A-Z.
     pub const ALL: [Language; 17] = [
-        Language::En,
         Language::ZhCn,
         Language::ZhHk,
         Language::ZhTw,
+        Language::Nl,
+        Language::En,
+        Language::Fi,
         Language::Fr,
         Language::De,
-        Language::Es,
         Language::It,
-        Language::Ru,
         Language::Ja,
         Language::Ko,
         Language::Pl,
         Language::Pt,
-        Language::Nl,
-        Language::Fi,
+        Language::Ru,
+        Language::Es,
         Language::Sv,
         Language::Vi,
     ];
