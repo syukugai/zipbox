@@ -58,6 +58,13 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.3.0" date="2026-12-08">
+      <description>
+        <p>Three new interface languages: Vietnamese, Finnish and Swedish, each with a complete 786-entry catalog.</p>
+        <p>The language list in Tools &gt; Options starts with English and sorts the other languages by the name they show.</p>
+        <p>The Check for Updates window now opens in the middle of the main window, like About; when the main window sits at the edge of the screen, the window stays on the monitor.</p>
+      </description>
+    </release>
     <release version="2.2.5" date="2026-12-07">
       <description>
         <p>The "file already exists" dialog asks about each conflict directly: Overwrite, Auto rename, Skip or Cancel, without a dropdown or an OK button. Several conflicts are shown one after another, and a check box applies the chosen answer to the files that are left.</p>
