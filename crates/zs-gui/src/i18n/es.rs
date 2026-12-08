@@ -826,4 +826,6 @@ pub static ES: &[(&str, &str)] = &[
     ("This copy is a Flatpak; update it in your software center.", "Esta copia es un Flatpak; actualícela en su centro de software."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Esto es un AppImage; el paquete solo se descarga. Reemplace el archivo en ejecución usted mismo."),
     ("%1 task(s) waiting", "%1 tarea(s) en espera"),
+    ("Cannot add files and archive entries at once", "No se pueden añadir archivos y entradas de archivo a la vez"),
+    ("Cannot edit a split archive", "No se puede editar un archivo dividido en volúmenes"),
 ];

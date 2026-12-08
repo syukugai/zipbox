@@ -820,4 +820,6 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("This copy is a Flatpak; update it in your software center.", "這是 Flatpak 版本，請在軟件中心更新。"),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "這是 AppImage，只會下載安裝包；請自行替換正在執行的檔案。"),
     ("%1 task(s) waiting", "%1 個任務等待中"),
+    ("Cannot add files and archive entries at once", "不能同時加入檔案和壓縮包內項目"),
+    ("Cannot edit a split archive", "不能編輯分卷壓縮包"),
 ];

@@ -826,4 +826,6 @@ pub static NL: &[(&str, &str)] = &[
     ("This copy is a Flatpak; update it in your software center.", "Deze kopie is een Flatpak; werk hem bij in uw softwarecentrum."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Dit is een AppImage; het pakket wordt alleen gedownload. Vervang het draaiende bestand zelf."),
     ("%1 task(s) waiting", "%1 taak/taken in wachtrij"),
+    ("Cannot add files and archive entries at once", "Bestanden en archiefvermeldingen kunnen niet tegelijk worden toegevoegd"),
+    ("Cannot edit a split archive", "Een gesplitst archief kan niet worden bewerkt"),
 ];

@@ -817,4 +817,6 @@ pub static FI: &[(&str, &str)] = &[
     ("This copy is a Flatpak; update it in your software center.", "Tämä kopio on Flatpak; päivitä se ohjelmistokeskuksessasi."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Tämä on AppImage; paketti vain ladataan. Korvaa käynnissä oleva tiedosto itse."),
     ("%1 task(s) waiting", "%1 tehtävää odottaa"),
+    ("Cannot add files and archive entries at once", "Tiedostoja ja arkiston kohteita ei voi lisätä samalla kertaa"),
+    ("Cannot edit a split archive", "Jaettua arkistoa ei voi muokata"),
 ];

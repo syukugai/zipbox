@@ -833,6 +833,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("This copy is a Flatpak; update it in your software center.", "这是 Flatpak 版本，请在软件中心更新。"),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "这是 AppImage，只会下载安装包；请自行替换正在运行的文件。"),
     ("%1 task(s) waiting", "%1 个任务等待中"),
+    ("Cannot add files and archive entries at once", "不能同时添加文件和压缩包内条目"),
+    ("Cannot edit a split archive", "不能编辑分卷压缩包"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

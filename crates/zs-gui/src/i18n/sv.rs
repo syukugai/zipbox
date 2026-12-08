@@ -823,4 +823,6 @@ pub static SV: &[(&str, &str)] = &[
     ("This copy is a Flatpak; update it in your software center.", "Den här kopian är en Flatpak; uppdatera den i din programvarucentrall."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Det här är en AppImage; paketet laddas bara ner. Ersätt den körande filen själv."),
     ("%1 task(s) waiting", "%1 uppgift(er) väntar"),
+    ("Cannot add files and archive entries at once", "Filer och arkivposter kan inte läggas till samtidigt"),
+    ("Cannot edit a split archive", "Ett delat arkiv kan inte redigeras"),
 ];

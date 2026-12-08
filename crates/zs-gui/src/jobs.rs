@@ -944,6 +944,67 @@ where
     })
 }
 
+/// Copies entries of other archives into `target`: each source is
+/// extracted to a temporary folder and then added in one append run.
+pub fn add_entries_to_archive<F>(
+    notify: F,
+    engine: Engine,
+    target: PathBuf,
+    target_password: String,
+    sources: Vec<(PathBuf, Vec<String>, String)>,
+    work_dir: Option<PathBuf>,
+) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    let context = format!("cannot write {}", target.display());
+    spawn(notify, move |_progress, cancel| {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0);
+        let temp =
+            std::env::temp_dir().join(format!("zipbox-paste-{}-{stamp}", std::process::id()));
+        let result = (|| -> Result<(), EngineError> {
+            std::fs::create_dir_all(&temp)
+                .map_err(|error| EngineError::Other(error.to_string()))?;
+            let mut names = Vec::new();
+            for (archive, entries, password) in sources {
+                let mut request = ExtractRequest::new(&archive, &temp);
+                request.items = entries.clone();
+                request.password = password;
+                request.restore_paths = true;
+                request.overwrite = OverwriteMode::Overwrite;
+                request.work_dir = work_dir.clone();
+                engine.extract(&request, &mut |_| {}, cancel)?;
+                names.extend(entries);
+            }
+            names.sort();
+            names.dedup();
+            if names.is_empty() {
+                return Ok(());
+            }
+            let mut request = CompressRequest::new(&target);
+            request.append = true;
+            request.items = names;
+            request.working_dir = Some(temp.clone());
+            request.work_dir = work_dir;
+            request.password = target_password;
+            engine.compress(&request, &mut |_| {}, cancel)?;
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&temp);
+        match result {
+            Ok(()) => JobResult::Compressed { archive: target },
+            Err(error) => JobResult::Failed {
+                error,
+                context,
+                extract: false,
+            },
+        }
+    })
+}
+
 /// Compresses into an archive.
 pub fn compress<F>(notify: F, engine: Engine, request: CompressRequest) -> CancelToken
 where
@@ -1245,5 +1306,54 @@ mod edit_tests {
         assert!(base.join("a.7z.zipbox-bak").is_file());
 
         let _ = fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod archive_copy_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn entries_can_be_copied_between_archives() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = std::env::temp_dir().join(format!("zs-arc-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::write(base.join("one.txt"), b"one").unwrap();
+        std::fs::write(base.join("base.txt"), b"base").unwrap();
+        let source = base.join("source.7z");
+        let target = base.join("target.7z");
+        for (archive, item) in [(&source, "one.txt"), (&target, "base.txt")] {
+            let mut request = CompressRequest::new(archive);
+            request.items = vec![item.to_string()];
+            request.working_dir = Some(base.clone());
+            engine
+                .compress(&request, &mut |_| {}, &CancelToken::new())
+                .unwrap();
+        }
+
+        let (sender, receiver) = mpsc::channel();
+        add_entries_to_archive(
+            move |result| {
+                let _ = sender.send(result);
+            },
+            engine.clone(),
+            target.clone(),
+            String::new(),
+            vec![(source, vec!["one.txt".to_string()], String::new())],
+            None,
+        );
+        let result = receiver.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(matches!(result, JobResult::Compressed { .. }), "{result:?}");
+
+        let entries = engine.list(&ListRequest::new(&target)).unwrap();
+        assert!(entries.iter().any(|entry| entry.path == "one.txt"));
+        assert!(entries.iter().any(|entry| entry.path == "base.txt"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

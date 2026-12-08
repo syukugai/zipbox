@@ -1714,6 +1714,11 @@ impl Component for AppModel {
                     let Some(archive) = panel.archive.clone() else {
                         return;
                     };
+                    let volumes = zs_engine::volume::resolve(&archive.to_string_lossy());
+                    if volumes.scheme != zs_engine::volume::Scheme::Single {
+                        self.set_status(t("Cannot edit a split archive"));
+                        return;
+                    }
                     let entry = panel
                         .rows
                         .iter()
@@ -1828,6 +1833,51 @@ impl Component for AppModel {
                 }
 
                 if let Some(archive) = self.panel(side).archive.clone() {
+                    if !entries.is_empty() && !files.is_empty() {
+                        self.set_status(t("Cannot add files and archive entries at once"));
+                        return;
+                    }
+                    if !entries.is_empty() {
+                        let Some(engine) = self.engine.clone() else {
+                            self.set_status(t("7-Zip engine not found"));
+                            return;
+                        };
+                        let sources: Vec<(PathBuf, Vec<String>, String)> = entries
+                            .into_iter()
+                            .map(|(source, list)| {
+                                let password = if self.left.archive.as_deref()
+                                    == Some(source.as_path())
+                                {
+                                    if self.left.is_nested() {
+                                        self.left.nested_password.clone()
+                                    } else {
+                                        self.left.password.clone()
+                                    }
+                                } else if self.right.archive.as_deref() == Some(source.as_path()) {
+                                    if self.right.is_nested() {
+                                        self.right.nested_password.clone()
+                                    } else {
+                                        self.right.password.clone()
+                                    }
+                                } else {
+                                    String::new()
+                                };
+                                (source, list, password)
+                            })
+                            .collect();
+                        let target_password = self.panel(side).password.clone();
+                        let work_dir = self.work_dir_path();
+                        self.cancel = Some(jobs::add_entries_to_archive(
+                            notifier(&sender),
+                            engine,
+                            archive,
+                            target_password,
+                            sources,
+                            work_dir,
+                        ));
+                        self.set_status(t("Compressing..."));
+                        return;
+                    }
                     if files.is_empty() {
                         self.set_status(t("Cannot add archive entries to an archive"));
                         return;

@@ -826,4 +826,6 @@ pub static JA: &[(&str, &str)] = &[
     ("This copy is a Flatpak; update it in your software center.", "このコピーは Flatpak です。ソフトウェアセンターで更新してください。"),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "これは AppImage です。パッケージはダウンロードされるだけです。実行中のファイルを自分で置き換えてください。"),
     ("%1 task(s) waiting", "%1 件のタスクが待機中"),
+    ("Cannot add files and archive entries at once", "ファイルとアーカイブ内の項目を同時に追加することはできません"),
+    ("Cannot edit a split archive", "分割アーカイブは編集できません"),
 ];
