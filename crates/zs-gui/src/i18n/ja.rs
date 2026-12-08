@@ -799,4 +799,5 @@ pub static JA: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "次のファイルは、出力先フォルダーに既に存在するため展開されませんでした："),
     ("Warn when files are skipped because they already exist", "ファイルが既に存在するためスキップされたときに警告する"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "展開後、出力先フォルダーに既に存在するためにスキップされたファイルを一覧表示します。"),
+    ("Nested archives are read-only", "ネストされたアーカイブは読み取り専用です"),
 ];

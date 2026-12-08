@@ -796,4 +796,5 @@ pub static SV: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "Dessa filer extraherades inte eftersom de redan finns i målmappen:"),
     ("Warn when files are skipped because they already exist", "Varna när filer hoppas över eftersom de redan finns"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Visa efter extraheringen de filer som hoppades över eftersom målmappen redan innehåller dem."),
+    ("Nested archives are read-only", "Kapslade arkiv är skrivskyddade"),
 ];

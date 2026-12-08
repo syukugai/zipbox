@@ -799,4 +799,5 @@ pub static FR: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "Ces fichiers n’ont pas été extraits car ils existent déjà dans le dossier cible :"),
     ("Warn when files are skipped because they already exist", "Avertir lorsque des fichiers sont ignorés parce qu’ils existent déjà"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Après l’extraction, lister les fichiers ignorés parce que le dossier cible les contient déjà."),
+    ("Nested archives are read-only", "Les archives imbriquées sont en lecture seule"),
 ];

@@ -806,6 +806,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
         "更新已下载到 %1。请用包管理器安装。",
     ),
     ("The update failed: %1", "更新失败：%1"),
+    ("Nested archives are read-only", "嵌套压缩包为只读"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

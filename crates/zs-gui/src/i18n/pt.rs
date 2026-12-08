@@ -799,4 +799,5 @@ pub static PT: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "Estes ficheiros não foram extraídos porque já existem na pasta de destino:"),
     ("Warn when files are skipped because they already exist", "Avisar quando ficheiros são ignorados por já existirem"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Após a extração, listar os ficheiros ignorados porque a pasta de destino já os contém."),
+    ("Nested archives are read-only", "Os arquivos aninhados são somente leitura"),
 ];

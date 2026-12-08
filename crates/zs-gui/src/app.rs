@@ -226,6 +226,13 @@ struct Panel {
     archive: Option<PathBuf>,
     password: String,
     inner: String,
+    /// What the path bar shows when `archive` is a cache file of a nested
+    /// archive: `outer.7z/inner.zip`.
+    archive_label: Option<String>,
+    /// The top archive of a nested chain, and the entries that lead to
+    /// the file in `archive`.
+    nested_root: Option<PathBuf>,
+    nested: Vec<zs_engine::NestedStep>,
     selected: Vec<String>,
     focused: Option<String>,
     rows: Vec<LocalEntry>,
@@ -259,10 +266,24 @@ impl Panel {
         self.archive.is_some()
     }
 
+    /// True when the archive was opened from inside another archive.
+    fn is_nested(&self) -> bool {
+        !self.nested.is_empty()
+    }
+
     fn path_text(&self) -> String {
         match &self.archive {
-            Some(archive) if self.inner.is_empty() => archive.display().to_string(),
-            Some(archive) => format!("{}/{}", archive.display(), self.inner),
+            Some(archive) => {
+                let base = self
+                    .archive_label
+                    .clone()
+                    .unwrap_or_else(|| archive.display().to_string());
+                if self.inner.is_empty() {
+                    base
+                } else {
+                    format!("{base}/{}", self.inner)
+                }
+            }
             None => self.folder.display().to_string(),
         }
     }
@@ -298,6 +319,14 @@ enum FocusTarget {
 pub enum Msg {
     Navigate(Side, PathBuf),
     OpenArchive(Side, PathBuf),
+    /// An archive entry that is itself an archive: extract it to the
+    /// cache, then show it.
+    OpenNested {
+        side: Side,
+        entry: String,
+    },
+    /// Leave one nested archive level.
+    NestedUp(Side),
     GoUp(Side),
     Refresh(Side),
     NavigatePathBar(Side, String),
@@ -549,6 +578,9 @@ pub struct AppModel {
     benchmark: Option<dialogs::BenchmarkView>,
     /// When the running command started, for the progress window.
     started: Option<std::time::Instant>,
+    /// The last row activation, to ignore the second click of a double
+    /// click after the view has already moved.
+    last_activate: Option<(std::time::Instant, Side, String)>,
     /// The editor F4 opens files with; empty = the default application.
     editor: String,
     /// Where 7-Zip keeps the temporary files of an update.
@@ -1270,15 +1302,38 @@ impl AppModel {
                     return;
                 }
                 panel.archive = Some(path.clone());
+                let inner = panel.inner.clone();
                 panel.rows = entries
                     .into_iter()
+                    // 7-Zip lists the directory that was asked for as an
+                    // entry of its own; it is the folder we are in.
+                    .filter(|entry| inner.is_empty() || entry.path != inner)
                     .filter(|entry| show_hidden || !jobs::hidden_path(&entry.path))
-                    .map(archive_entry_row)
+                    .map(|entry| archive_entry_row(entry, &inner))
                     .collect();
                 panel.version += 1;
                 panel.listed = Some(path.clone());
                 select_after_listing(panel, same, None);
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
+            }
+
+            JobResult::NestedReady {
+                side,
+                file,
+                label,
+                root,
+                steps,
+                password,
+            } => {
+                let panel = self.panel_mut(side);
+                panel.archive = Some(file);
+                panel.archive_label = Some(label);
+                panel.nested_root = Some(root);
+                panel.nested = steps;
+                panel.password = password;
+                panel.inner.clear();
+                panel.listed = None;
+                self.reload(side, sender);
             }
 
             JobResult::CheckedExtract {

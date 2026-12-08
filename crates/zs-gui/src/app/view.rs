@@ -527,11 +527,21 @@ pub(super) fn fill_panel(
     }
 }
 
-pub(super) fn archive_entry_row(entry: ArchiveEntry) -> LocalEntry {
+pub(super) fn archive_entry_row(entry: ArchiveEntry, inner: &str) -> LocalEntry {
+    // Inside a subfolder the row shows the name relative to it, while
+    // `path` stays the full entry path the engine uses.  The archive
+    // root keeps full paths, because the list is flat.
+    let name = if inner.is_empty() {
+        entry.path.clone()
+    } else {
+        entry
+            .path
+            .strip_prefix(&format!("{inner}/"))
+            .unwrap_or(&entry.path)
+            .to_string()
+    };
     LocalEntry {
-        // Show the full path inside the archive so nested items are
-        // distinguishable in a flat list.
-        name: entry.path.clone(),
+        name,
         path: PathBuf::from(&entry.path),
         size: entry.size,
         is_dir: entry.is_dir,
@@ -1955,4 +1965,24 @@ pub(super) fn text_column(
         cell.set_tooltip_text(Some(&entry.name()));
     });
     gtk::ColumnViewColumn::new(Some(title), Some(factory))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_names_are_relative_to_the_current_folder() {
+        let entry = ArchiveEntry {
+            path: "docs/manual.txt".to_string(),
+            size: 3,
+            ..ArchiveEntry::default()
+        };
+        let row = archive_entry_row(entry.clone(), "docs");
+        assert_eq!(row.name, "manual.txt");
+        assert_eq!(row.path, PathBuf::from("docs/manual.txt"));
+
+        let root = archive_entry_row(entry, "");
+        assert_eq!(root.name, "docs/manual.txt");
+    }
 }

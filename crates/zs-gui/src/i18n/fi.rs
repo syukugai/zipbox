@@ -790,4 +790,5 @@ pub static FI: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "Näitä tiedostoja ei purettu, koska ne ovat jo kohdekansiossa:"),
     ("Warn when files are skipped because they already exist", "Varoita, kun tiedostot ohitetaan, koska ne ovat jo olemassa"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Purkamisen jälkeen luettele tiedostot, jotka ohitettiin, koska kohdekansiossa on jo ne."),
+    ("Nested archives are read-only", "Sisäkkäiset arkistot ovat vain luku -tilassa"),
 ];

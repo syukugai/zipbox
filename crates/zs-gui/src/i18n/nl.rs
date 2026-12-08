@@ -799,4 +799,5 @@ pub static NL: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "Deze bestanden zijn niet uitgepakt omdat ze al in de doelmap staan:"),
     ("Warn when files are skipped because they already exist", "Waarschuwen wanneer bestanden worden overgeslagen omdat ze al bestaan"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Na het uitpakken de bestanden tonen die zijn overgeslagen omdat de doelmap ze al bevat."),
+    ("Nested archives are read-only", "Geneste archieven zijn alleen-lezen"),
 ];

@@ -13,6 +13,7 @@ use zs_engine::job::{CancelToken, Engine};
 use zs_engine::progress::Progress;
 use zs_engine::ArchiveEntry;
 use zs_engine::EngineError;
+use zs_engine::{NestedCache, NestedRequest};
 
 /// Which panel a result belongs to.  Both panels can show the same
 /// folder, so the job carries the answer rather than the path.
@@ -36,6 +37,15 @@ pub enum JobResult {
         side: Side,
         path: PathBuf,
         entries: Vec<ArchiveEntry>,
+    },
+    /// An inner archive was extracted to the cache and is ready to list.
+    NestedReady {
+        side: Side,
+        file: PathBuf,
+        label: String,
+        root: PathBuf,
+        steps: Vec<zs_engine::NestedStep>,
+        password: String,
     },
     /// Extraction finished.  `count` is how many entries the request
     /// named, 0 for a whole archive.  `skipped` lists the entries the
@@ -317,6 +327,43 @@ where
             },
         }
     });
+}
+
+/// Extracts a chain of inner archives to the cache before listing one.
+pub fn materialize_nested<F>(
+    notify: F,
+    side: Side,
+    engine: Engine,
+    request: NestedRequest,
+) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    let context = format!("cannot open {}", request.root.display());
+    spawn(notify, move |progress, cancel| {
+        let cache = NestedCache::from_env();
+        let root = request.root.clone();
+        let steps = request.steps.clone();
+        let password = request.root_password.clone();
+        let result = cache.materialize(&engine, &request, cancel, &mut |update: &Progress| {
+            progress(update.clone())
+        });
+        match result {
+            Ok(done) => JobResult::NestedReady {
+                side,
+                file: done.file,
+                label: done.label,
+                root,
+                steps,
+                password,
+            },
+            Err(error) => JobResult::Failed {
+                error: EngineError::Other(error.to_string()),
+                context,
+                extract: false,
+            },
+        }
+    })
 }
 
 /// What to do with one target file that already exists.

@@ -47,6 +47,7 @@ impl Component for AppModel {
             cancel: None,
             benchmark: None,
             started: None,
+            last_activate: None,
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
@@ -147,6 +148,9 @@ impl Component for AppModel {
                 panel.archive = None;
                 panel.password.clear();
                 panel.inner.clear();
+                panel.archive_label = None;
+                panel.nested_root = None;
+                panel.nested.clear();
                 panel.folder = path.clone();
                 self.remember_folder(&path);
                 self.active = side;
@@ -164,8 +168,11 @@ impl Component for AppModel {
                     let panel = self.panel_mut(side);
                     panel.folder = parent.to_path_buf();
                     // A new archive starts at its root, not at the folder
-                    // the previous archive was left in.
+                    // or nested archive the previous one was left in.
                     panel.inner.clear();
+                    panel.archive_label = None;
+                    panel.nested_root = None;
+                    panel.nested.clear();
                 }
                 self.remember_folder(&path);
                 self.active = side;
@@ -181,30 +188,108 @@ impl Component for AppModel {
                 self.set_status(t("Reading the archive..."));
             }
 
+            Msg::OpenNested { side, entry } => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let request = {
+                    let panel = self.panel(side);
+                    let Some(root) = panel.nested_root.clone().or_else(|| panel.archive.clone())
+                    else {
+                        return;
+                    };
+                    let mut steps = panel.nested.clone();
+                    steps.push(zs_engine::NestedStep {
+                        entry,
+                        password: panel.password.clone(),
+                    });
+                    zs_engine::NestedRequest {
+                        root,
+                        root_password: panel.password.clone(),
+                        steps,
+                    }
+                };
+                self.cancel = Some(jobs::materialize_nested(
+                    notifier(&sender),
+                    side,
+                    engine,
+                    request,
+                ));
+                self.set_status(t("Extracting..."));
+            }
+
+            Msg::NestedUp(side) => {
+                let (root, steps, password) = {
+                    let panel = self.panel(side);
+                    (
+                        panel.nested_root.clone(),
+                        panel.nested.clone(),
+                        panel.password.clone(),
+                    )
+                };
+                let Some(root) = root else {
+                    return;
+                };
+                if steps.len() <= 1 {
+                    let panel = self.panel_mut(side);
+                    panel.archive = Some(root);
+                    panel.archive_label = None;
+                    panel.nested_root = None;
+                    panel.nested.clear();
+                    panel.inner.clear();
+                    self.reload(side, &sender);
+                    return;
+                }
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let request = zs_engine::NestedRequest {
+                    root,
+                    root_password: password,
+                    steps: steps[..steps.len() - 1].to_vec(),
+                };
+                self.cancel = Some(jobs::materialize_nested(
+                    notifier(&sender),
+                    side,
+                    engine,
+                    request,
+                ));
+                self.set_status(t("Extracting..."));
+            }
+
             Msg::GoUp(side) => {
-                let (folder, archive, inner) = {
+                let (folder, archive, inner, nested) = {
                     let panel = self.panel(side);
                     (
                         panel.folder.clone(),
                         panel.archive.clone(),
                         panel.inner.clone(),
+                        panel.nested.clone(),
                     )
                 };
                 match archive {
-                    Some(archive) if inner.is_empty() => {
-                        let parent = archive
-                            .parent()
-                            .map(Path::to_path_buf)
-                            .unwrap_or_else(jobs::home);
-                        sender.input(Msg::Navigate(side, parent));
-                    }
-                    Some(_) => {
+                    // Inside a folder of an archive: one level up in it.
+                    Some(_) if !inner.is_empty() => {
                         let parent = match inner.rfind('/') {
                             Some(index) => inner[..index].to_string(),
                             None => String::new(),
                         };
                         self.panel_mut(side).inner = parent;
                         self.reload(side, &sender);
+                    }
+                    // At the root of an inner archive: back to its parent.
+                    Some(_) if !nested.is_empty() => {
+                        sender.input(Msg::NestedUp(side));
+                    }
+                    // At the root of the top archive: back to the folder.
+                    Some(archive) => {
+                        let parent = archive
+                            .parent()
+                            .map(Path::to_path_buf)
+                            .unwrap_or_else(jobs::home);
+                        sender.input(Msg::Navigate(side, parent));
                     }
                     None => {
                         if let Some(parent) = folder.parent() {
@@ -228,6 +313,19 @@ impl Component for AppModel {
             }
 
             Msg::ActivateRow(side, name, is_dir) => {
+                // A double click sends two activations.  The first may
+                // already have changed the view, so the second would
+                // activate the old row in the new folder; drop it.
+                let now = std::time::Instant::now();
+                if let Some((when, last_side, last_name)) = &self.last_activate {
+                    if *last_side == side
+                        && last_name == &name
+                        && now.duration_since(*when) < std::time::Duration::from_millis(400)
+                    {
+                        return;
+                    }
+                }
+                self.last_activate = Some((now, side, name.clone()));
                 if name == ".." {
                     sender.input(Msg::GoUp(side));
                     return;
@@ -236,14 +334,31 @@ impl Component for AppModel {
                     if is_dir {
                         let inner = {
                             let panel = self.panel(side);
-                            if panel.inner.is_empty() {
+                            // A row is normally relative to the folder
+                            // on screen, but an activation queued by the
+                            // previous view can still carry the full
+                            // path; in that case it is already complete.
+                            if name.contains('/') || panel.inner.is_empty() {
                                 name.clone()
                             } else {
                                 format!("{}/{}", panel.inner, name)
                             }
                         };
+                        if inner == self.panel(side).inner {
+                            return;
+                        }
                         self.panel_mut(side).inner = inner;
                         self.reload(side, &sender);
+                    } else if is_archive_name(&name) {
+                        let entry = {
+                            let panel = self.panel(side);
+                            if name.contains('/') || panel.inner.is_empty() {
+                                name.clone()
+                            } else {
+                                format!("{}/{}", panel.inner, name)
+                            }
+                        };
+                        sender.input(Msg::OpenNested { side, entry });
                     } else {
                         self.set_status(tr_format("Use Extract to unpack %1", &[&name]));
                     }
@@ -946,6 +1061,10 @@ impl Component for AppModel {
             }
 
             Msg::CompressSelected => {
+                if self.active().is_nested() {
+                    self.set_status(t("Nested archives are read-only"));
+                    return;
+                }
                 let panel = self.active();
                 if panel.is_archive() {
                     self.set_status(t("Close the archive first"));
@@ -1011,6 +1130,10 @@ impl Component for AppModel {
 
             Msg::DeleteSelected(permanent) => {
                 let panel = self.active();
+                if panel.is_nested() {
+                    self.set_status(t("Nested archives are read-only"));
+                    return;
+                }
                 if panel.archive.is_some() {
                     // Removing an entry rewrites the archive; it is gone
                     // for good, so ask before the engine touches it.
@@ -1081,6 +1204,10 @@ impl Component for AppModel {
                 folder,
                 password,
             } => {
+                if self.active().is_nested() {
+                    self.set_status(t("Nested archives are read-only"));
+                    return;
+                }
                 match archive {
                     Some(archive) => {
                         let Some(engine) = self.engine.clone() else {
@@ -1110,6 +1237,10 @@ impl Component for AppModel {
 
             Msg::RenameTo(new_name) => {
                 let panel = self.active();
+                if panel.is_nested() {
+                    self.set_status(t("Nested archives are read-only"));
+                    return;
+                }
                 let Some(old) = panel.focused.clone() else {
                     return;
                 };
@@ -1385,6 +1516,10 @@ impl Component for AppModel {
             }
 
             Msg::Dropped { side, items } => {
+                if self.panel(side).is_nested() {
+                    self.set_status(t("Nested archives are read-only"));
+                    return;
+                }
                 // Real files join the folder or the archive the panel
                 // shows; entries of an open archive are extracted into
                 // the folder it shows.

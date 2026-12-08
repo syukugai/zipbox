@@ -790,4 +790,5 @@ pub static VI: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "Các tệp này không được giải nén vì chúng đã tồn tại trong thư mục đích:"),
     ("Warn when files are skipped because they already exist", "Cảnh báo khi tệp bị bỏ qua vì đã tồn tại"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Sau khi giải nén, liệt kê các tệp bị bỏ qua vì thư mục đích đã có chúng."),
+    ("Nested archives are read-only", "Các kho lưu trữ lồng nhau chỉ được đọc"),
 ];

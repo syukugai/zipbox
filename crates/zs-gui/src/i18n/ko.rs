@@ -799,4 +799,5 @@ pub static KO: &[(&str, &str)] = &[
     ("These files were not extracted because they already exist in the target folder:", "다음 파일은 대상 폴더에 이미 있으므로 압축을 풀지 않았습니다:"),
     ("Warn when files are skipped because they already exist", "파일이 이미 있어 건너뛸 때 경고"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "압축을 푼 후 대상 폴더에 이미 있어 건너뛴 파일을 나열합니다."),
+    ("Nested archives are read-only", "중첩된 압축 파일은 읽기 전용입니다"),
 ];
