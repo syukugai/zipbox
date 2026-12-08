@@ -354,6 +354,9 @@ enum FocusTarget {
 pub enum Msg {
     Navigate(Side, PathBuf),
     OpenArchive(Side, PathBuf),
+    /// Open this exact file, skipping volume detection: the user chose
+    /// it in the missing-volume dialog.
+    OpenExactArchive(Side, PathBuf),
     /// An archive entry that is itself an archive: extract it to the
     /// cache, then show it.
     OpenNested {

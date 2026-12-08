@@ -169,6 +169,7 @@ impl Component for AppModel {
                 let volumes = zs_engine::volume::resolve(&path.to_string_lossy());
                 if let Some(missing) = volumes.missing.first() {
                     self.set_status(tr_format("Missing volume: %1", &[missing]));
+                    dialogs::show_missing_volume_dialog(root, side, missing, sender.clone());
                     return;
                 }
                 let path = PathBuf::from(volumes.first);
@@ -183,6 +184,34 @@ impl Component for AppModel {
                     panel.folder = parent.to_path_buf();
                     // A new archive starts at its root, not at the folder
                     // or nested archive the previous one was left in.
+                    panel.inner.clear();
+                    panel.archive_label = None;
+                    panel.nested_root = None;
+                    panel.nested.clear();
+                    panel.nested_password.clear();
+                }
+                self.remember_folder(&path);
+                self.active = side;
+                let mut request = ListRequest::new(&path);
+                request.password = self.panel(side).password.clone();
+                request.work_dir = self.work_dir_path();
+                self.pending = Pending::List {
+                    side,
+                    path: path.clone(),
+                    request: request.clone(),
+                };
+                jobs::list_archive(notifier(&sender), side, engine, request, path);
+                self.set_status(t("Reading the archive..."));
+            }
+
+            Msg::OpenExactArchive(side, path) => {
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                if let Some(parent) = path.parent() {
+                    let panel = self.panel_mut(side);
+                    panel.folder = parent.to_path_buf();
                     panel.inner.clear();
                     panel.archive_label = None;
                     panel.nested_root = None;

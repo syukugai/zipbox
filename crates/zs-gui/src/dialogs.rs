@@ -9,7 +9,7 @@ use gtk4::prelude::*;
 use relm4::ComponentSender;
 
 use crate::app::{AppModel, Msg};
-use crate::i18n::t;
+use crate::i18n::{format as tr_format, t};
 
 /// The values the Options dialog edits.  The dialog works on a copy:
 /// only OK or Apply hands it back to the model.
@@ -782,6 +782,68 @@ pub fn show_benchmark(
     };
     view.reset();
     view
+}
+
+/// A volume of the set is missing: say which one and let the user pick
+/// the first volume by hand.
+pub fn show_missing_volume_dialog(
+    parent: &gtk4::ApplicationWindow,
+    side: crate::jobs::Side,
+    missing: &str,
+    sender: ComponentSender<AppModel>,
+) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(tr_format("Missing volume: %1", &[missing]))
+        .default_width(420)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(14);
+    outer.set_margin_bottom(14);
+    outer.set_margin_start(14);
+    outer.set_margin_end(14);
+
+    let label = gtk4::Label::new(Some(&tr_format("Missing volume: %1", &[missing])));
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    outer.append(&label);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let open = gtk4::Button::with_label(&t("Open Archive..."));
+    let cancel = gtk4::Button::with_label(&t("Cancel"));
+    buttons.append(&cancel);
+    buttons.append(&open);
+    outer.append(&buttons);
+    dialog.set_child(Some(&outer));
+
+    {
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| dialog.close());
+    }
+    {
+        let sender = sender.clone();
+        let dialog = dialog.clone();
+        open.connect_clicked(move |_| {
+            let chooser = gtk4::FileDialog::new();
+            let sender = sender.clone();
+            let closer = dialog.clone();
+            let chosen = move |result: Result<gtk4::gio::File, gtk4::glib::Error>| {
+                if let Ok(file) = result {
+                    if let Some(path) = file.path() {
+                        sender.input(Msg::OpenExactArchive(side, path));
+                    }
+                }
+                closer.close();
+            };
+            chooser.open(Some(&dialog), None::<&gtk4::gio::Cancellable>, chosen);
+        });
+    }
+    dialog.set_default_widget(Some(&open));
+    escape_closes(&dialog);
+    dialog.present();
 }
 
 /// The modal report of a failed operation (the extraction window of
