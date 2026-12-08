@@ -1,6 +1,8 @@
 # Flatpak
 
-本目录是 **本地开发用** 的 Flatpak manifest，不是 Flathub 提交版本。
+本目录是 Flathub 方向的 manifest：7-Zip 从源码构建，Rust 依赖用
+`cargo-sources.json` 预取，构建时不需要网络。剩下的差异主要是
+`--filesystem=host` 权限。
 
 ## 构建
 
@@ -28,14 +30,20 @@ flatpak-builder --force-clean --user --install \
   build-flatpak/build packaging/flatpak/com.github.syukugai.ZipBox.yml
 ```
 
+## 依赖与更新
+
+- **7zz**：`7z2605-src.tar.xz` 从源码构建 `CPP/7zip/Bundles/Alone2`，
+  7-Zip 按 LGPL-2.1+ 分发；发布包需附许可证。
+- **Rust 依赖**：`cargo-sources.json` 由 `flatpak-cargo-generator.py`
+  生成，`cargo-config.toml` 把 crates.io 指向 `cargo/vendor`。
+  `Cargo.lock` 变化后要重新生成：
+
+  ```bash
+  uv run --with aiohttp --with toml     /path/to/flatpak-cargo-generator.py Cargo.lock     -o packaging/flatpak/cargo-sources.json
+  ```
+
 ## 已知限制
 
-- **Cargo 网络**：manifest 给构建沙盒加了 `--share=network`，方便从
-  git 检出直接构建。Flathub 不接受这种做法；提交前要用
-  `flatpak-cargo-generator.py` 生成 `cargo-sources.json`，并把
-  `build-args` 去掉。
-- **7zz**：目前直接下载官方 Linux 二进制。Flathub 通常要求从源码
-  构建；提交前需改成 7-Zip 源码模块并附许可证。
 - **文件访问**：`--filesystem=host` 让文件管理器能浏览全盘，Flathub
   审核可能要求改成 portal 或只开放家目录。
 - **snap 对比**：Flatpak 沙盒内可以运行捆绑的 `7zz`，所以压缩/解压

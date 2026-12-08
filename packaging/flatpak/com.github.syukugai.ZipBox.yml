@@ -21,35 +21,34 @@ build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:
     CARGO_HOME: /run/build/zipbox/cargo
-  # Cargo needs the crates index while building from a git checkout.
-  # A Flathub submission should vendor the crates instead
-  # (flatpak-cargo-generator) and drop this argument.
-  build-args:
-    - --share=network
 
 modules:
   - name: 7zip
     buildsystem: simple
     build-commands:
+      - make -C CPP/7zip/Bundles/Alone2 -f makefile.gcc -j"${FLATPAK_BUILDER_N_JOBS:-1}"
       - install -d /app/lib/zipbox
-      - tar -xOf 7z.tar.xz 7zz > /app/lib/zipbox/7zz
-      - chmod 755 /app/lib/zipbox/7zz
+      - install -m755 CPP/7zip/Bundles/Alone2/_o/7zz /app/lib/zipbox/7zz
     sources:
-      - type: file
-        url: https://github.com/ip7z/7zip/releases/download/26.05/7z2605-linux-x64.tar.xz
-        sha256: 22cf82fcc6eb7474f1d5bb4f02c0f8ebd573a718089d6833dc30f8350a3b232e
-        dest-filename: 7z.tar.xz
+      - type: archive
+        strip-components: 0
+        url: https://github.com/ip7z/7zip/releases/download/26.05/7z2605-src.tar.xz
+        sha256: 0b6080b8c3e7a579161d2d495224c0e51c467576cb4c7048b0ab485ef44cc22e
 
   - name: zipbox
     buildsystem: simple
     build-commands:
-      - cargo build --release --locked
+      - cargo build --release --locked --offline
       - install -Dm755 target/release/zipbox /app/bin/zipbox
       - install -Dm644 packaging/zipbox.desktop /app/share/applications/com.github.syukugai.ZipBox.desktop
       - sed -i 's/^Icon=.*/Icon=com.github.syukugai.ZipBox/' /app/share/applications/com.github.syukugai.ZipBox.desktop
       - install -Dm644 resources/zipbox.svg /app/share/icons/hicolor/scalable/apps/com.github.syukugai.ZipBox.svg
       - install -Dm644 packaging/com.github.syukugai.ZipBox.metainfo.xml /app/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml
     sources:
+      - cargo-sources.json
+      - type: file
+        path: cargo-config.toml
+        dest: cargo/config.toml
       - type: dir
         path: ../..
         skip:
