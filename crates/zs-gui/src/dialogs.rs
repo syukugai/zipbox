@@ -1188,6 +1188,7 @@ fn path_row(
 /// "Ask before overwrite": the target already holds some of the files.
 /// The dialog walks through them one at a time; a check box spreads an
 /// answer over everything that is left.
+#[allow(clippy::too_many_arguments)]
 pub fn show_conflict_dialog(
     parent: &gtk4::ApplicationWindow,
     request: zs_engine::ExtractRequest,
@@ -1445,6 +1446,7 @@ mod tests {
 
 /// The files an extraction left behind because they already existed in
 /// the target folder.  Shown once, after the whole operation.
+#[allow(clippy::items_after_test_module)]
 pub fn show_skipped_files_dialog(parent: &gtk4::ApplicationWindow, skipped: &[std::path::PathBuf]) {
     let dialog = gtk4::Window::builder()
         .transient_for(parent)

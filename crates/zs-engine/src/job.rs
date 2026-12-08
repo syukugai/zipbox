@@ -295,7 +295,7 @@ impl Engine {
             Ok(output) if output.exit_code == 0 => output,
             // 125/126/127 mean stdbuf itself could not start 7-Zip; the
             // benchmark may still run without it.
-            Ok(output) if matches!(output.exit_code, 125 | 126 | 127) => {
+            Ok(output) if matches!(output.exit_code, 125..=127) => {
                 self.run_cancellable(None, &direct_args, cancel, on_stdout)?
             }
             Ok(output) => output,

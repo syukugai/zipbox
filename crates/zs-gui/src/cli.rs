@@ -1564,7 +1564,7 @@ fn add_dialog(paths: &[PathBuf], menu_ui: bool) -> i32 {
     match compress_add(&engine, &request) {
         Attempt::Done(text) => {
             if menu_ui {
-                select_in_file_manager(&[request.archive.clone()]);
+                select_in_file_manager(std::slice::from_ref(&request.archive));
             } else {
                 println!("{}", text.trim());
             }

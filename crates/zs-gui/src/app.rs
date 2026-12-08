@@ -1267,14 +1267,14 @@ impl AppModel {
                         ..jobs::ExtractPlan::default()
                     };
                     if let Some(engine) = self.engine.clone() {
-                        self.start_planned_extraction(request, target, plan, engine, sender);
+                        self.start_planned_extraction(*request, target, plan, engine, sender);
                     }
                     return;
                 }
                 if ask {
                     dialogs::show_conflict_dialog(
                         root,
-                        request,
+                        *request,
                         target,
                         files,
                         dirs,
@@ -1293,7 +1293,7 @@ impl AppModel {
                     ..jobs::ExtractPlan::default()
                 };
                 if let Some(engine) = self.engine.clone() {
-                    self.start_planned_extraction(request, target, plan, engine, sender);
+                    self.start_planned_extraction(*request, target, plan, engine, sender);
                 }
             }
 
@@ -6203,19 +6203,23 @@ mod tests {
 
     #[test]
     fn refresh_keeps_the_rows_that_are_still_there() {
-        let mut panel = Panel::default();
-        panel.rows = vec![row("a"), row("b")];
-        panel.selected = names(&["a", "gone"]);
+        let mut panel = Panel {
+            rows: vec![row("a"), row("b")],
+            selected: names(&["a", "gone"]),
+            ..Panel::default()
+        };
         select_after_listing(&mut panel, true, None);
         assert_eq!(panel.selected, names(&["a"]));
     }
 
     #[test]
     fn moving_to_another_folder_drops_the_selection() {
-        let mut panel = Panel::default();
-        panel.rows = vec![row("a")];
-        panel.selected = names(&["a"]);
-        panel.focused = Some("a".to_string());
+        let mut panel = Panel {
+            rows: vec![row("a")],
+            selected: names(&["a"]),
+            focused: Some("a".to_string()),
+            ..Panel::default()
+        };
         select_after_listing(&mut panel, false, None);
         assert!(panel.selected.is_empty());
         assert_eq!(panel.focused, None);
@@ -6223,9 +6227,11 @@ mod tests {
 
     #[test]
     fn extraction_selects_the_rows_it_added() {
-        let mut panel = Panel::default();
-        panel.rows = vec![row("old"), row("src1"), row("src2")];
-        panel.selected = names(&["old"]);
+        let mut panel = Panel {
+            rows: vec![row("old"), row("src1"), row("src2")],
+            selected: names(&["old"]),
+            ..Panel::default()
+        };
         let before = ["old".to_string()].into_iter().collect();
         select_after_listing(&mut panel, true, Some(SelectRows::Added(before)));
         assert_eq!(panel.selected, names(&["src1", "src2"]));
@@ -6233,9 +6239,11 @@ mod tests {
 
     #[test]
     fn compression_selects_the_archive_it_wrote() {
-        let mut panel = Panel::default();
-        panel.rows = vec![row("loose.txt"), row("loose.7z")];
-        panel.selected = names(&["loose.txt"]);
+        let mut panel = Panel {
+            rows: vec![row("loose.txt"), row("loose.7z")],
+            selected: names(&["loose.txt"]),
+            ..Panel::default()
+        };
         select_after_listing(
             &mut panel,
             true,

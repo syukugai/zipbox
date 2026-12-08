@@ -281,12 +281,16 @@ crates/zs-gui/        GTK4 界面（Relm4）：面板、菜单、对话框、任
   src/menu.rs         菜单、动作、快捷键表
   src/dialogs.rs      各类对话框（选项、属性、查看器…）
   src/cli.rs          命令行动作
-docs/                 实现依据（7-Zip 26.05 规格）、功能对照表、snap 说明与截图
+docs/                 实现依据（7-Zip 26.05 规格）、功能对照表、CI、snap 说明与截图
 packaging/            deb / snap / 文件管理器菜单 / 图标 / AppStream 元数据
 snap/                 snapcraft.yaml 与商店图标
+ci/                   本地与 CI 共用的检查、GUI 冒烟脚本
+tests/gui/            AT-SPI 冒烟测试与依赖说明
 ```
 
-提交前：`cargo fmt --check && cargo clippy --all-targets && cargo test`。
+提交前跑 `bash ci/check.sh`（fmt、clippy、测试、元数据、release 构建）。
+GUI 冒烟单独跑 `bash ci/gui-smoke.sh`（Xvfb + AT-SPI + 截图），依赖与
+Gitee Go / GitHub Actions 的配置见 [docs/CI.md](docs/CI.md)。
 
 ## 许可 / License
 

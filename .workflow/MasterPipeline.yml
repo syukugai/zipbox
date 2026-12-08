@@ -1,0 +1,32 @@
+version: '1.0'
+name: master-pipeline
+displayName: zipbox CI (master)
+
+triggers:
+  push:
+    branches:
+      precise:
+        - master
+
+stages:
+  - stage:
+      name: check
+      displayName: 检查、测试与构建
+      strategy: fast
+      trigger: auto
+      steps:
+        - step: build@rust
+          name: check
+          displayName: fmt + clippy + test + GUI smoke
+          rustVersion: '1.93'
+          commands:
+            - set -e
+            - (apt-get update || sudo apt-get update)
+            - (apt-get install -y --no-install-recommends libgtk-4-dev gettext desktop-file-utils appstream xvfb dbus-x11 x11-utils ffmpeg python3-gi gir1.2-atspi-2.0 gnome-keyring python3-pil p7zip-full || sudo apt-get install -y --no-install-recommends libgtk-4-dev gettext desktop-file-utils appstream xvfb dbus-x11 x11-utils ffmpeg python3-gi gir1.2-atspi-2.0 gnome-keyring python3-pil p7zip-full)
+            - bash ci/check.sh
+            - ZIPBOX_SKIP_BUILD=1 bash ci/gui-smoke.sh
+          artifacts:
+            - name: BUILD_ARTIFACT
+              path:
+                - ./target/release/zipbox
+                - ./target/gui-smoke

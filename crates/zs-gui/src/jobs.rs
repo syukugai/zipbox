@@ -48,7 +48,8 @@ pub enum JobResult {
     /// The archive was read before extracting: what it would write, and
     /// which of those files already exist in the target folder.
     CheckedExtract {
-        request: ExtractRequest,
+        // Boxed: the request is much larger than the other variants.
+        request: Box<ExtractRequest>,
         target: PathBuf,
         /// File entries the request selects, relative to the archive.
         files: Vec<String>,
@@ -490,7 +491,7 @@ where
             }
         }
         JobResult::CheckedExtract {
-            request,
+            request: Box::new(request),
             target,
             files,
             dirs,
@@ -928,9 +929,10 @@ mod tests {
     fn eliminate_root_duplication_strips_the_root_folder() {
         let mut request = ExtractRequest::new("a.7z", "/tmp/mixed");
         request.eliminate_root_duplication = true;
-        let mut entry = ArchiveEntry::default();
-        entry.path = "mixed/x.txt".to_string();
-        let entries = [entry];
+        let entries = [ArchiveEntry {
+            path: "mixed/x.txt".to_string(),
+            ..ArchiveEntry::default()
+        }];
         let strip = strip_root(&request, &entries);
         assert_eq!(strip.as_deref(), Some("mixed"));
         assert_eq!(
