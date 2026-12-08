@@ -2457,9 +2457,15 @@ impl Component for AppModel {
                     widgets.progress_queue.set_visible(false);
                 } else {
                     let count = self.queued.len().to_string();
-                    widgets
-                        .progress_queue
-                        .set_text(&tr_format("%1 task(s) waiting", &[&count]));
+                    let mut text = tr_format("%1 task(s) waiting", &[&count]);
+                    for message in self.queued.iter().take(6) {
+                        text.push_str("\n• ");
+                        text.push_str(&task_label(message));
+                    }
+                    if self.queued.len() > 6 {
+                        text.push_str("\n…");
+                    }
+                    widgets.progress_queue.set_text(&text);
                     widgets.progress_queue.set_visible(true);
                 }
                 let paused = self
@@ -2593,6 +2599,38 @@ fn is_operation_command(msg: &Msg) -> bool {
             | Command::CreateFile
             | Command::Link
     )
+}
+
+fn task_label(msg: &Msg) -> String {
+    match msg {
+        Msg::TestArchive => t("Test Archive"),
+        Msg::ExtractQuick { into_own_folder } => {
+            if *into_own_folder {
+                t("Extract to Folder")
+            } else {
+                t("Extract Here")
+            }
+        }
+        Msg::AddQuick { zip } => {
+            if *zip {
+                t("Add to .zip")
+            } else {
+                t("Add to .7z")
+            }
+        }
+        Msg::ExtractArchives(_) | Msg::ExtractChosen(_) => t("Extract files..."),
+        Msg::CompressChosen(_) => t("Add to Archive..."),
+        Msg::DeleteConfirmed { .. } => t("Delete"),
+        Msg::RenameTo(_) => t("Rename"),
+        Msg::CopyTo(_) => t("Copy To..."),
+        Msg::MoveTo(_) => t("Move To..."),
+        Msg::CreateFolder(_) => t("New Folder"),
+        Msg::CreateFile(_) => t("Create File"),
+        Msg::MakeLink { .. } => t("Link"),
+        Msg::SplitFile(_) => t("Split File"),
+        Msg::CombineTo(_) => t("Combine Files"),
+        _ => t("Ready"),
+    }
 }
 
 #[cfg(test)]

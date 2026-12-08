@@ -1227,6 +1227,7 @@ pub(super) fn build(
 
     let progress_queue = gtk::Label::new(None);
     progress_queue.set_xalign(0.0);
+    progress_queue.set_wrap(true);
     progress_queue.set_visible(false);
     progress_outer.append(&progress_queue);
 
