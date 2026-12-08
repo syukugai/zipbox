@@ -44,8 +44,10 @@ flatpak-builder --force-clean --user --install \
 
 ## 已知限制
 
-- **文件访问**：`--filesystem=host` 让文件管理器能浏览全盘，Flathub
-  审核可能要求改成 portal 或只开放家目录。
+- **文件访问**：已从 `host` 收窄为 `home` + `/media` + `/run/media`
+  + `/mnt`，并加上 gvfs 的 D-Bus/套接字权限以支持网络挂载。Flathub 仍
+  会要求说明为什么文件管理器需要家目录；如果审核更严格，下一步是改成
+  portal 选择目录（会牺牲“浏览全盘”的体验）。
 - **snap 对比**：Flatpak 沙盒内可以运行捆绑的 `7zz`，所以压缩/解压
   正常；snap 的严格沙盒不能运行外部程序。
 - **更新**：Flatpak 版由 `flatpak update` / 软件中心更新，更新窗口

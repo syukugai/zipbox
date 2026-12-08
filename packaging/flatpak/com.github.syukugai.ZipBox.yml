@@ -7,9 +7,15 @@ sdk-extensions:
 command: zipbox
 
 finish-args:
-  # A file manager needs to see the files it manages.  Flathub may ask
-  # for a narrower permission; see packaging/flatpak/README.md.
-  - --filesystem=host
+  # A file manager needs the user's files.  Keep this to home and the
+  # usual mount points instead of the whole host filesystem; Flathub
+  # still asks the maintainer to justify home access.
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  - --filesystem=xdg-run/gvfsd
+  - --talk-name=org.gtk.vfs.*
   - --share=network
   - --share=ipc
   - --socket=wayland
