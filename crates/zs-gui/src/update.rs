@@ -751,8 +751,9 @@ fn show_newest(widgets: &Rc<Widgets>, release: &Release) {
 /// and it changes when the answer fills the notes in or the buttons change.
 /// The position is therefore set only after two polls agree on the size, or
 /// after half a second at the latest.
-fn settle(window: &gtk::Window) {
+fn settle(window: &gtk::Window, parent: &gtk::ApplicationWindow) {
     let window = window.clone();
+    let parent = parent.clone();
     let last = std::rc::Rc::new(std::cell::Cell::new((0, 0)));
     let tries = std::rc::Rc::new(std::cell::Cell::new(0));
     let _ = glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
@@ -763,7 +764,7 @@ fn settle(window: &gtk::Window) {
             .unwrap_or((0, 0));
         let settled = size == last.replace(size) && size.0 > 1 && size.1 > 1;
         if settled || tries.get() >= 10 {
-            center(&window);
+            center(&window, Some(&parent));
             glib::ControlFlow::Break
         } else {
             glib::ControlFlow::Continue
@@ -771,15 +772,16 @@ fn settle(window: &gtk::Window) {
     });
 }
 
-/// Puts the window in the middle of its monitor.
+/// Puts the window in the middle of the parent window, like About.
 ///
 /// GTK4 leaves the placement to the window manager.  When there is none
 /// (a bare X server, a tiling session) the window would sit in a corner,
 /// so on X11 the position is set directly.  The call goes through GDK's
 /// own X connection, so no extra connection is opened and closed behind
 /// GTK's back, and the libraries are found at run time, which keeps the
-/// program free of an X11 build dependency.
-fn center(window: &gtk::Window) {
+/// program free of an X11 build dependency.  Without a parent, or when
+/// the parent has no X11 window, the monitor is used instead.
+fn center(window: &gtk::Window, parent: Option<&gtk::ApplicationWindow>) {
     use glib::translate::ToGlibPtr;
 
     let Some(surface) = window.surface() else {
@@ -800,11 +802,28 @@ fn center(window: &gtk::Window) {
     // The monitor is measured in logical pixels, the X server counts the
     // pixels of the screen itself.
     let scale = monitor.scale_factor().max(1);
-    let x = (geometry.x() + (geometry.width() - width) / 2) * scale;
-    let y = (geometry.y() + (geometry.height() - height) / 2) * scale;
+    let bounds = (
+        geometry.x() * scale,
+        geometry.y() * scale,
+        geometry.width() * scale,
+        geometry.height() * scale,
+    );
+    let size = (width * scale, height * scale);
+    let mut anchor = bounds;
 
     type GetXid = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_ulong;
     type GetXdisplay = unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    type DefaultRoot = unsafe extern "C" fn(*mut std::ffi::c_void) -> libc::c_ulong;
+    type Translate = unsafe extern "C" fn(
+        *mut std::ffi::c_void,
+        libc::c_ulong,
+        libc::c_ulong,
+        libc::c_int,
+        libc::c_int,
+        *mut libc::c_int,
+        *mut libc::c_int,
+        *mut libc::c_ulong,
+    ) -> libc::c_int;
     type MoveWindow = unsafe extern "C" fn(
         *mut std::ffi::c_void,
         libc::c_ulong,
@@ -835,8 +854,65 @@ fn center(window: &gtk::Window) {
         if xid == 0 || x_display.is_null() {
             return;
         }
+
+        // The app window is where the dialog belongs; the monitor is only
+        // the fallback.  The parent's position is not exposed by GDK4, so
+        // it is asked of the X server.
+        if let Some(parent) = parent.and_then(|parent| parent.surface()) {
+            let parent_ptr: *mut gtk::gdk::ffi::GdkSurface = parent.to_glib_none().0;
+            let parent_xid = get_xid(parent_ptr.cast());
+            let root = lookup::<DefaultRoot>(lib, c"XDefaultRootWindow")
+                .map(|default_root| default_root(x_display))
+                .unwrap_or(0);
+            let (mut parent_x, mut parent_y) = (0, 0);
+            let mut child = 0;
+            let translated = lookup::<Translate>(lib, c"XTranslateCoordinates")
+                .map(|translate| {
+                    translate(
+                        x_display,
+                        parent_xid,
+                        root,
+                        0,
+                        0,
+                        &mut parent_x,
+                        &mut parent_y,
+                        &mut child,
+                    )
+                })
+                .unwrap_or(0);
+            if translated != 0 && parent_xid != 0 {
+                anchor = (
+                    parent_x,
+                    parent_y,
+                    parent.width() * scale,
+                    parent.height() * scale,
+                );
+            }
+        }
+
+        // A parent that sits at the edge of the screen must not push the
+        // dialog out of it.
+        let (x, y) = centered_in(anchor, size, bounds);
         move_window(x_display, xid, x, y);
     }
+}
+
+/// The top-left corner that centers `size` in `anchor`, kept inside
+/// `bounds` so that a window at the edge of the screen stays visible.
+fn centered_in(
+    anchor: (i32, i32, i32, i32),
+    size: (i32, i32),
+    bounds: (i32, i32, i32, i32),
+) -> (i32, i32) {
+    let (anchor_x, anchor_y, anchor_width, anchor_height) = anchor;
+    let (width, height) = size;
+    let (left, top, bounds_width, bounds_height) = bounds;
+    let x = anchor_x + (anchor_width - width) / 2;
+    let y = anchor_y + (anchor_height - height) / 2;
+    (
+        x.clamp(left, (left + bounds_width - width).max(left)),
+        y.clamp(top, (top + bounds_height - height).max(top)),
+    )
 }
 
 /// A run-time symbol, `None` when the library does not have it.
@@ -1007,11 +1083,12 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
         // Placed once, when the window is first shown; moving it later by
         // hand must stay possible.
         let centered = std::rc::Rc::new(std::cell::Cell::new(false));
+        let parent = parent.clone();
         window.connect_map(move |window| {
             if !centered.replace(true) {
                 // The surface still has its 1x1 size while the map signal
                 // runs; the size of the real window arrives a moment later.
-                settle(window);
+                settle(window, &parent);
             }
         });
     }
@@ -1402,5 +1479,24 @@ mod tests {
         assert_eq!(notes_for(notes, Language::ZhTw), "English");
         assert_eq!(notes_for(notes, Language::De), "English");
         assert_eq!(notes_for(notes, Language::En), "English");
+    }
+
+    #[test]
+    fn the_dialog_sits_in_the_middle_of_the_app_window() {
+        let parent = (100, 100, 800, 600);
+        let screen = (0, 0, 1920, 1080);
+        assert_eq!(centered_in(parent, (400, 300), screen), (300, 250));
+    }
+
+    #[test]
+    fn the_dialog_stays_on_the_monitor() {
+        // A parent at the left edge: the dialog must not hang off it.
+        let parent = (-200, -100, 600, 400);
+        let screen = (0, 0, 1280, 1024);
+        assert_eq!(centered_in(parent, (400, 300), screen), (0, 0));
+        // A dialog larger than the parent is still kept on the monitor.
+        let parent = (1200, 900, 300, 200);
+        let screen = (0, 0, 1280, 1024);
+        assert_eq!(centered_in(parent, (800, 600), screen), (480, 424));
     }
 }
