@@ -820,6 +820,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Resume", "继续"),
     ("Paused", "已暂停"),
     ("Running", "正在运行"),
+    ("Comment", "注释"),
+    ("No comment", "没有注释"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

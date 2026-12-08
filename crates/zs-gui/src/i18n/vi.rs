@@ -804,4 +804,6 @@ pub static VI: &[(&str, &str)] = &[
     ("Resume", "Tiếp tục"),
     ("Paused", "Đã tạm dừng"),
     ("Running", "Đang chạy"),
+    ("Comment", "Chú thích"),
+    ("No comment", "Không có chú thích"),
 ];

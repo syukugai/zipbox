@@ -813,4 +813,6 @@ pub static JA: &[(&str, &str)] = &[
     ("Resume", "再開"),
     ("Paused", "一時停止中"),
     ("Running", "実行中"),
+    ("Comment", "コメント"),
+    ("No comment", "コメントはありません"),
 ];

@@ -721,7 +721,14 @@ pub fn menus() -> Menus {
         }
         file.append_submenu(Some(&t("CRC SHA")), &crc);
     }
-    section(&file, &[item(&t("View"), "view"), item(&t("Edit"), "edit")]);
+    section(
+        &file,
+        &[
+            item(&t("View"), "view"),
+            item(&t("Edit"), "edit"),
+            item(&t("Comment"), "comment"),
+        ],
+    );
     section(
         &file,
         &[

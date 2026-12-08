@@ -810,4 +810,6 @@ pub static SV: &[(&str, &str)] = &[
     ("Resume", "Återuppta"),
     ("Paused", "Pausad"),
     ("Running", "Körs"),
+    ("Comment", "Kommentar"),
+    ("No comment", "Ingen kommentar"),
 ];

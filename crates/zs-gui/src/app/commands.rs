@@ -484,6 +484,7 @@ impl Component for AppModel {
             Msg::Command(command) => match command {
                 Command::Open => sender.input(Msg::OpenSelected),
                 Command::OpenOutside => sender.input(Msg::OpenOutside),
+                Command::Comment => sender.input(Msg::ShowComment),
                 Command::ClipCopy => sender.input(Msg::ClipCopy { cut: false }),
                 Command::ClipCut => sender.input(Msg::ClipCopy { cut: true }),
                 Command::ClipPaste => sender.input(Msg::ClipPaste),
@@ -1441,6 +1442,20 @@ impl Component for AppModel {
                 // Paste without cut is the drop path: it already handles
                 // folders, archives, extraction and the nested refusal.
                 sender.input(Msg::Dropped { side, items });
+            }
+
+            Msg::ShowComment => {
+                let panel = self.active();
+                let Some(name) = panel.focused.clone() else {
+                    return;
+                };
+                if let Some(row) = panel.rows.iter().find(|row| row.name == name) {
+                    if !row.comment.is_empty() {
+                        dialogs::show_viewer(root, &t("Comment"), &row.comment);
+                        return;
+                    }
+                }
+                self.set_status(t("No comment"));
             }
 
             Msg::OpenOutside => {

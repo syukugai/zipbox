@@ -810,4 +810,6 @@ pub static DE: &[(&str, &str)] = &[
     ("Resume", "Fortsetzen"),
     ("Paused", "Angehalten"),
     ("Running", "Läuft"),
+    ("Comment", "Kommentar"),
+    ("No comment", "Kein Kommentar"),
 ];

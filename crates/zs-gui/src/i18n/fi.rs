@@ -804,4 +804,6 @@ pub static FI: &[(&str, &str)] = &[
     ("Resume", "Jatka"),
     ("Paused", "Keskeytetty"),
     ("Running", "Käynnissä"),
+    ("Comment", "Kommentti"),
+    ("No comment", "Ei kommenttia"),
 ];

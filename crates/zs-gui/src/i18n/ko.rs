@@ -813,4 +813,6 @@ pub static KO: &[(&str, &str)] = &[
     ("Resume", "계속"),
     ("Paused", "일시 중지됨"),
     ("Running", "실행 중"),
+    ("Comment", "설명"),
+    ("No comment", "설명 없음"),
 ];

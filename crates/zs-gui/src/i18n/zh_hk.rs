@@ -807,4 +807,6 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("Resume", "繼續"),
     ("Paused", "已暫停"),
     ("Running", "執行中"),
+    ("Comment", "註解"),
+    ("No comment", "沒有註解"),
 ];

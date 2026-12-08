@@ -561,6 +561,7 @@ pub(super) fn archive_entry_row(entry: ArchiveEntry, inner: &str) -> LocalEntry 
         method: entry.method.clone(),
         crc: entry.crc.clone(),
         encrypted: entry.encrypted,
+        comment: entry.comment.clone(),
     }
 }
 

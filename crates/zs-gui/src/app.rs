@@ -419,6 +419,8 @@ pub enum Msg {
     },
     /// Edit ▸ Paste.
     ClipPaste,
+    /// File ▸ Comment: show the comment of the focused archive entry.
+    ShowComment,
     /// Pause or resume the running engine process.
     PauseJob,
     RenameTo(String),
@@ -1216,6 +1218,9 @@ impl AppModel {
                         t("Encrypted"),
                         if row.encrypted { t("Yes") } else { t("No") },
                     ));
+                    if !row.comment.is_empty() {
+                        rows.push((t("Comment"), row.comment.clone()));
+                    }
                 }
             }
             None => {
@@ -2322,6 +2327,7 @@ mod tests {
             method: String::new(),
             crc: String::new(),
             encrypted: false,
+            comment: String::new(),
         }
     }
 

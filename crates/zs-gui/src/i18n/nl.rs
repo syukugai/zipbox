@@ -813,4 +813,6 @@ pub static NL: &[(&str, &str)] = &[
     ("Resume", "Hervatten"),
     ("Paused", "Gepauzeerd"),
     ("Running", "Bezig"),
+    ("Comment", "Opmerking"),
+    ("No comment", "Geen opmerking"),
 ];

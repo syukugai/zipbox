@@ -113,6 +113,7 @@ pub struct LocalEntry {
     pub method: String,
     pub crc: String,
     pub encrypted: bool,
+    pub comment: String,
 }
 
 impl LocalEntry {
@@ -164,6 +165,7 @@ where
                         method: String::new(),
                         crc: String::new(),
                         encrypted: false,
+                        comment: String::new(),
                     });
                 }
             }
@@ -277,6 +279,7 @@ fn walk_flat(
             method: String::new(),
             crc: String::new(),
             encrypted: false,
+            comment: String::new(),
         });
         if file_type.is_dir() {
             walk_flat(base, &item.path(), entries, cancel, show_hidden)?;
