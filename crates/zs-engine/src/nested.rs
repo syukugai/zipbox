@@ -139,6 +139,14 @@ impl NestedCache {
         &self.root
     }
 
+    /// Overrides the limit; a zero value keeps the default.
+    pub fn with_max_bytes(mut self, max_bytes: u64) -> Self {
+        if max_bytes > 0 {
+            self.max_bytes = max_bytes;
+        }
+        self
+    }
+
     /// Extracts every step and returns the innermost file.
     ///
     /// The outer archive is opened first; each extracted entry becomes

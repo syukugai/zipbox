@@ -52,6 +52,7 @@ impl Component for AppModel {
             last_activate: None,
             clipboard: None,
             edit_watch: None,
+            nested_cache_mb: 2048,
             editor: String::new(),
             work_dir: String::new(),
             language: String::new(),
@@ -233,6 +234,7 @@ impl Component for AppModel {
                     side,
                     engine,
                     request,
+                    self.nested_cache_mb,
                 ));
                 self.set_status(t("Extracting..."));
             }
@@ -275,6 +277,7 @@ impl Component for AppModel {
                     side,
                     engine,
                     request,
+                    self.nested_cache_mb,
                 ));
                 self.set_status(t("Extracting..."));
             }
@@ -2220,6 +2223,7 @@ impl Component for AppModel {
                                 side,
                                 engine,
                                 request,
+                                self.nested_cache_mb,
                             ));
                         }
                         self.set_status(t("Extracting..."));

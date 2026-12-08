@@ -41,6 +41,8 @@ pub struct Config {
     pub check_updates: bool,
     /// Seconds since the epoch of the last automatic check.
     pub last_update_check: u64,
+    /// Upper bound of the nested-archive cache, in MiB.
+    pub nested_cache_mb: u64,
 }
 
 impl Default for Config {
@@ -73,6 +75,7 @@ impl Default for Config {
             language: String::new(),
             check_updates: true,
             last_update_check: 0,
+            nested_cache_mb: 2048,
         }
     }
 }
@@ -156,6 +159,13 @@ impl Config {
                 "last_update_check" => {
                     config.last_update_check = value.parse::<u64>().unwrap_or(0);
                 }
+                "nested_cache_mb" => {
+                    config.nested_cache_mb = value
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|size| *size > 0)
+                        .unwrap_or(2048);
+                }
                 _ => {}
             }
         }
@@ -201,6 +211,7 @@ impl Config {
             "last_update_check",
             self.last_update_check.to_string(),
         ));
+        text.push_str(&line("nested_cache_mb", self.nested_cache_mb.to_string()));
         let _ = std::fs::write(path, text);
     }
 }

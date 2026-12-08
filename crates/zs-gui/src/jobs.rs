@@ -513,13 +513,15 @@ pub fn materialize_nested<F>(
     side: Side,
     engine: Engine,
     request: NestedRequest,
+    cache_mb: u64,
 ) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
     let context = format!("cannot open {}", request.root.display());
     spawn(notify, move |progress, cancel| {
-        let cache = NestedCache::from_env();
+        let cache =
+            NestedCache::from_env().with_max_bytes(cache_mb.max(1).saturating_mul(1024 * 1024));
         let root = request.root.clone();
         let steps = request.steps.clone();
         let password = request.root_password.clone();

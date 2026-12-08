@@ -642,6 +642,8 @@ pub struct AppModel {
     clipboard: Option<(Vec<DropItem>, bool)>,
     /// The archive entry currently open in an editor with F4.
     edit_watch: Option<EditWatch>,
+    /// Upper bound of the nested-archive cache, in MiB.
+    nested_cache_mb: u64,
     /// The editor F4 opens files with; empty = the default application.
     editor: String,
     /// Where 7-Zip keeps the temporary files of an update.
@@ -1112,6 +1114,7 @@ impl AppModel {
             language: self.language.clone(),
             check_updates: self.check_updates,
             last_update_check: self.last_update_check,
+            nested_cache_mb: self.nested_cache_mb,
         }
         .save();
     }

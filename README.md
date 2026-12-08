@@ -302,6 +302,7 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
 | `language` | 空 | `de`、`en`、`es`、`fi`、`fr`、`it`、`ja`、`ko`、`nl`、`pl`、`pt`、`ru`、`sv`、`vi`、`zh_CN`、`zh_HK`、`zh_TW`，空 = 跟随系统 |
 | `check_updates` | `true` | 启动时检查更新（每天最多一次） |
 | `last_update_check` | `0` | 上次自动检查的 Unix 时间戳（秒） |
+| `nested_cache_mb` | `2048` | 嵌套归档缓存上限（MiB），也可用 `ZIPBOX_NESTED_CACHE_MB` |
 
 环境变量：
 
