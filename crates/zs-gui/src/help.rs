@@ -420,7 +420,8 @@ fn command_line() -> Page {
     page.heading("Environment");
     page.bullet("SEVENZIP_GUI_BINARY overrides the engine the search finds.");
     page.bullet(
-        "ZS_LANG (en, zh_CN, zh_HK, zh_TW, fr, de, es, ru, ja, ko, pl, pt, nl, it) overrides the language of the settings.",
+        "ZS_LANG (de, en, es, fi, fr, it, ja, ko, nl, pl, pt, ru, sv, vi, zh_CN, \
+         zh_HK, zh_TW) overrides the language of the settings.",
     );
     page.bullet("XDG_CONFIG_HOME moves the settings away from ~/.config.");
     page
@@ -458,10 +459,11 @@ fn troubleshooting() -> Page {
 
     page.heading("The language");
     page.body(
-        "Tools > Options > Language switches the interface language: English, \
-         Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan), French, \
-         German, Spanish, Italian, Russian, Japanese, Korean, Polish, Portuguese and \
-         Dutch; the program restarts itself to apply the change.",
+        "Tools > Options > Language switches the interface language: Simplified \
+         Chinese, Traditional Chinese (Hong Kong and Taiwan), Dutch, English, \
+         Finnish, French, German, Italian, Japanese, Korean, Polish, Portuguese, \
+         Russian, Spanish, Swedish and Vietnamese; the program restarts itself to \
+         apply the change.",
     );
 
     page.heading("Updates");
