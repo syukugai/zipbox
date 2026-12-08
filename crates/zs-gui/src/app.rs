@@ -12,7 +12,7 @@ use relm4::prelude::*;
 
 use zs_engine::args::{CompressRequest, ExtractRequest, ListRequest, OverwriteMode, SimpleRequest};
 use zs_engine::job::Engine;
-use zs_engine::ArchiveEntry;
+use zs_engine::{ArchiveEntry, ArchiveSource, Node};
 
 use crate::dialogs;
 use crate::file_item::{format_size, natural_cmp, FileItem};
@@ -264,6 +264,24 @@ impl Panel {
             Some(archive) if self.inner.is_empty() => archive.display().to_string(),
             Some(archive) => format!("{}/{}", archive.display(), self.inner),
             None => self.folder.display().to_string(),
+        }
+    }
+
+    /// The VFS node this panel shows, with the archive's settings.
+    fn node(&self, work_dir: Option<PathBuf>) -> Node {
+        match &self.archive {
+            Some(archive) => {
+                let mut source = ArchiveSource::new(archive);
+                source.password = self.password.clone();
+                source.work_dir = work_dir;
+                let path = self
+                    .inner
+                    .split('/')
+                    .filter(|part| !part.is_empty())
+                    .map(str::to_string);
+                Node::in_archive(source, path)
+            }
+            None => Node::local(&self.folder),
         }
     }
 }
@@ -598,14 +616,25 @@ impl AppModel {
 
     /// Starts whatever the panel is showing.
     fn reload(&mut self, side: Side, sender: &ComponentSender<Self>) {
-        if let Some(archive) = self.panel(side).archive.clone() {
+        let node = {
+            let panel = self.panel(side);
+            panel
+                .archive
+                .as_ref()
+                .map(|_| panel.node(self.work_dir_path()))
+        };
+        if let Some(node) = node {
             let Some(engine) = self.engine.clone() else {
                 self.set_status(t("7-Zip engine not found"));
                 return;
             };
-            let mut request = ListRequest::new(&archive);
-            request.password = self.panel(side).password.clone();
-            request.work_dir = self.work_dir_path();
+            let Some(request) = node.list_request() else {
+                return;
+            };
+            let archive = node
+                .archive_path()
+                .expect("an archive node has an archive")
+                .to_path_buf();
             self.pending = Pending::List {
                 side,
                 path: archive.clone(),

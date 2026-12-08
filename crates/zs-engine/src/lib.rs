@@ -30,6 +30,7 @@ pub mod error;
 pub mod job;
 pub mod progress;
 pub mod slt;
+pub mod vfs;
 pub mod volume;
 
 pub use args::{
@@ -38,3 +39,4 @@ pub use args::{
 pub use entry::ArchiveEntry;
 pub use error::EngineError;
 pub use progress::{Event, Progress, ProgressParser};
+pub use vfs::{ArchiveSource, Node, Source, VfsError};

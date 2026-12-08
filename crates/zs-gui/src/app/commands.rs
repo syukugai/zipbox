@@ -161,7 +161,11 @@ impl Component for AppModel {
                 // Remember where the archive lives: it is the folder the
                 // panel goes back to and the default extraction target.
                 if let Some(parent) = path.parent() {
-                    self.panel_mut(side).folder = parent.to_path_buf();
+                    let panel = self.panel_mut(side);
+                    panel.folder = parent.to_path_buf();
+                    // A new archive starts at its root, not at the folder
+                    // the previous archive was left in.
+                    panel.inner.clear();
                 }
                 self.remember_folder(&path);
                 self.active = side;
