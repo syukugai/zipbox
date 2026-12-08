@@ -57,6 +57,20 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.5.0" date="2026-12-08">
+      <description>
+        <p>Encrypted archives nested inside another archive now ask for their password; the nested cache limit can be set with nested_cache_mb.</p>
+        <p>A missing volume now opens a dialog that names the missing file and lets the user choose the first volume by hand.</p>
+        <p>Archive listings are parsed and inserted into the list incrementally, with one final sort when the listing is complete.</p>
+        <p>Operations started while another one runs wait in a FIFO queue; the progress window lists what is waiting. A listing refresh no longer cancels the background operation.</p>
+        <p>Archive entries can be copied from one archive to another through a temporary folder. F4 refuses split archives instead of risking a partial update.</p>
+        <p xml:lang="zh_CN">嵌套加密归档会弹出内层密码框；缓存上限可用 nested_cache_mb 配置。</p>
+        <p xml:lang="zh_CN">缺卷时弹窗显示缺少的文件，并允许手动选择首卷。</p>
+        <p xml:lang="zh_CN">归档列表边解析边插入，完成时统一排序。</p>
+        <p xml:lang="zh_CN">运行中的操作之后的请求进入 FIFO 队列，进度窗口列出等待项；列表刷新不再清掉后台任务的取消令牌。</p>
+        <p xml:lang="zh_CN">支持归档到归档的条目复制；F4 检测到分卷集时直接拒绝，避免只更新第一卷。</p>
+      </description>
+    </release>
     <release version="2.4.0" date="2026-12-08">
       <description>
         <p>Nested archives can be browsed in place: an inner archive is extracted to a bounded cache and opened read-only, up to eight levels deep.</p>
