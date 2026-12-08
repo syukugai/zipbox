@@ -800,4 +800,8 @@ pub static VI: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "Chỉ hỗ trợ cắt giữa các thư mục."),
     ("Copying...", "Đang sao chép..."),
     ("Moving...", "Đang di chuyển..."),
+    ("Pause", "Tạm dừng"),
+    ("Resume", "Tiếp tục"),
+    ("Paused", "Đã tạm dừng"),
+    ("Running", "Đang chạy"),
 ];

@@ -809,4 +809,8 @@ pub static IT: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "Il taglia è supportato solo tra cartelle."),
     ("Copying...", "Copia..."),
     ("Moving...", "Spostamento..."),
+    ("Pause", "Pausa"),
+    ("Resume", "Riprendi"),
+    ("Paused", "In pausa"),
+    ("Running", "In esecuzione"),
 ];

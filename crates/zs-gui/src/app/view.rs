@@ -1201,13 +1201,19 @@ pub(super) fn build(
     let progress_time = gtk4::Label::new(None);
     progress_time.set_xalign(0.0);
     progress_time.set_hexpand(true);
+    let progress_pause = gtk4::Button::with_label(&t("Pause"));
     let progress_cancel = gtk4::Button::with_label(&t("Cancel"));
     progress_row.append(&progress_time);
+    progress_row.append(&progress_pause);
     progress_row.append(&progress_cancel);
     progress_outer.append(&progress_row);
 
     progress_window.set_child(Some(&progress_outer));
     progress_window.set_visible(false);
+    {
+        let sender = sender.clone();
+        progress_pause.connect_clicked(move |_| sender.input(Msg::PauseJob));
+    }
     {
         let sender = sender.clone();
         progress_cancel.connect_clicked(move |_| sender.input(Msg::CancelJob));
@@ -1247,6 +1253,7 @@ pub(super) fn build(
         progress_file,
         progress_bar,
         progress_time,
+        progress_pause,
     }
 }
 

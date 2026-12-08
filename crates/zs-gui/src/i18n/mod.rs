@@ -816,6 +816,10 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "仅支持在文件夹之间剪切。"),
     ("Copying...", "正在复制..."),
     ("Moving...", "正在移动..."),
+    ("Pause", "暂停"),
+    ("Resume", "继续"),
+    ("Paused", "已暂停"),
+    ("Running", "正在运行"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

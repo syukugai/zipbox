@@ -800,4 +800,8 @@ pub static FI: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "Leikkaaminen on tuettu vain kansioiden välillä."),
     ("Copying...", "Kopioidaan..."),
     ("Moving...", "Siirretään..."),
+    ("Pause", "Keskeytä"),
+    ("Resume", "Jatka"),
+    ("Paused", "Keskeytetty"),
+    ("Running", "Käynnissä"),
 ];

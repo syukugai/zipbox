@@ -806,4 +806,8 @@ pub static SV: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "Klipp ut stöds bara mellan mappar."),
     ("Copying...", "Kopierar..."),
     ("Moving...", "Flyttar..."),
+    ("Pause", "Pausa"),
+    ("Resume", "Återuppta"),
+    ("Paused", "Pausad"),
+    ("Running", "Körs"),
 ];

@@ -809,4 +809,8 @@ pub static KO: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "잘라내기는 폴더 간에만 지원됩니다."),
     ("Copying...", "복사 중..."),
     ("Moving...", "이동 중..."),
+    ("Pause", "일시 중지"),
+    ("Resume", "계속"),
+    ("Paused", "일시 중지됨"),
+    ("Running", "실행 중"),
 ];

@@ -809,4 +809,8 @@ pub static NL: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "Knippen wordt alleen tussen mappen ondersteund."),
     ("Copying...", "Kopiëren..."),
     ("Moving...", "Verplaatsen..."),
+    ("Pause", "Pauzeren"),
+    ("Resume", "Hervatten"),
+    ("Paused", "Gepauzeerd"),
+    ("Running", "Bezig"),
 ];

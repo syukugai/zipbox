@@ -803,4 +803,8 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "僅支援在資料夾之間剪下。"),
     ("Copying...", "正在複製..."),
     ("Moving...", "正在移動..."),
+    ("Pause", "暫停"),
+    ("Resume", "繼續"),
+    ("Paused", "已暫停"),
+    ("Running", "執行中"),
 ];

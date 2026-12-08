@@ -1777,6 +1777,19 @@ impl Component for AppModel {
                 ));
             }
 
+            Msg::PauseJob => {
+                let Some(token) = self.cancel.clone() else {
+                    return;
+                };
+                if token.is_paused() {
+                    token.resume();
+                    self.set_status(t("Running"));
+                } else {
+                    token.pause();
+                    self.set_status(t("Paused"));
+                }
+            }
+
             Msg::CancelJob => {
                 if let Some(token) = self.cancel.take() {
                     token.cancel();
@@ -2239,6 +2252,14 @@ impl Component for AppModel {
                 widgets.progress_op.set_text(&self.status);
                 widgets.progress_file.set_text(file);
                 widgets.progress_bar.set_fraction(fraction);
+                let paused = self
+                    .cancel
+                    .as_ref()
+                    .map(|token| token.is_paused())
+                    .unwrap_or(false);
+                let pause_label = if paused { t("Resume") } else { t("Pause") };
+                widgets.progress_pause.set_label(&pause_label);
+                widgets.progress_pause.set_sensitive(self.cancel.is_some());
                 let elapsed = self
                     .started
                     .map(|start| start.elapsed().as_secs())

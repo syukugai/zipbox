@@ -419,6 +419,8 @@ pub enum Msg {
     },
     /// Edit ▸ Paste.
     ClipPaste,
+    /// Pause or resume the running engine process.
+    PauseJob,
     RenameTo(String),
     CopyTo(PathBuf),
     MoveTo(PathBuf),
@@ -554,6 +556,7 @@ pub struct AppWidgets {
     progress_file: gtk::Label,
     progress_bar: gtk::ProgressBar,
     progress_time: gtk::Label,
+    progress_pause: gtk::Button,
 }
 
 pub struct AppModel {

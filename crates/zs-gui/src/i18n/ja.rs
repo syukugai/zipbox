@@ -809,4 +809,8 @@ pub static JA: &[(&str, &str)] = &[
     ("Cut is only supported between folders.", "切り取りはフォルダー間でのみ対応しています。"),
     ("Copying...", "コピー中..."),
     ("Moving...", "移動中..."),
+    ("Pause", "一時停止"),
+    ("Resume", "再開"),
+    ("Paused", "一時停止中"),
+    ("Running", "実行中"),
 ];
