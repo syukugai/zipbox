@@ -86,9 +86,17 @@ bash ci/bench.sh --all    # 追加 100k
 
 脚本在 `target/bench/` 缓存合成归档，调用
 `crates/zs-engine/examples/bench.rs` 测列表、解压和峰值 RSS，输出
-markdown 表格。基线数据与解读见 [benchmarks.md](benchmarks.md)。基准
-不进 CI 门禁，避免共享 runner 的噪声导致误报；M5 的性能门禁会单独
-设计阈值。
+markdown 表格。基线数据与解读见 [benchmarks.md](benchmarks.md)。
+
+性能门禁单独跑：
+
+```bash
+bash ci/bench-gate.sh
+LIMIT_MS=1500 LIMIT_MB=200 bash ci/bench-gate.sh
+```
+
+默认上限是 10 万条目列表 2000 ms、峰值 RSS 300 MB。它不进普通 CI，
+避免共享 runner 的噪声导致误报；放在夜间或发布前跑。
 
 ## 发布校验值
 
