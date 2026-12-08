@@ -791,4 +791,6 @@ pub static FI: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "Varoita, kun tiedostot ohitetaan, koska ne ovat jo olemassa"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Purkamisen jälkeen luettele tiedostot, jotka ohitettiin, koska kohdekansiossa on jo ne."),
     ("Nested archives are read-only", "Sisäkkäiset arkistot ovat vain luku -tilassa"),
+    ("Select the files to hash first.", "Valitse ensin tiedostot, joiden tiiviste lasketaan."),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "Arkiston merkintöjen CRC ei ole vielä tuettu.\nPura tiedosto ensin."),
 ];

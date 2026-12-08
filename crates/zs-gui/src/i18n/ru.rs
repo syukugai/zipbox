@@ -800,4 +800,6 @@ pub static RU: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "Предупреждать, если файлы пропущены, так как уже существуют"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "После извлечения показывать файлы, пропущенные из-за того, что они уже есть в целевой папке."),
     ("Nested archives are read-only", "Вложенные архивы доступны только для чтения"),
+    ("Select the files to hash first.", "Сначала выберите файлы для вычисления хеша."),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC для записей архива пока не поддерживается.\nСначала извлеките файл."),
 ];

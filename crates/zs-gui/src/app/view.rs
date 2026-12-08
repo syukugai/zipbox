@@ -1412,6 +1412,7 @@ pub(super) fn build_panel(
         }
     }
 
+    view.append_column(&icon_column(&drag));
     view.append_column(&name_column);
     view.append_column(&size_column);
     view.append_column(&extension_column);
@@ -1925,6 +1926,69 @@ pub(super) fn collect_menu_buttons(widget: &gtk::Widget, buttons: &mut Vec<gtk::
     }
 }
 
+/// The icon of one row, chosen from the kind of file.
+fn row_icon(item: &FileItem) -> &'static str {
+    if item.is_dir() {
+        return "folder";
+    }
+    let extension = item
+        .name()
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "7z" | "zip" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "cab" | "iso" | "wim" => {
+            "package-x-generic"
+        }
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "svg" | "webp" | "ico" => "image-x-generic",
+        "mp3" | "flac" | "ogg" | "wav" | "m4a" => "audio-x-generic",
+        "mp4" | "mkv" | "avi" | "mov" | "webm" => "video-x-generic",
+        "pdf" => "x-office-document",
+        "txt" | "md" | "log" | "ini" | "conf" | "toml" | "json" | "xml" | "rs" | "c" | "h"
+        | "py" | "sh" => "text-x-generic",
+        _ => "text-x-generic",
+    }
+}
+
+/// A narrow icon column for the list and details views.
+fn icon_column(drag: &RowDrag) -> gtk::ColumnViewColumn {
+    let factory = gtk::SignalListItemFactory::new();
+    {
+        let drag = drag.clone();
+        factory.connect_setup(move |_, item| {
+            let image = gtk::Image::new();
+            image.set_pixel_size(16);
+            image.set_halign(gtk4::Align::Center);
+            let cell = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+            cell.set_halign(gtk4::Align::Center);
+            cell.append(&image);
+            if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+                item.set_child(Some(&cell));
+                remember_row(item, &cell, &drag);
+            }
+        });
+    }
+    factory.connect_bind(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let (Some(entry), Some(cell)) = (
+            item.item().and_downcast::<FileItem>(),
+            item.child().and_downcast::<gtk::Box>(),
+        ) else {
+            return;
+        };
+        let Some(image) = cell.first_child().and_downcast::<gtk::Image>() else {
+            return;
+        };
+        image.set_icon_name(Some(row_icon(&entry)));
+    });
+    let column = gtk::ColumnViewColumn::new(Some(""), Some(factory));
+    column.set_fixed_width(28);
+    column.set_resizable(false);
+    column
+}
+
 pub(super) fn text_column(
     title: &str,
     xalign: f32,
@@ -1978,6 +2042,16 @@ pub(super) fn text_column(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn row_icons_follow_the_file_kind() {
+        let folder = FileItem::new("docs", "/tmp/docs", 0, "Folder", 0, true, false);
+        assert_eq!(row_icon(&folder), "folder");
+        let archive = FileItem::new("a.7z", "/tmp/a.7z", 1, "7Z file", 0, false, false);
+        assert_eq!(row_icon(&archive), "package-x-generic");
+        let image = FileItem::new("a.png", "/tmp/a.png", 1, "PNG file", 0, false, false);
+        assert_eq!(row_icon(&image), "image-x-generic");
+    }
 
     #[test]
     fn volume_names_are_archives() {

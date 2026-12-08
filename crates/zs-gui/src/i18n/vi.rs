@@ -791,4 +791,6 @@ pub static VI: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "Cảnh báo khi tệp bị bỏ qua vì đã tồn tại"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Sau khi giải nén, liệt kê các tệp bị bỏ qua vì thư mục đích đã có chúng."),
     ("Nested archives are read-only", "Các kho lưu trữ lồng nhau chỉ được đọc"),
+    ("Select the files to hash first.", "Trước tiên hãy chọn các tệp cần tính mã băm."),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC cho mục trong kho lưu trữ chưa được hỗ trợ.\nHãy giải nén tệp trước."),
 ];

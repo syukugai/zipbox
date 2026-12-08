@@ -797,4 +797,6 @@ pub static SV: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "Varna när filer hoppas över eftersom de redan finns"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Visa efter extraheringen de filer som hoppades över eftersom målmappen redan innehåller dem."),
     ("Nested archives are read-only", "Kapslade arkiv är skrivskyddade"),
+    ("Select the files to hash first.", "Välj först filerna som ska hashas."),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "CRC för arkivposter stöds ännu inte.\nPacka upp filen först."),
 ];

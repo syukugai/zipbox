@@ -270,6 +270,47 @@ impl Engine {
         Ok(output)
     }
 
+    /// `h` - the checksum of local files.
+    ///
+    /// Returns only the lines that carry a hash: 7-Zip prints a banner
+    /// and a table around them, and the caller shows the result as text.
+    pub fn hash(
+        &self,
+        method: &str,
+        paths: &[PathBuf],
+        cancel: &CancelToken,
+    ) -> Result<String, EngineError> {
+        if paths.is_empty() {
+            return Ok(String::new());
+        }
+        let mut args: Vec<OsString> = vec![
+            "h".into(),
+            // 26.05 wants the method attached directly: -scrcSHA256.
+            format!("-scrc{method}").into(),
+        ];
+        args.extend(paths.iter().map(|path| path.as_os_str().to_os_string()));
+
+        let mut stdout = Vec::new();
+        let output = self.run_cancellable(None, &args, cancel, &mut |chunk| {
+            stdout.extend_from_slice(chunk)
+        })?;
+        ensure_success(&output)?;
+
+        let text = String::from_utf8_lossy(&stdout);
+        let mut kept = String::new();
+        for line in text.lines() {
+            let first = line.split_whitespace().next().unwrap_or("");
+            let is_hash = first.len() >= 8
+                && first.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+                && first.chars().any(|c| c.is_ascii_alphanumeric());
+            if is_hash {
+                kept.push_str(line.trim_end());
+                kept.push('\n');
+            }
+        }
+        Ok(kept.trim_end().to_string())
+    }
+
     /// `b` - the built-in benchmark, streaming its output as 7-Zip writes
     /// it.  The CLI buffers stdout when it is a pipe, so the run goes
     /// through `stdbuf -oL` when that helper is available; without it the

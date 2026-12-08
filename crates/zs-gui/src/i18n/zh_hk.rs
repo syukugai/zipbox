@@ -794,4 +794,6 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "檔案因已存在而被略過時提示"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "解壓完成後，列出因目標資料夾中已有同名檔案而略過的檔案。"),
     ("Nested archives are read-only", "嵌套壓縮包為唯讀"),
+    ("Select the files to hash first.", "請先選擇要計算校驗值的檔案。"),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "暫不支援計算壓縮包內項目的 CRC。\n請先解壓該檔案。"),
 ];

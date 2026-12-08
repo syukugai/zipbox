@@ -800,4 +800,6 @@ pub static JA: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "ファイルが既に存在するためスキップされたときに警告する"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "展開後、出力先フォルダーに既に存在するためにスキップされたファイルを一覧表示します。"),
     ("Nested archives are read-only", "ネストされたアーカイブは読み取り専用です"),
+    ("Select the files to hash first.", "先にハッシュを計算するファイルを選択してください。"),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "アーカイブ内の項目の CRC はまだ未対応です。\n先にファイルを展開してください。"),
 ];

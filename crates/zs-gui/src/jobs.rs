@@ -38,6 +38,8 @@ pub enum JobResult {
         path: PathBuf,
         entries: Vec<ArchiveEntry>,
     },
+    /// A checksum run finished: the method and the lines 7-Zip printed.
+    Hashed { method: String, text: String },
     /// An inner archive was extracted to the cache and is ready to list.
     NestedReady {
         side: Side,
@@ -327,6 +329,24 @@ where
             },
         }
     });
+}
+
+/// Hashes the selected local files with the requested method.
+pub fn hash<F>(notify: F, engine: Engine, method: String, paths: Vec<PathBuf>) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    let context = format!("cannot compute {} checksums", method);
+    spawn(notify, move |_progress, cancel| {
+        match engine.hash(&method, &paths, cancel) {
+            Ok(text) => JobResult::Hashed { method, text },
+            Err(error) => JobResult::Failed {
+                error,
+                context,
+                extract: false,
+            },
+        }
+    })
 }
 
 /// Extracts a chain of inner archives to the cache before listing one.

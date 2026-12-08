@@ -392,3 +392,14 @@ fn cancelling_stops_the_run() {
         "expected a cancellation, got {result:?}"
     );
 }
+
+#[test]
+fn hashes_local_files() {
+    let work = WorkDir::new();
+    let engine = engine();
+    let file = work.write("hello.txt", "hello\n");
+    let text = engine.hash("SHA256", &[file], &CancelToken::new()).unwrap();
+    let first = text.split_whitespace().next().unwrap_or("");
+    assert_eq!(first.len(), 64, "not a SHA-256: {text:?}");
+    assert!(first.chars().all(|c| c.is_ascii_hexdigit()), "{text:?}");
+}

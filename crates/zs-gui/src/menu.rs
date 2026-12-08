@@ -689,6 +689,25 @@ pub fn menus() -> Menus {
             item(&t("Test Archive"), "test"),
         ],
     );
+    {
+        let crc = gio::Menu::new();
+        for (label, action) in [
+            ("CRC32", "crc32"),
+            ("CRC64", "crc64"),
+            ("XXH64", "xxh64"),
+            ("MD5", "md5"),
+            ("SHA1", "sha1"),
+            ("SHA256", "sha256"),
+            ("SHA384", "sha384"),
+            ("SHA512", "sha512"),
+            ("SHA3-256", "sha3-256"),
+            ("BLAKE2sp", "blake2sp"),
+            ("*", "crc-all"),
+        ] {
+            crc.append(Some(label), Some(action));
+        }
+        file.append_submenu(Some(&t("CRC SHA")), &crc);
+    }
     section(&file, &[item(&t("View"), "view"), item(&t("Edit"), "edit")]);
     section(
         &file,

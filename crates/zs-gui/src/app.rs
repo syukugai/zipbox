@@ -407,6 +407,10 @@ pub enum Msg {
     },
     CreateFolder(String),
     TestArchive,
+    /// File ▸ CRC SHA: hash the selected local files.
+    Crc {
+        method: String,
+    },
     RenameTo(String),
     CopyTo(PathBuf),
     MoveTo(PathBuf),
@@ -1315,6 +1319,11 @@ impl AppModel {
                 panel.listed = Some(path.clone());
                 select_after_listing(panel, same, None);
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
+            }
+
+            JobResult::Hashed { method, text } => {
+                dialogs::show_viewer(root, &t("CRC SHA"), &text);
+                self.set_status(tr_format("%1 checksums ready.", &[&method]));
             }
 
             JobResult::NestedReady {

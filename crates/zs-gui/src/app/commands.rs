@@ -581,6 +581,9 @@ impl Component for AppModel {
                 Command::Add => sender.input(Msg::CompressSelected),
                 Command::Extract => sender.input(Msg::ExtractSelected),
                 Command::Test => sender.input(Msg::TestArchive),
+                Command::Crc(method) => sender.input(Msg::Crc {
+                    method: method.to_string(),
+                }),
                 Command::AddSevenZip => sender.input(Msg::AddQuick { zip: false }),
                 Command::AddZip => sender.input(Msg::AddQuick { zip: true }),
                 Command::ExtractHere => sender.input(Msg::ExtractQuick {
@@ -1347,6 +1350,41 @@ impl Component for AppModel {
                     ops::combine(&first, &output)
                 });
                 self.set_status(t("Combining..."));
+            }
+
+            Msg::Crc { method } => {
+                let panel = self.active();
+                if panel.is_archive() {
+                    self.set_status(t(
+                        "CRC of archive entries is not supported yet.\nExtract the file first.",
+                    ));
+                    return;
+                }
+                let names: Vec<String> = if panel.selected.is_empty() {
+                    panel.focused.iter().cloned().collect()
+                } else {
+                    panel.selected.clone()
+                };
+                let paths: Vec<PathBuf> = names
+                    .iter()
+                    .filter(|name| name.as_str() != "..")
+                    .map(|name| panel.folder.join(name))
+                    .filter(|path| path.is_file())
+                    .collect();
+                if paths.is_empty() {
+                    self.set_status(t("Select the files to hash first."));
+                    return;
+                }
+                let Some(engine) = self.engine.clone() else {
+                    self.set_status(t("7-Zip engine not found"));
+                    return;
+                };
+                let count = paths.len().to_string();
+                self.set_status(tr_format(
+                    "Computing %1 checksums for %2 file(s)...",
+                    &[&method, &count],
+                ));
+                self.cancel = Some(jobs::hash(notifier(&sender), engine, method, paths));
             }
 
             Msg::ShowProperties => {

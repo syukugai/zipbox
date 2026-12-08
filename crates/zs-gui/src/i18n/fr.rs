@@ -800,4 +800,6 @@ pub static FR: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "Avertir lorsque des fichiers sont ignorés parce qu’ils existent déjà"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "Après l’extraction, lister les fichiers ignorés parce que le dossier cible les contient déjà."),
     ("Nested archives are read-only", "Les archives imbriquées sont en lecture seule"),
+    ("Select the files to hash first.", "Sélectionnez d'abord les fichiers à hacher."),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "Le CRC des entrées d'archive n'est pas encore pris en charge.\nExtrayez d'abord le fichier."),
 ];

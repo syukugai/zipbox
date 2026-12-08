@@ -800,4 +800,6 @@ pub static KO: &[(&str, &str)] = &[
     ("Warn when files are skipped because they already exist", "파일이 이미 있어 건너뛸 때 경고"),
     ("After extraction, list the files that were skipped because the target folder already has them.", "압축을 푼 후 대상 폴더에 이미 있어 건너뛴 파일을 나열합니다."),
     ("Nested archives are read-only", "중첩된 압축 파일은 읽기 전용입니다"),
+    ("Select the files to hash first.", "먼저 해시를 계산할 파일을 선택하십시오."),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "압축 파일 항목의 CRC는 아직 지원되지 않습니다.\n먼저 파일을 추출하십시오."),
 ];

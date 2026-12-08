@@ -807,6 +807,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ),
     ("The update failed: %1", "更新失败：%1"),
     ("Nested archives are read-only", "嵌套压缩包为只读"),
+    ("Select the files to hash first.", "请先选择要计算校验值的文件。"),
+    ("CRC of archive entries is not supported yet.\nExtract the file first.", "暂不支持计算压缩包内条目的 CRC。\n请先解压该文件。"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.
