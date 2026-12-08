@@ -120,7 +120,15 @@ impl NestedCache {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
             .unwrap_or_else(std::env::temp_dir);
-        NestedCache::new(base.join("zipbox").join("nested"), 2 * 1024 * 1024 * 1024)
+        let megabytes = std::env::var("ZIPBOX_NESTED_CACHE_MB")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(2048);
+        NestedCache::new(
+            base.join("zipbox").join("nested"),
+            megabytes.saturating_mul(1024 * 1024),
+        )
     }
 
     pub fn root(&self) -> &Path {
