@@ -9,6 +9,7 @@ mod app;
 mod cli;
 mod compress_dialog;
 mod config;
+mod diagnostics;
 mod dialogs;
 mod drag;
 mod extract_dialog;
@@ -24,6 +25,10 @@ mod update;
 use relm4::prelude::*;
 
 fn main() {
+    // Record a panic before anything else starts: a crash in the toolkit
+    // or in a callback must leave something behind to read.
+    diagnostics::install_panic_hook();
+
     // File manager menus pass an action: run it and exit, with no
     // window and no display.  This comes before the toolkit starts, so
     // a command line action never touches the graphics stack (and never
@@ -113,6 +118,7 @@ EXAMPLES:
 ENVIRONMENT:
     SEVENZIP_GUI_BINARY   the 7-Zip binary to use
     ZS_LANG               de, en, es, fi, fr, it, ja, ko, nl, pl, pt, ru, sv, vi, zh_CN, zh_HK or zh_TW; overrides the settings
+    ZS_CRASH_LOG          where an unexpected crash is written (~/.cache/zipbox/crash.log)
     XDG_CONFIG_HOME       where the settings live (~/.config/zipbox)
 
 F1 opens the help window; Tools > Options holds the settings.

@@ -289,8 +289,12 @@ tests/gui/            AT-SPI 冒烟测试与依赖说明
 ```
 
 提交前跑 `bash ci/check.sh`（fmt、clippy、测试、元数据、release 构建）。
-GUI 冒烟单独跑 `bash ci/gui-smoke.sh`（Xvfb + AT-SPI + 截图），依赖与
-Gitee Go / GitHub Actions 的配置见 [docs/CI.md](docs/CI.md)。
+GUI 冒烟单独跑 `bash ci/gui-smoke.sh`（Xvfb + AT-SPI + 截图），基准跑
+`bash ci/bench.sh`（`--all` 含 10 万条目）。依赖、流水线配置与基线数据
+见 [docs/CI.md](docs/CI.md) 和 [docs/benchmarks.md](docs/benchmarks.md)。
+
+程序崩溃时会把消息、位置和回溯追加到 `~/.cache/zipbox/crash.log`，
+可用 `ZS_CRASH_LOG` 改路径。
 
 ## 许可 / License
 

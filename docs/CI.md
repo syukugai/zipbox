@@ -77,6 +77,19 @@ sudo apt-get install -y \
 - `xdg-desktop-portal` 的 `fusermount3: Permission denied` 在无头环境里
   很常见，同样不影响测试。
 
+## 基准
+
+```bash
+bash ci/bench.sh          # 1k + 10k 条目
+bash ci/bench.sh --all    # 追加 100k
+```
+
+脚本在 `target/bench/` 缓存合成归档，调用
+`crates/zs-engine/examples/bench.rs` 测列表、解压和峰值 RSS，输出
+markdown 表格。基线数据与解读见 [benchmarks.md](benchmarks.md)。基准
+不进 CI 门禁，避免共享 runner 的噪声导致误报；M5 的性能门禁会单独
+设计阈值。
+
 ## Gitee Go
 
 仓库里有两份流水线配置：
