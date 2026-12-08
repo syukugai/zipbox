@@ -28,7 +28,7 @@ mod view;
 use commands::open_editor;
 
 pub(crate) use view::relaunch;
-use view::{archive_entry_row, is_archive_name};
+use view::{archive_entry_row, is_archive_name, show_password_dialog};
 
 /// The selection commands of the Edit menu.  They run against the list
 /// store of the active panel in `update_view`, which is the one place
@@ -121,6 +121,19 @@ enum Pending {
     TestBatch {
         current: PathBuf,
         remaining: Vec<PathBuf>,
+    },
+    /// A nested archive waiting for the password of one of its levels.
+    Nested {
+        side: Side,
+        request: zs_engine::NestedRequest,
+        step: usize,
+    },
+    /// The inner archive is materialized; its listing needs a password.
+    NestedList {
+        side: Side,
+        path: PathBuf,
+        label: String,
+        request: ListRequest,
     },
 }
 
@@ -248,6 +261,9 @@ struct Panel {
     /// the file in `archive`.
     nested_root: Option<PathBuf>,
     nested: Vec<zs_engine::NestedStep>,
+    /// The password of the innermost archive; the outer chain uses
+    /// `password` instead.
+    nested_password: String,
     selected: Vec<String>,
     focused: Option<String>,
     rows: Vec<LocalEntry>,
@@ -308,7 +324,11 @@ impl Panel {
         match &self.archive {
             Some(archive) => {
                 let mut source = ArchiveSource::new(archive);
-                source.password = self.password.clone();
+                source.password = if self.is_nested() {
+                    self.nested_password.clone()
+                } else {
+                    self.password.clone()
+                };
                 source.work_dir = work_dir;
                 let path = self
                     .inner
@@ -689,12 +709,16 @@ impl AppModel {
 
     /// Starts whatever the panel is showing.
     fn reload(&mut self, side: Side, sender: &ComponentSender<Self>) {
-        let node = {
+        let (node, nested, label) = {
             let panel = self.panel(side);
-            panel
-                .archive
-                .as_ref()
-                .map(|_| panel.node(self.work_dir_path()))
+            (
+                panel
+                    .archive
+                    .as_ref()
+                    .map(|_| panel.node(self.work_dir_path())),
+                panel.is_nested(),
+                panel.path_text(),
+            )
         };
         if let Some(node) = node {
             let Some(engine) = self.engine.clone() else {
@@ -708,10 +732,19 @@ impl AppModel {
                 .archive_path()
                 .expect("an archive node has an archive")
                 .to_path_buf();
-            self.pending = Pending::List {
-                side,
-                path: archive.clone(),
-                request: request.clone(),
+            self.pending = if nested {
+                Pending::NestedList {
+                    side,
+                    path: archive.clone(),
+                    label,
+                    request: request.clone(),
+                }
+            } else {
+                Pending::List {
+                    side,
+                    path: archive.clone(),
+                    request: request.clone(),
+                }
             };
             jobs::list_archive(notifier(sender), side, engine, request, archive);
             self.set_status(t("Reading the archive..."));
@@ -1426,6 +1459,21 @@ impl AppModel {
                 }
             }
 
+            JobResult::NestedPassword {
+                side,
+                request,
+                step,
+                entry,
+            } => {
+                self.set_status(t("Password required"));
+                self.pending = Pending::Nested {
+                    side,
+                    request,
+                    step,
+                };
+                show_password_dialog(root, PasswordRequest::Nested { entry }, sender.clone());
+            }
+
             JobResult::Hashed { method, text } => {
                 dialogs::show_viewer(root, &t("CRC SHA"), &text);
                 self.set_status(tr_format("%1 checksums ready.", &[&method]));
@@ -1445,6 +1493,7 @@ impl AppModel {
                 panel.nested_root = Some(root);
                 panel.nested = steps;
                 panel.password = password;
+                panel.nested_password.clear();
                 panel.inner.clear();
                 panel.listed = None;
                 self.reload(side, sender);
@@ -1737,6 +1786,37 @@ impl AppModel {
                                 remaining,
                             };
                             PasswordRequest::Test { path: current }
+                        }
+                        Pending::NestedList {
+                            side,
+                            path,
+                            label,
+                            request,
+                        } => {
+                            self.pending = Pending::NestedList {
+                                side,
+                                path: path.clone(),
+                                label: label.clone(),
+                                request: request.clone(),
+                            };
+                            PasswordRequest::Nested { entry: label }
+                        }
+                        Pending::Nested {
+                            side,
+                            request,
+                            step,
+                        } => {
+                            let entry = request
+                                .steps
+                                .get(step)
+                                .map(|level| level.entry.clone())
+                                .unwrap_or_default();
+                            self.pending = Pending::Nested {
+                                side,
+                                request: request.clone(),
+                                step,
+                            };
+                            PasswordRequest::Nested { entry }
                         }
                         Pending::Nothing => return,
                     };

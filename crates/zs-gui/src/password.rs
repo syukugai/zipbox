@@ -26,6 +26,8 @@ pub enum PasswordRequest {
     Compress { request: CompressRequest },
     /// Testing an archive: encrypted entries need the password too.
     Test { path: PathBuf },
+    /// A nested archive inside another archive.
+    Nested { entry: String },
 }
 
 /// The answer the dialog gives back.

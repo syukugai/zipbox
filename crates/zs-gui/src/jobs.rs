@@ -48,6 +48,13 @@ pub enum JobResult {
     },
     /// An edited file was written back to its archive.
     Edited { archive: PathBuf },
+    /// A nested archive needs a password before it can be materialized.
+    NestedPassword {
+        side: Side,
+        request: NestedRequest,
+        step: usize,
+        entry: String,
+    },
     /// A checksum run finished: the method and the lines 7-Zip printed.
     Hashed { method: String, text: String },
     /// An inner archive was extracted to the cache and is ready to list.
@@ -528,6 +535,14 @@ where
                 steps,
                 password,
             },
+            Err(zs_engine::nested::NestedError::Password { step, entry }) => {
+                JobResult::NestedPassword {
+                    side,
+                    request,
+                    step,
+                    entry,
+                }
+            }
             Err(error) => JobResult::Failed {
                 error: EngineError::Other(error.to_string()),
                 context,

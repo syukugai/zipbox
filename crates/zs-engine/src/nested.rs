@@ -54,6 +54,7 @@ pub enum NestedError {
     UnsafePath(VfsError),
     Missing(PathBuf),
     TooDeep(usize),
+    Password { step: usize, entry: String },
 }
 
 impl std::fmt::Display for NestedError {
@@ -74,6 +75,9 @@ impl std::fmt::Display for NestedError {
                     formatter,
                     "the archive is nested {depth} levels deep (limit 8)"
                 )
+            }
+            NestedError::Password { entry, .. } => {
+                write!(formatter, "password required for {entry}")
             }
         }
     }
@@ -185,7 +189,15 @@ impl NestedCache {
                 extract.items = vec![step.entry.clone()];
                 extract.password = password_for(step, &request.root_password);
                 extract.overwrite = OverwriteMode::Overwrite;
-                engine.extract(&extract, on_progress, cancel)?;
+                if let Err(error) = engine.extract(&extract, on_progress, cancel) {
+                    if error.is_password_related() {
+                        return Err(NestedError::Password {
+                            step: index,
+                            entry: step.entry.clone(),
+                        });
+                    }
+                    return Err(NestedError::Engine(error));
+                }
             }
 
             if !destination.is_file() {
@@ -452,5 +464,54 @@ mod tests {
         let cache = NestedCache::new(&root, 0);
         let _ = fs::remove_dir_all(&root);
         cache.prune().unwrap();
+    }
+
+    #[test]
+    fn an_encrypted_inner_archive_reports_the_step() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = std::env::temp_dir().join(format!("zs-nested-pass-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("a.txt"), b"secret").unwrap();
+
+        let inner = base.join("inner.7z");
+        let status = std::process::Command::new(engine.path())
+            .args(["a", "-psecret", "-mhe=on", "-bso0", "-bsp0"])
+            .arg(&inner)
+            .arg("a.txt")
+            .current_dir(&base)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let outer = base.join("outer.zip");
+        let status = std::process::Command::new(engine.path())
+            .args(["a", "-bso0", "-bsp0"])
+            .arg(&outer)
+            .arg("inner.7z")
+            .current_dir(&base)
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let cache = NestedCache::new(base.join("cache"), 64 * 1024 * 1024);
+        let request = NestedRequest {
+            root: outer,
+            root_password: String::new(),
+            steps: vec![NestedStep {
+                entry: "inner.7z".to_string(),
+                password: String::new(),
+            }],
+        };
+        let done = cache
+            .materialize(&engine, &request, &CancelToken::new(), &mut |_| {})
+            .unwrap();
+        let error = engine
+            .list(&crate::args::ListRequest::new(&done.file))
+            .unwrap_err();
+        assert!(error.is_password_related(), "{error:?}");
+        let _ = fs::remove_dir_all(&base);
     }
 }

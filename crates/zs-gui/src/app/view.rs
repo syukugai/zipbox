@@ -594,6 +594,7 @@ pub(super) fn describe(what: &PasswordRequest) -> String {
             "Enter the password to extract to %1",
             &[&target.display().to_string()],
         ),
+        PasswordRequest::Nested { entry } => tr_format("Enter the password for %1", &[entry]),
         PasswordRequest::Compress { .. } => t("Enter the password"),
     }
 }

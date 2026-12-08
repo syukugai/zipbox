@@ -155,6 +155,7 @@ impl Component for AppModel {
                 panel.archive_label = None;
                 panel.nested_root = None;
                 panel.nested.clear();
+                panel.nested_password.clear();
                 panel.folder = path.clone();
                 self.remember_folder(&path);
                 self.active = side;
@@ -185,6 +186,7 @@ impl Component for AppModel {
                     panel.archive_label = None;
                     panel.nested_root = None;
                     panel.nested.clear();
+                    panel.nested_password.clear();
                 }
                 self.remember_folder(&path);
                 self.active = side;
@@ -214,7 +216,11 @@ impl Component for AppModel {
                     let mut steps = panel.nested.clone();
                     steps.push(zs_engine::NestedStep {
                         entry,
-                        password: panel.password.clone(),
+                        password: if panel.is_nested() {
+                            panel.nested_password.clone()
+                        } else {
+                            panel.password.clone()
+                        },
                     });
                     zs_engine::NestedRequest {
                         root,
@@ -249,6 +255,7 @@ impl Component for AppModel {
                     panel.archive_label = None;
                     panel.nested_root = None;
                     panel.nested.clear();
+                    panel.nested_password.clear();
                     panel.inner.clear();
                     self.reload(side, &sender);
                     return;
@@ -257,6 +264,7 @@ impl Component for AppModel {
                     self.set_status(t("7-Zip engine not found"));
                     return;
                 };
+                self.panel_mut(side).nested_password.clear();
                 let request = zs_engine::NestedRequest {
                     root,
                     root_password: password,
@@ -1997,6 +2005,13 @@ impl Component for AppModel {
 
             Msg::AskPassword(request) => {
                 let request = *request;
+                // A nested listing has no generic Pending state: the
+                // dialog is shown directly and the answer is handled by
+                // Pending::NestedList.
+                if let PasswordRequest::Nested { .. } = &request {
+                    show_password_dialog(root, request, sender.clone());
+                    return;
+                }
                 let pending = match &request {
                     PasswordRequest::Open { side, path } => Pending::Open(*side, path.clone()),
                     PasswordRequest::List {
@@ -2037,6 +2052,10 @@ impl Component for AppModel {
                             },
                         }
                     }
+                    // Nested passwords are handled directly by
+                    // JobResult::NestedPassword; no generic prompt waits
+                    // in Pending for them.
+                    PasswordRequest::Nested { .. } => return,
                 };
                 // A password the user asked to keep is reused without
                 // asking again, so a batch of archives with the same
@@ -2085,6 +2104,24 @@ impl Component for AppModel {
                         self.pending = Pending::List {
                             side,
                             path: path.clone(),
+                            request: request.clone(),
+                        };
+                        if let Some(engine) = self.engine.clone() {
+                            jobs::list_archive(notifier(&sender), side, engine, request, path);
+                        }
+                    }
+                    Pending::NestedList {
+                        side,
+                        path,
+                        label,
+                        mut request,
+                    } => {
+                        request.password = password.clone();
+                        self.panel_mut(side).nested_password = password;
+                        self.pending = Pending::NestedList {
+                            side,
+                            path: path.clone(),
+                            label,
                             request: request.clone(),
                         };
                         if let Some(engine) = self.engine.clone() {
@@ -2163,6 +2200,29 @@ impl Component for AppModel {
                                 Some(jobs::simple(notifier(&sender), engine, request, "test"));
                             self.set_status(t("Testing the archive..."));
                         }
+                    }
+                    Pending::Nested {
+                        side,
+                        mut request,
+                        step,
+                    } => {
+                        if let Some(level) = request.steps.get_mut(step) {
+                            level.password = password;
+                        }
+                        self.pending = Pending::Nested {
+                            side,
+                            request: request.clone(),
+                            step,
+                        };
+                        if let Some(engine) = self.engine.clone() {
+                            self.cancel = Some(jobs::materialize_nested(
+                                notifier(&sender),
+                                side,
+                                engine,
+                                request,
+                            ));
+                        }
+                        self.set_status(t("Extracting..."));
                     }
                     Pending::Nothing => {}
                 }
