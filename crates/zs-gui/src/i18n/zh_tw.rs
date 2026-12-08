@@ -817,4 +817,6 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "下載的檔案與其校驗值不一致"),
     ("The release's checksum file is not signed", "該發行版的校驗值檔案沒有簽名"),
     ("The checksum file signature is invalid", "校驗值檔案的簽名無效"),
+    ("This copy is a Flatpak; update it in your software center.", "這是 Flatpak 版本，請在軟體中心更新。"),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "這是 AppImage，只會下載安裝包；請自行替換正在執行的檔案。"),
 ];

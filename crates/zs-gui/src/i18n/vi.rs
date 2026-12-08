@@ -814,4 +814,6 @@ pub static VI: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "Tệp đã tải xuống không khớp với mã kiểm tra"),
     ("The release's checksum file is not signed", "Tệp mã kiểm tra của bản phát hành chưa được ký"),
     ("The checksum file signature is invalid", "Chữ ký của tệp mã kiểm tra không hợp lệ"),
+    ("This copy is a Flatpak; update it in your software center.", "Bản sao này là Flatpak; hãy cập nhật trong trung tâm phần mềm."),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Đây là AppImage; gói chỉ được tải xuống. Hãy tự thay thế tệp đang chạy."),
 ];

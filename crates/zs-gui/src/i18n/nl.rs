@@ -823,4 +823,6 @@ pub static NL: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "Het gedownloade bestand komt niet overeen met de controlesom"),
     ("The release's checksum file is not signed", "Het controlesombestand van de release is niet ondertekend"),
     ("The checksum file signature is invalid", "De handtekening van het controlesombestand is ongeldig"),
+    ("This copy is a Flatpak; update it in your software center.", "Deze kopie is een Flatpak; werk hem bij in uw softwarecentrum."),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Dit is een AppImage; het pakket wordt alleen gedownload. Vervang het draaiende bestand zelf."),
 ];

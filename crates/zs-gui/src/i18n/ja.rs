@@ -823,4 +823,6 @@ pub static JA: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "ダウンロードしたファイルがチェックサムと一致しません"),
     ("The release's checksum file is not signed", "リリースのチェックサムファイルが署名されていません"),
     ("The checksum file signature is invalid", "チェックサムファイルの署名が無効です"),
+    ("This copy is a Flatpak; update it in your software center.", "このコピーは Flatpak です。ソフトウェアセンターで更新してください。"),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "これは AppImage です。パッケージはダウンロードされるだけです。実行中のファイルを自分で置き換えてください。"),
 ];

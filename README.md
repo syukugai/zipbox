@@ -27,8 +27,10 @@ compression engine is the official 7-Zip command line tool.
 - 界面语言：英语 / 德语 / 西班牙语 / 法语 / 意大利语 / 荷兰语 / 波兰语 / 葡萄牙语 / 芬兰语 / 瑞典语 / 越南语 / 俄语 / 日语 / 韩语 / 简体中文 / 繁体中文（香港、台湾），
   切换后程序自动重启生效
 - 在线更新：`帮助 > 检查更新...` 读取 Gitee 上的最新发行版，有新版时显示发行说明并可
-  下载安装（内置 HTTP 客户端，按发行版的 `SHA256SUMS` 校验；窗口在应用窗口内居中，
-  `重新检查` 可原地再查一次）；启动时每天最多检查一次，可在 `工具 > 选项 > 设置` 关闭
+  下载安装（内置 HTTP 客户端，按发行版的 `SHA256SUMS` + Ed25519 签名校验；deb 经
+  `pkexec apt-get` 安装，snap 走 App Center，Flatpak/AppImage 提示各自渠道；窗口在
+  应用窗口内居中，`重新检查` 可原地再查一次）；启动时每天最多检查一次，可在
+  `工具 > 选项 > 设置` 关闭
 
 **压缩包**
 
@@ -204,6 +206,17 @@ snap 版运行在**严格沙箱**里，和 `.deb` 版的差别：
 sudo snap refresh zipbox     # 手动更新
 sudo snap remove zipbox      # 卸载
 ```
+
+### AppImage
+
+```bash
+bash packaging/appimage.sh
+# 产物：dist/zipbox-<版本>-x86_64.AppImage
+```
+
+需要 `linuxdeploy` 和 `linuxdeploy-plugin-gtk` 在 `PATH` 中；脚本会
+构建 release、装入 `7zz`、desktop 与图标，再由 GTK 插件打包。AppImage
+不经过包管理器，更新窗口只下载新包并提示替换正在运行的文件。
 
 ### 手动安装 / Make-less install
 

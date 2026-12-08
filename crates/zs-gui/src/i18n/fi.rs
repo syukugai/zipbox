@@ -814,4 +814,6 @@ pub static FI: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "Ladattu tiedosto ei vastaa tarkistussummaansa"),
     ("The release's checksum file is not signed", "Julkaisun tarkistussummatedostoa ei ole allekirjoitettu"),
     ("The checksum file signature is invalid", "Tarkistussummatedoston allekirjoitus on virheellinen"),
+    ("This copy is a Flatpak; update it in your software center.", "Tämä kopio on Flatpak; päivitä se ohjelmistokeskuksessasi."),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Tämä on AppImage; paketti vain ladataan. Korvaa käynnissä oleva tiedosto itse."),
 ];

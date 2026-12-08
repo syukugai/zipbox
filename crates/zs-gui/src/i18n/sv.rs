@@ -820,4 +820,6 @@ pub static SV: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "Den nedladdade filen stämmer inte med sin kontrollsumma"),
     ("The release's checksum file is not signed", "Utgåvans kontrollsummefil är inte signerad"),
     ("The checksum file signature is invalid", "Signaturen för kontrollsummefilen är ogiltig"),
+    ("This copy is a Flatpak; update it in your software center.", "Den här kopian är en Flatpak; uppdatera den i din programvarucentrall."),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Det här är en AppImage; paketet laddas bara ner. Ersätt den körande filen själv."),
 ];

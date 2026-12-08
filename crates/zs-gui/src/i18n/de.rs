@@ -820,4 +820,6 @@ pub static DE: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "Die heruntergeladene Datei stimmt nicht mit ihrer Prüfsumme überein"),
     ("The release's checksum file is not signed", "Die Prüfsummendatei der Veröffentlichung ist nicht signiert"),
     ("The checksum file signature is invalid", "Die Signatur der Prüfsummendatei ist ungültig"),
+    ("This copy is a Flatpak; update it in your software center.", "Diese Kopie ist ein Flatpak; aktualisieren Sie sie in Ihrer Softwareverwaltung."),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Dies ist ein AppImage; das Paket wird nur heruntergeladen. Ersetzen Sie die laufende Datei selbst."),
 ];

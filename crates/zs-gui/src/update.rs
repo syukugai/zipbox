@@ -403,6 +403,16 @@ fn in_snap() -> bool {
     std::env::var_os("SNAP").is_some()
 }
 
+/// True inside a Flatpak sandbox.
+fn in_flatpak() -> bool {
+    Path::new("/.flatpak-info").is_file()
+}
+
+/// True when the running program is an AppImage.
+fn in_appimage() -> bool {
+    std::env::var_os("APPIMAGE").is_some()
+}
+
 /// Opens the page of the snap in the App Center.
 ///
 /// The store handles `snap://<name>`; a machine without it gets the web
@@ -687,7 +697,25 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
     show_notes(widgets, release);
     widgets.release.replace(Some(release.clone()));
 
-    // A snap cannot install a .deb: the store holds the new revision.
+    // A sandboxed or single-file copy cannot install a .deb itself:
+    // its package manager owns the file that is running.
+    if in_flatpak() {
+        widgets.install.set_visible(false);
+        widgets.restart.set_visible(false);
+        widgets.note.set_text(&t(
+            "This copy is a Flatpak; update it in your software center.",
+        ));
+        widgets.note.set_visible(true);
+        return;
+    }
+    if in_appimage() {
+        widgets.install.set_label(&t("Download Package"));
+        widgets.note.set_text(&t(
+            "This is an AppImage; the package is only downloaded. Replace the running file yourself.",
+        ));
+        widgets.note.set_visible(true);
+        return;
+    }
     if in_snap() {
         widgets.open.set_visible(false);
         widgets.restart.set_visible(false);

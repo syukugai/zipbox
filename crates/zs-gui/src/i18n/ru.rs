@@ -823,4 +823,6 @@ pub static RU: &[(&str, &str)] = &[
     ("The downloaded file does not match its checksum", "Загруженный файл не соответствует контрольной сумме"),
     ("The release's checksum file is not signed", "Файл контрольных сумм выпуска не подписан"),
     ("The checksum file signature is invalid", "Подпись файла контрольных сумм недействительна"),
+    ("This copy is a Flatpak; update it in your software center.", "Эта копия — Flatpak; обновите её в центре приложений."),
+    ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Это AppImage; пакет только скачивается. Замените запущенный файл самостоятельно."),
 ];
