@@ -15,7 +15,7 @@ files=()
 while IFS= read -r -d '' file; do
     files+=("$file")
 done < <(find . -maxdepth 1 -type f \
-    \( -name 'zipbox_*.deb' -o -name 'zipbox_*.snap' -o -name 'zipbox-*.AppImage' \) \
+    \( -name 'zipbox_*.deb' -o -name 'zipbox_*.snap' -o -name 'zipbox-*.AppImage' -o -name 'zipbox-*.flatpak' \) \
     -printf '%P\0' | sort -z)
 
 if [ "${#files[@]}" -eq 0 ]; then

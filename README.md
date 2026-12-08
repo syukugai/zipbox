@@ -232,6 +232,25 @@ release、装入 `7zz`、desktop、图标和 AppStream 元数据，再由 GTK �
 `appstreamcli` 单独校验）。AppImage 不经过包管理器，更新窗口只下载新包
 并提示替换正在运行的文件。
 
+### Flatpak
+
+需要 `flatpak-builder`（可用 Flathub 的 `org.flatpak.Builder`）以及
+`org.gnome.Platform//49`、`org.gnome.Sdk//49` 和 Rust 扩展：
+
+```bash
+flatpak run org.flatpak.Builder \
+  --force-clean --user --install --install-deps-from=flathub \
+  --repo=build-flatpak/repo --state-dir=build-flatpak/state \
+  build-flatpak/build packaging/flatpak/com.github.syukugai.ZipBox.yml
+
+flatpak build-bundle build-flatpak/repo \
+  dist/zipbox-<版本>-x86_64.flatpak com.github.syukugai.ZipBox
+```
+
+本地构建细节、`--filesystem=host` 与 Flathub 提交差异见
+[`packaging/flatpak/README.md`](packaging/flatpak/README.md)。Flatpak
+沙盒能运行捆绑的 `7zz`，压缩/解压正常；更新由软件中心负责。
+
 ### 手动安装 / Make-less install
 
 ```bash

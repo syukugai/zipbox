@@ -105,8 +105,8 @@ bash ci/checksums.sh          # 读取 dist/，写 dist/SHA256SUMS
 bash ci/sign.sh               # 写 dist/SHA256SUMS.sig
 ```
 
-把 `SHA256SUMS`、`SHA256SUMS.sig` 和 `.deb` / `.snap` / `.AppImage`
-一起上传到 Gitee 发行版。更新器先验证 `SHA256SUMS` 的 Ed25519 签名，
+把 `SHA256SUMS`、`SHA256SUMS.sig` 和 `.deb` / `.snap` / `.AppImage` /
+`.flatpak` 一起上传到 Gitee 发行版。更新器先验证 `SHA256SUMS` 的 Ed25519 签名，
 再按资产名找到对应哈希，下载后比较 SHA-256，不一致就拒绝安装。
 
 私钥默认在 `~/.config/zipbox/release-signing/ed25519.pem`，用
