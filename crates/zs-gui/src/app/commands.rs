@@ -36,6 +36,8 @@ impl Component for AppModel {
             status: t("Ready"),
             progress: None,
             progress_files: Vec::new(),
+            queued: std::collections::VecDeque::new(),
+            password_open: false,
             remembered_password: None,
             two_panels: true,
             show_archive_toolbar: true,
@@ -147,6 +149,18 @@ impl Component for AppModel {
     }
 
     fn update(&mut self, msg: Msg, sender: ComponentSender<Self>, root: &Self::Root) {
+        // One long operation at a time: a second one waits instead of
+        // replacing the first one's cancel token and progress state.
+        if self.cancel.is_some() && is_queued_operation(&msg) {
+            self.queued.push_back(msg);
+            let count = self.queued.len().to_string();
+            self.set_status(tr_format("%1 task(s) waiting", &[&count]));
+            return;
+        }
+        if self.cancel.is_some() && is_operation_command(&msg) {
+            self.set_status(t("Wait for the current operation to finish"));
+            return;
+        }
         match msg {
             Msg::Navigate(side, path) => {
                 let panel = self.panel_mut(side);
@@ -2053,6 +2067,7 @@ impl Component for AppModel {
                 // dialog is shown directly and the answer is handled by
                 // Pending::NestedList.
                 if let PasswordRequest::Nested { .. } = &request {
+                    self.password_open = true;
                     show_password_dialog(root, request, sender.clone());
                     return;
                 }
@@ -2113,11 +2128,13 @@ impl Component for AppModel {
                     }));
                     return;
                 }
+                self.password_open = true;
                 self.pending = pending;
                 show_password_dialog(root, request, sender.clone());
             }
 
             Msg::PasswordAnswered(response) => {
+                self.password_open = false;
                 if !response.accepted {
                     self.pending = Pending::Nothing;
                     self.extract_baseline = None;
@@ -2436,6 +2453,15 @@ impl Component for AppModel {
                     .collect::<Vec<_>>()
                     .join("\n");
                 widgets.progress_log.buffer().set_text(&log);
+                if self.queued.is_empty() {
+                    widgets.progress_queue.set_visible(false);
+                } else {
+                    let count = self.queued.len().to_string();
+                    widgets
+                        .progress_queue
+                        .set_text(&tr_format("%1 task(s) waiting", &[&count]));
+                    widgets.progress_queue.set_visible(true);
+                }
                 let paused = self
                     .cancel
                     .as_ref()
@@ -2516,4 +2542,74 @@ pub(super) fn open_editor(editor: &str, path: &Path) -> Result<(), String> {
     let uri = gtk4::gio::File::for_path(path).uri();
     gtk4::gio::AppInfo::launch_default_for_uri(&uri, None::<&gtk4::gio::AppLaunchContext>)
         .map_err(|error| error.to_string())
+}
+
+/// The user actions that start a long job and must wait for the current
+/// one instead of replacing it.
+fn is_queued_operation(msg: &Msg) -> bool {
+    matches!(
+        msg,
+        Msg::TestArchive
+            | Msg::ExtractQuick { .. }
+            | Msg::AddQuick { .. }
+            | Msg::ExtractArchives(_)
+            | Msg::ExtractChosen(_)
+            | Msg::CompressChosen(_)
+            | Msg::DeleteConfirmed { .. }
+            | Msg::RenameTo(_)
+            | Msg::CopyTo(_)
+            | Msg::MoveTo(_)
+            | Msg::CreateFolder(_)
+            | Msg::CreateFile(_)
+            | Msg::MakeLink { .. }
+            | Msg::SplitFile(_)
+            | Msg::CombineTo(_)
+    )
+}
+
+/// Menu/toolbar commands that open a dialog; they are refused while a
+/// job runs instead of being queued, so a cancelled dialog cannot leave
+/// the queue stuck.
+fn is_operation_command(msg: &Msg) -> bool {
+    let Msg::Command(command) = msg else {
+        return false;
+    };
+    matches!(
+        command,
+        Command::Add
+            | Command::AddSevenZip
+            | Command::AddZip
+            | Command::Extract
+            | Command::ExtractHere
+            | Command::ExtractToName
+            | Command::Test
+            | Command::Delete
+            | Command::Rename
+            | Command::CopyTo
+            | Command::MoveTo
+            | Command::Split
+            | Command::Combine
+            | Command::CreateFolder
+            | Command::CreateFile
+            | Command::Link
+    )
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    #[test]
+    fn operations_queue_but_navigation_does_not() {
+        assert!(is_queued_operation(&Msg::TestArchive));
+        assert!(is_queued_operation(&Msg::ExtractQuick {
+            into_own_folder: true
+        }));
+        assert!(!is_queued_operation(&Msg::Command(Command::Add)));
+        assert!(is_operation_command(&Msg::Command(Command::Add)));
+        assert!(is_operation_command(&Msg::Command(Command::Delete)));
+        assert!(!is_operation_command(&Msg::Refresh(Side::Left)));
+        assert!(!is_operation_command(&Msg::Command(Command::Open)));
+        assert!(!is_operation_command(&Msg::Command(Command::Quit)));
+    }
 }

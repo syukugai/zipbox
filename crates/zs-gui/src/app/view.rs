@@ -1225,6 +1225,11 @@ pub(super) fn build(
     progress_log_scroll.set_child(Some(&progress_log));
     progress_outer.append(&progress_log_scroll);
 
+    let progress_queue = gtk::Label::new(None);
+    progress_queue.set_xalign(0.0);
+    progress_queue.set_visible(false);
+    progress_outer.append(&progress_queue);
+
     let progress_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let progress_time = gtk4::Label::new(None);
     progress_time.set_xalign(0.0);
@@ -1282,6 +1287,7 @@ pub(super) fn build(
         progress_bar,
         progress_time,
         progress_log,
+        progress_queue,
         progress_pause,
     }
 }

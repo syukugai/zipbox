@@ -601,6 +601,7 @@ pub struct AppWidgets {
     progress_bar: gtk::ProgressBar,
     progress_time: gtk::Label,
     progress_log: gtk::TextView,
+    progress_queue: gtk::Label,
     progress_pause: gtk::Button,
 }
 
@@ -616,6 +617,10 @@ pub struct AppModel {
     progress: Option<(i32, String)>,
     /// The files the running job has named, for the progress window's log.
     progress_files: Vec<String>,
+    /// Operations waiting for the running one to finish.
+    queued: std::collections::VecDeque<Msg>,
+    /// True while a password dialog is open; the queue must wait for it.
+    password_open: bool,
     /// A password the user asked to keep for the rest of the session.
     /// Used for the next archive that needs one, so a batch of archives
     /// with the same password asks only once.
@@ -1351,6 +1356,11 @@ impl AppModel {
             self.progress_files.clear();
             self.started = None;
             self.cancel = None;
+            if !self.password_open {
+                if let Some(next) = self.queued.pop_front() {
+                    sender.input(next);
+                }
+            }
         }
     }
 
@@ -1758,6 +1768,7 @@ impl AppModel {
                     }
                 }
                 if error.is_password_related() {
+                    self.password_open = true;
                     self.set_status(t("Password required"));
                     // The password that was just tried did not open this
                     // archive.  Keeping it for the session would retry it

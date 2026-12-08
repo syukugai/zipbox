@@ -825,4 +825,5 @@ pub static NL: &[(&str, &str)] = &[
     ("The checksum file signature is invalid", "De handtekening van het controlesombestand is ongeldig"),
     ("This copy is a Flatpak; update it in your software center.", "Deze kopie is een Flatpak; werk hem bij in uw softwarecentrum."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Dit is een AppImage; het pakket wordt alleen gedownload. Vervang het draaiende bestand zelf."),
+    ("%1 task(s) waiting", "%1 taak/taken in wachtrij"),
 ];

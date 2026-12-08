@@ -825,4 +825,5 @@ pub static KO: &[(&str, &str)] = &[
     ("The checksum file signature is invalid", "체크섬 파일 서명이 유효하지 않습니다"),
     ("This copy is a Flatpak; update it in your software center.", "이 복사본은 Flatpak입니다. 소프트웨어 센터에서 업데이트하십시오."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "이것은 AppImage입니다. 패키지만 다운로드됩니다. 실행 중인 파일을 직접 교체하십시오."),
+    ("%1 task(s) waiting", "%1개 작업 대기 중"),
 ];

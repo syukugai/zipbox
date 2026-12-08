@@ -832,6 +832,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("The checksum file signature is invalid", "校验值文件的签名无效"),
     ("This copy is a Flatpak; update it in your software center.", "这是 Flatpak 版本，请在软件中心更新。"),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "这是 AppImage，只会下载安装包；请自行替换正在运行的文件。"),
+    ("%1 task(s) waiting", "%1 个任务等待中"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

@@ -825,4 +825,5 @@ pub static RU: &[(&str, &str)] = &[
     ("The checksum file signature is invalid", "Подпись файла контрольных сумм недействительна"),
     ("This copy is a Flatpak; update it in your software center.", "Эта копия — Flatpak; обновите её в центре приложений."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Это AppImage; пакет только скачивается. Замените запущенный файл самостоятельно."),
+    ("%1 task(s) waiting", "%1 задач(и) в очереди"),
 ];

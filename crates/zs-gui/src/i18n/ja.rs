@@ -825,4 +825,5 @@ pub static JA: &[(&str, &str)] = &[
     ("The checksum file signature is invalid", "チェックサムファイルの署名が無効です"),
     ("This copy is a Flatpak; update it in your software center.", "このコピーは Flatpak です。ソフトウェアセンターで更新してください。"),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "これは AppImage です。パッケージはダウンロードされるだけです。実行中のファイルを自分で置き換えてください。"),
+    ("%1 task(s) waiting", "%1 件のタスクが待機中"),
 ];

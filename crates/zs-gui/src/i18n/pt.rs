@@ -825,4 +825,5 @@ pub static PT: &[(&str, &str)] = &[
     ("The checksum file signature is invalid", "A assinatura do arquivo de somas de verificação é inválida"),
     ("This copy is a Flatpak; update it in your software center.", "Esta cópia é um Flatpak; atualize-a na sua central de software."),
     ("This is an AppImage; the package is only downloaded. Replace the running file yourself.", "Isto é um AppImage; o pacote é apenas baixado. Substitua o arquivo em execução você mesmo."),
+    ("%1 task(s) waiting", "%1 tarefa(s) em espera"),
 ];
