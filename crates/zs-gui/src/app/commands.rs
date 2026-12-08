@@ -185,10 +185,15 @@ impl Component for AppModel {
                     // A new archive starts at its root, not at the folder
                     // or nested archive the previous one was left in.
                     panel.inner.clear();
+                    panel.archive = None;
                     panel.archive_label = None;
                     panel.nested_root = None;
                     panel.nested.clear();
                     panel.nested_password.clear();
+                    panel.rows.clear();
+                    panel.version += 1;
+                    panel.listed = None;
+                    panel.appended.set(0);
                 }
                 self.remember_folder(&path);
                 self.active = side;
@@ -200,7 +205,8 @@ impl Component for AppModel {
                     path: path.clone(),
                     request: request.clone(),
                 };
-                jobs::list_archive(notifier(&sender), side, engine, request, path);
+                let token = jobs::list_archive(notifier(&sender), side, engine, request, path);
+                self.panel_mut(side).listing = Some(token);
                 self.set_status(t("Reading the archive..."));
             }
 
@@ -213,10 +219,15 @@ impl Component for AppModel {
                     let panel = self.panel_mut(side);
                     panel.folder = parent.to_path_buf();
                     panel.inner.clear();
+                    panel.archive = None;
                     panel.archive_label = None;
                     panel.nested_root = None;
                     panel.nested.clear();
                     panel.nested_password.clear();
+                    panel.rows.clear();
+                    panel.version += 1;
+                    panel.listed = None;
+                    panel.appended.set(0);
                 }
                 self.remember_folder(&path);
                 self.active = side;
@@ -228,7 +239,8 @@ impl Component for AppModel {
                     path: path.clone(),
                     request: request.clone(),
                 };
-                jobs::list_archive(notifier(&sender), side, engine, request, path);
+                let token = jobs::list_archive(notifier(&sender), side, engine, request, path);
+                self.panel_mut(side).listing = Some(token);
                 self.set_status(t("Reading the archive..."));
             }
 
@@ -2139,7 +2151,9 @@ impl Component for AppModel {
                             request: request.clone(),
                         };
                         if let Some(engine) = self.engine.clone() {
-                            jobs::list_archive(notifier(&sender), side, engine, request, path);
+                            let token =
+                                jobs::list_archive(notifier(&sender), side, engine, request, path);
+                            self.panel_mut(side).listing = Some(token);
                         }
                     }
                     Pending::NestedList {

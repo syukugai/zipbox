@@ -436,3 +436,34 @@ fn update_replaces_one_entry_from_disk() {
         .unwrap();
     assert_eq!(one.size, "new contents".len() as u64);
 }
+
+#[test]
+fn streaming_list_hands_out_every_entry() {
+    let work = WorkDir::new();
+    let engine = engine();
+    work.write("one.txt", "one");
+    work.write("sub/two.txt", "two");
+    let archive = work.path().join("stream.7z");
+    let mut compress = CompressRequest::new(&archive);
+    compress.items = vec!["one.txt".to_string(), "sub/two.txt".to_string()];
+    compress.working_dir = Some(work.path().to_path_buf());
+    engine
+        .compress(&compress, &mut |_| {}, &CancelToken::new())
+        .unwrap();
+
+    let mut seen = 0;
+    let mut batches = 0;
+    let count = engine
+        .list_streaming(
+            &ListRequest::new(&archive),
+            &CancelToken::new(),
+            &mut |entries| {
+                batches += 1;
+                seen += entries.len();
+            },
+        )
+        .unwrap();
+    assert_eq!(seen, count);
+    assert!(count >= 2, "{count}");
+    assert!(batches >= 1);
+}

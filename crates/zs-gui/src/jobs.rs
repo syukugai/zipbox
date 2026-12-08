@@ -32,11 +32,17 @@ pub enum JobResult {
         path: PathBuf,
         entries: Vec<LocalEntry>,
     },
-    /// Archive listing.
-    Archive {
+    /// A batch of archive entries, as the parser hands them out.
+    ArchiveChunk {
         side: Side,
         path: PathBuf,
         entries: Vec<ArchiveEntry>,
+    },
+    /// The archive listing is complete.
+    ArchiveDone {
+        side: Side,
+        path: PathBuf,
+        count: usize,
     },
     /// One archive entry was extracted for F4 and is ready to edit.
     EditReady {
@@ -341,24 +347,35 @@ pub fn time_nanos(time: Option<std::time::SystemTime>) -> i64 {
 }
 
 /// Lists an archive, reporting `PasswordRequired` when it is encrypted.
-pub fn list_archive<F>(notify: F, side: Side, engine: Engine, request: ListRequest, path: PathBuf)
+pub fn list_archive<F>(
+    notify: F,
+    side: Side,
+    engine: Engine,
+    request: ListRequest,
+    path: PathBuf,
+) -> CancelToken
 where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
-    spawn(notify, move |_progress, _cancel| {
-        match engine.list(&request) {
-            Ok(entries) => JobResult::Archive {
+    let chunks = notify.clone();
+    spawn(notify, move |_progress, cancel| {
+        let chunk_path = path.clone();
+        let result = engine.list_streaming(&request, cancel, &mut |entries| {
+            chunks(JobResult::ArchiveChunk {
                 side,
-                path,
+                path: chunk_path.clone(),
                 entries,
-            },
+            });
+        });
+        match result {
+            Ok(count) => JobResult::ArchiveDone { side, path, count },
             Err(error) => JobResult::Failed {
                 error,
                 context: format!("cannot open {}", path.display()),
                 extract: false,
             },
         }
-    });
+    })
 }
 
 /// The archive entry a write-back job updates.

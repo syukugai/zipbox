@@ -204,6 +204,38 @@ impl Engine {
         Ok(digits[..end].trim_end_matches('.').to_string())
     }
 
+    /// Lists the archive, handing out entries as the parser completes
+    /// them.  The callback may run on the calling thread many times; the
+    /// GUI batches them into list-store updates.
+    pub fn list_streaming(
+        &self,
+        request: &ListRequest,
+        cancel: &CancelToken,
+        on_entries: &mut dyn FnMut(Vec<ArchiveEntry>),
+    ) -> Result<usize, EngineError> {
+        let args = request.build_args();
+        let mut parser = SltParser::new();
+        let output = self.run_cancellable(
+            request.working_dir.as_deref(),
+            &args,
+            cancel,
+            &mut |chunk| {
+                parser.feed(chunk);
+                let entries = parser.take_entries();
+                if !entries.is_empty() {
+                    on_entries(entries);
+                }
+            },
+        )?;
+        ensure_success(&output)?;
+        parser.finish();
+        let entries = parser.take_entries();
+        if !entries.is_empty() {
+            on_entries(entries);
+        }
+        Ok(parser.entry_count())
+    }
+
     /// Lists the archive; an encrypted header needs `password`.
     pub fn list(&self, request: &ListRequest) -> Result<Vec<ArchiveEntry>, EngineError> {
         let args = request.build_args();

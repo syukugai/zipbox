@@ -271,6 +271,8 @@ struct Panel {
     /// it has to rebuild its store: rebuilding moves the cursor back to
     /// the first row.
     version: u64,
+    /// Rows appended since the last view update, for the streaming list.
+    appended: std::cell::Cell<usize>,
     /// The listing that is running and the folder it walks: a change
     /// folds into it instead of starting a second walk of the tree.
     listing: Option<zs_engine::job::CancelToken>,
@@ -751,7 +753,14 @@ impl AppModel {
                     request: request.clone(),
                 }
             };
-            jobs::list_archive(notifier(sender), side, engine, request, archive);
+            {
+                let panel = self.panel_mut(side);
+                panel.rows.clear();
+                panel.version += 1;
+                panel.appended.set(0);
+            }
+            let token = jobs::list_archive(notifier(sender), side, engine, request, archive);
+            self.panel_mut(side).listing = Some(token);
             self.set_status(t("Reading the archive..."));
             return;
         }
@@ -1328,7 +1337,10 @@ impl AppModel {
         // or extraction that is still running in the background.
         let finished = !matches!(
             result,
-            JobResult::Progress { .. } | JobResult::Folder { .. } | JobResult::Archive { .. }
+            JobResult::Progress { .. }
+                | JobResult::Folder { .. }
+                | JobResult::ArchiveChunk { .. }
+                | JobResult::ArchiveDone { .. }
         );
         self.handle_inner(result, sender, root);
         // A batch of archives is one operation: while the next archive
@@ -1386,34 +1398,47 @@ impl AppModel {
                 }
             }
 
-            JobResult::Archive {
+            JobResult::ArchiveChunk {
                 side,
                 path,
                 entries,
             } => {
                 let show_hidden = self.panel(side).show_hidden;
-                let same = self.panel(side).listed.as_deref() == Some(path.as_path());
                 let panel = self.panel_mut(side);
-                // A listing that arrived after the panel moved on.
                 let expected = panel.archive.as_ref() == Some(&path)
                     || (panel.archive.is_none()
                         && panel.folder == path.parent().unwrap_or(Path::new("")));
                 if !expected {
                     return;
                 }
-                panel.archive = Some(path.clone());
+                if panel.listed.as_deref() != Some(path.as_path()) {
+                    panel.rows.clear();
+                    panel.version += 1;
+                    panel.listed = Some(path.clone());
+                    panel.archive = Some(path.clone());
+                }
                 let inner = panel.inner.clone();
-                panel.rows = entries
+                let new_rows: Vec<LocalEntry> = entries
                     .into_iter()
-                    // 7-Zip lists the directory that was asked for as an
-                    // entry of its own; it is the folder we are in.
                     .filter(|entry| inner.is_empty() || entry.path != inner)
                     .filter(|entry| show_hidden || !jobs::hidden_path(&entry.path))
                     .map(|entry| archive_entry_row(entry, &inner))
                     .collect();
-                panel.version += 1;
+                let added = new_rows.len();
+                panel.rows.extend(new_rows);
+                panel.appended.set(panel.appended.get() + added);
+            }
+
+            JobResult::ArchiveDone { side, path, count } => {
+                let same = self.panel(side).listed.as_deref() == Some(path.as_path());
+                let panel = self.panel_mut(side);
+                panel.listing = None;
                 panel.listed = Some(path.clone());
+                panel.archive = Some(path.clone());
+                panel.version += 1;
+                panel.appended.set(0);
                 select_after_listing(panel, same, None);
+                let _ = count;
                 self.set_status(tr_format("Opened %1", &[&path.display().to_string()]));
             }
 

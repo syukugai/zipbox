@@ -477,6 +477,19 @@ pub(super) fn fill_panel(
         widgets
             .selection
             .set_selection(&selected, &gtk4::Bitset::new_range(0, n_items));
+    } else if panel.appended.get() > 0 {
+        // A streaming archive listing added rows: append them instead of
+        // rebuilding the whole store, so the cursor and selection stay.
+        let added = panel.appended.replace(0);
+        let start = widgets.store.n_items();
+        let skip = panel.rows.len().saturating_sub(added);
+        let rows: Vec<FileItem> = panel
+            .rows
+            .iter()
+            .skip(skip)
+            .map(|entry| entry.to_item())
+            .collect();
+        widgets.store.splice(start, 0, &rows);
     }
 
     // Status bar: selected count, selected size, focused size and time.
