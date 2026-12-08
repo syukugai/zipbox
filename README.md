@@ -214,9 +214,12 @@ bash packaging/appimage.sh
 # 产物：dist/zipbox-<版本>-x86_64.AppImage
 ```
 
-需要 `linuxdeploy` 和 `linuxdeploy-plugin-gtk` 在 `PATH` 中；脚本会
-构建 release、装入 `7zz`、desktop 与图标，再由 GTK 插件打包。AppImage
-不经过包管理器，更新窗口只下载新包并提示替换正在运行的文件。
+需要 `linuxdeploy`、`linuxdeploy-plugin-gtk`、`appimagetool` 在 `PATH`
+中，并用 `APPIMAGE_RUNTIME_FILE` 指向 type2 runtime。脚本会构建
+release、装入 `7zz`、desktop、图标和 AppStream 元数据，再由 GTK 插件
+部署依赖，最后用 `appimagetool --no-appstream` 打包（AppStream 已由
+`appstreamcli` 单独校验）。AppImage 不经过包管理器，更新窗口只下载新包
+并提示替换正在运行的文件。
 
 ### 手动安装 / Make-less install
 

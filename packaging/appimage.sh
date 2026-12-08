@@ -4,9 +4,12 @@
 # Requirements:
 #   * linuxdeploy and linuxdeploy-plugin-gtk in $PATH
 #     https://github.com/linuxdeploy/linuxdeploy
+#   * appimagetool in $PATH (or APPIMAGETOOL=/path)
+#   * APPIMAGE_RUNTIME_FILE pointing at a type2 runtime
+#     https://github.com/AppImage/type2-runtime/releases
 #   * curl (or a cached 7-Zip tarball)
 #
-#   ./packaging/appimage.sh
+#   APPIMAGE_RUNTIME_FILE=/path/runtime-x86_64 ./packaging/appimage.sh
 #   ENGINE_TARBALL=/path/to/7z....tar.xz ./packaging/appimage.sh
 #
 # Output: dist/zipbox-<version>-x86_64.AppImage
@@ -47,6 +50,23 @@ install -m 644 "$ROOT/resources/zipbox.svg" \
     "$APPDIR/usr/share/icons/hicolor/scalable/apps/zipbox.svg"
 install -m 644 "$ROOT/packaging/zipbox.desktop" \
     "$APPDIR/usr/share/applications/zipbox.desktop"
+install -d "$APPDIR/usr/share/metainfo"
+install -m 644 "$ROOT/packaging/com.github.syukugai.ZipBox.metainfo.xml" \
+    "$APPDIR/usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml"
+
+# appimagetool wants a PNG in the AppDir root for .DirIcon; render the
+# SVG when an SVG tool is installed.
+if command -v rsvg-convert >/dev/null 2>&1; then
+    rsvg-convert -w 256 -h 256 "$ROOT/resources/zipbox.svg" -o "$APPDIR/zipbox.png"
+elif command -v inkscape >/dev/null 2>&1; then
+    inkscape "$ROOT/resources/zipbox.svg" --export-type=png \
+        --export-filename="$APPDIR/zipbox.png" \
+        --export-width=256 --export-height=256 >/dev/null 2>&1 || true
+elif command -v convert >/dev/null 2>&1; then
+    convert -background none "$ROOT/resources/zipbox.svg" -resize 256x256 "$APPDIR/zipbox.png"
+else
+    echo "appimage: no SVG to PNG tool; appimagetool may reject .DirIcon" >&2
+fi
 
 # The official engine, newer than what distributions ship.
 ENGINE_VERSION="${ENGINE_VERSION:-26.05}"
@@ -66,19 +86,30 @@ chmod 755 "$APPDIR/usr/lib/zipbox/7zz"
 
 mkdir -p "$OUT"
 echo "==> linuxdeploy"
-ARCH="$ARCH" OUTPUT="$OUT" APPIMAGE_EXTRACT_AND_RUN=1 linuxdeploy \
+ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 linuxdeploy \
     --appdir "$APPDIR" \
     --executable "$APPDIR/usr/bin/zipbox" \
     --desktop-file "$APPDIR/usr/share/applications/zipbox.desktop" \
     --icon-file "$APPDIR/usr/share/icons/hicolor/scalable/apps/zipbox.svg" \
-    --plugin gtk \
-    --output appimage
+    --plugin gtk
 
-# linuxdeploy names the file after the desktop entry; keep a versioned
-# name so the release page has one unambiguous asset.
-built="$(find "$OUT" -maxdepth 1 -name '*.AppImage' -newer "$BIN" | head -1)"
-if [ -n "$built" ]; then
-    target="$OUT/zipbox-$VERSION-$ARCH.AppImage"
-    mv "$built" "$target"
-    echo "AppImage: $target"
+APPIMAGETOOL="${APPIMAGETOOL:-$(command -v appimagetool || true)}"
+if [ -z "$APPIMAGETOOL" ]; then
+    echo "appimage: appimagetool not found; set APPIMAGETOOL" >&2
+    exit 1
 fi
+RUNTIME_FILE="${APPIMAGE_RUNTIME_FILE:-}"
+if [ -z "$RUNTIME_FILE" ] || [ ! -f "$RUNTIME_FILE" ]; then
+    echo "appimage: set APPIMAGE_RUNTIME_FILE to a type2 runtime" >&2
+    echo "appimage: https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64" >&2
+    exit 1
+fi
+
+target="$OUT/zipbox-$VERSION-$ARCH.AppImage"
+echo "==> appimagetool"
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" \
+    --no-appstream \
+    --runtime-file "$RUNTIME_FILE" \
+    "$APPDIR" "$target"
+
+echo "AppImage: $target"

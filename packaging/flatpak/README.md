@@ -7,8 +7,8 @@
 需要 `flatpak-builder`（可以安装 Flathub 的 `org.flatpak.Builder`）：
 
 ```bash
-flatpak install -y flathub org.flatpak.Builder org.gnome.Platform//48 org.gnome.Sdk//48 \
-  org.freedesktop.Sdk.Extension.rust-stable//48
+flatpak install -y flathub org.flatpak.Builder org.gnome.Platform//49 org.gnome.Sdk//49 \
+  org.freedesktop.Sdk.Extension.rust-stable//25.08
 
 flatpak run org.flatpak.Builder \
   --force-clean --user --install \
