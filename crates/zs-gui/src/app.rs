@@ -1323,7 +1323,13 @@ impl AppModel {
         sender: &ComponentSender<Self>,
         root: &gtk::ApplicationWindow,
     ) {
-        let finished = !matches!(result, JobResult::Progress { .. });
+        // A folder/archive listing is not the operation whose Cancel
+        // button is showing: it must not clear the token of a compression
+        // or extraction that is still running in the background.
+        let finished = !matches!(
+            result,
+            JobResult::Progress { .. } | JobResult::Folder { .. } | JobResult::Archive { .. }
+        );
         self.handle_inner(result, sender, root);
         // A batch of archives is one operation: while the next archive
         // starts, the bar and the clock stay instead of disappearing
