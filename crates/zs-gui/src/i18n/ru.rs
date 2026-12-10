@@ -828,4 +828,5 @@ pub static RU: &[(&str, &str)] = &[
     ("%1 task(s) waiting", "%1 задач(и) в очереди"),
     ("Cannot add files and archive entries at once", "Нельзя одновременно добавлять файлы и записи архива"),
     ("Cannot edit a split archive", "Нельзя редактировать разделённый архив"),
+    ("Cancelling; %1 task(s) dropped", "Отмена; отброшено задач в очереди: %1"),
 ];

@@ -828,4 +828,5 @@ pub static PL: &[(&str, &str)] = &[
     ("%1 task(s) waiting", "%1 zadanie/zadań w kolejce"),
     ("Cannot add files and archive entries at once", "Nie można jednocześnie dodawać plików i wpisów archiwum"),
     ("Cannot edit a split archive", "Nie można edytować archiwum wieloczęściowego"),
+    ("Cancelling; %1 task(s) dropped", "Anulowanie; porzucono %1 oczekujących zadań"),
 ];

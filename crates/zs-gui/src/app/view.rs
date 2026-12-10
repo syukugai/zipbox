@@ -659,12 +659,18 @@ pub(super) fn show_password_dialog(
     outer.append(&buttons);
     dialog.set_child(Some(&outer));
 
+    // Whether one of the buttons answered.  Closing the window with the
+    // title-bar button also has to answer, otherwise `password_open`
+    // stays set and the waiting queue never runs again.
+    let answered = std::rc::Rc::new(std::cell::Cell::new(false));
     {
         let dialog = dialog.clone();
         let sender = sender.clone();
         let entry = entry.clone();
         let remember = remember.clone();
+        let answered = answered.clone();
         ok.connect_clicked(move |_| {
+            answered.set(true);
             sender.input(Msg::PasswordAnswered(PasswordResponse {
                 password: entry.text().to_string(),
                 accepted: true,
@@ -676,13 +682,29 @@ pub(super) fn show_password_dialog(
     {
         let dialog = dialog.clone();
         let sender = sender.clone();
+        let answered = answered.clone();
         cancel.connect_clicked(move |_| {
+            answered.set(true);
             sender.input(Msg::PasswordAnswered(PasswordResponse {
                 password: String::new(),
                 accepted: false,
                 remember: false,
             }));
             dialog.close();
+        });
+    }
+    {
+        let sender = sender.clone();
+        let answered = answered.clone();
+        dialog.connect_close_request(move |_| {
+            if !answered.replace(true) {
+                sender.input(Msg::PasswordAnswered(PasswordResponse {
+                    password: String::new(),
+                    accepted: false,
+                    remember: false,
+                }));
+            }
+            gtk4::glib::Propagation::Proceed
         });
     }
 
@@ -694,9 +716,11 @@ pub(super) fn show_password_dialog(
         let sender = sender.clone();
         let entry_for_cb = entry.clone();
         let remember_for_cb = remember.clone();
-        let keys = gtk::EventControllerKey::new();
+        let answered = answered.clone();
+        let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _code, _state| match key {
             gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter => {
+                answered.set(true);
                 sender.input(Msg::PasswordAnswered(PasswordResponse {
                     password: entry_for_cb.text().to_string(),
                     accepted: true,
@@ -706,6 +730,7 @@ pub(super) fn show_password_dialog(
                 gtk4::glib::Propagation::Stop
             }
             gtk4::gdk::Key::Escape => {
+                answered.set(true);
                 sender.input(Msg::PasswordAnswered(PasswordResponse {
                     password: String::new(),
                     accepted: false,
@@ -726,7 +751,9 @@ pub(super) fn show_password_dialog(
         let sender = sender.clone();
         let entry_for_cb = entry.clone();
         let remember_for_cb = remember.clone();
+        let answered = answered.clone();
         entry.connect_activate(move |_| {
+            answered.set(true);
             sender.input(Msg::PasswordAnswered(PasswordResponse {
                 password: entry_for_cb.text().to_string(),
                 accepted: true,

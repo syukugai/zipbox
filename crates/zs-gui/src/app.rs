@@ -1083,6 +1083,23 @@ impl AppModel {
         self.status = text.into();
     }
 
+    /// Starts the next waiting operation, unless one is running or a
+    /// password prompt is up.
+    ///
+    /// The prompt blocks the queue on purpose: the next job may need the
+    /// same password, and starting it would replace the dialog.  Every
+    /// path that closes the prompt without starting a job (Cancel, the
+    /// window close button) has to call this, or the queue stalls for
+    /// good.
+    fn drain_queue(&mut self, sender: &ComponentSender<Self>) {
+        if self.password_open || self.cancel.is_some() {
+            return;
+        }
+        if let Some(next) = self.queued.pop_front() {
+            sender.input(next);
+        }
+    }
+
     /// Remembers a folder for the address bar history, newest first.
     fn remember_folder(&mut self, path: &Path) {
         let text = path.display().to_string();
@@ -1356,11 +1373,7 @@ impl AppModel {
             self.progress_files.clear();
             self.started = None;
             self.cancel = None;
-            if !self.password_open {
-                if let Some(next) = self.queued.pop_front() {
-                    sender.input(next);
-                }
-            }
+            self.drain_queue(sender);
         }
     }
 

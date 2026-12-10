@@ -828,4 +828,5 @@ pub static KO: &[(&str, &str)] = &[
     ("%1 task(s) waiting", "%1개 작업 대기 중"),
     ("Cannot add files and archive entries at once", "파일과 압축 파일 항목을 동시에 추가할 수 없습니다"),
     ("Cannot edit a split archive", "분할 압축 파일은 편집할 수 없습니다"),
+    ("Cancelling; %1 task(s) dropped", "취소 중, 대기 중인 작업 %1개를 버렸습니다"),
 ];

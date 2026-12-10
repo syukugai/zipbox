@@ -151,15 +151,18 @@ impl Component for AppModel {
     fn update(&mut self, msg: Msg, sender: ComponentSender<Self>, root: &Self::Root) {
         // One long operation at a time: a second one waits instead of
         // replacing the first one's cancel token and progress state.
-        if self.cancel.is_some() && is_queued_operation(&msg) {
-            self.queued.push_back(msg);
-            let count = self.queued.len().to_string();
-            self.set_status(tr_format("%1 task(s) waiting", &[&count]));
-            return;
-        }
-        if self.cancel.is_some() && is_operation_command(&msg) {
-            self.set_status(t("Wait for the current operation to finish"));
-            return;
+        match busy_route(self.cancel.is_some(), &msg) {
+            BusyRoute::Run => {}
+            BusyRoute::Queue => {
+                self.queued.push_back(msg);
+                let count = self.queued.len().to_string();
+                self.set_status(tr_format("%1 task(s) waiting", &[&count]));
+                return;
+            }
+            BusyRoute::Refuse => {
+                self.set_status(t("Wait for the current operation to finish"));
+                return;
+            }
         }
         match msg {
             Msg::Navigate(side, path) => {
@@ -1974,9 +1977,19 @@ impl Component for AppModel {
             }
 
             Msg::CancelJob => {
+                // Cancel means "stop what I asked for": the waiting
+                // tasks go too, otherwise the next one starts the moment
+                // the current one dies and the button looks broken.
+                let waiting = self.queued.len();
+                self.queued.clear();
                 if let Some(token) = self.cancel.take() {
                     token.cancel();
-                    self.set_status(t("Cancelling..."));
+                    if waiting > 0 {
+                        let count = waiting.to_string();
+                        self.set_status(tr_format("Cancelling; %1 task(s) dropped", &[&count]));
+                    } else {
+                        self.set_status(t("Cancelling..."));
+                    }
                 }
             }
 
@@ -2194,6 +2207,9 @@ impl Component for AppModel {
                     self.cancel = None;
                     self.set_status(t("Cancelled"));
                     self.report_extraction_errors();
+                    // The prompt was paused in front of the queue: with it
+                    // gone, whatever was waiting must run now.
+                    self.drain_queue(&sender);
                     return;
                 }
                 let password = response.password;
@@ -2602,6 +2618,31 @@ pub(super) fn open_editor(editor: &str, path: &Path) -> Result<(), String> {
 
 /// The user actions that start a long job and must wait for the current
 /// one instead of replacing it.
+/// What an incoming message does while a job is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BusyRoute {
+    /// Nothing is running, or this message does not compete with the job.
+    Run,
+    /// A long operation: keep it for when the current job ends.
+    Queue,
+    /// A dialog command: refuse it rather than queue it, because a
+    /// cancelled dialog would leave a queued message with nothing to run.
+    Refuse,
+}
+
+fn busy_route(busy: bool, msg: &Msg) -> BusyRoute {
+    if !busy {
+        return BusyRoute::Run;
+    }
+    if is_queued_operation(msg) {
+        BusyRoute::Queue
+    } else if is_operation_command(msg) {
+        BusyRoute::Refuse
+    } else {
+        BusyRoute::Run
+    }
+}
+
 fn is_queued_operation(msg: &Msg) -> bool {
     matches!(
         msg,
@@ -2699,5 +2740,47 @@ mod queue_tests {
         assert!(!is_operation_command(&Msg::Refresh(Side::Left)));
         assert!(!is_operation_command(&Msg::Command(Command::Open)));
         assert!(!is_operation_command(&Msg::Command(Command::Quit)));
+    }
+
+    #[test]
+    fn a_busy_window_queues_operations_and_refuses_dialog_commands() {
+        assert_eq!(busy_route(false, &Msg::TestArchive), BusyRoute::Run);
+        assert_eq!(busy_route(true, &Msg::TestArchive), BusyRoute::Queue);
+        assert_eq!(
+            busy_route(true, &Msg::CopyTo(PathBuf::from("/tmp"))),
+            BusyRoute::Queue
+        );
+        assert_eq!(
+            busy_route(true, &Msg::Command(Command::Extract)),
+            BusyRoute::Refuse
+        );
+        // Everything that does not start a job keeps working: looking
+        // around while a compression runs must not be blocked.
+        assert_eq!(busy_route(true, &Msg::Refresh(Side::Left)), BusyRoute::Run);
+        assert_eq!(
+            busy_route(true, &Msg::Navigate(Side::Left, PathBuf::from("/tmp"))),
+            BusyRoute::Run
+        );
+        assert_eq!(busy_route(true, &Msg::CancelJob), BusyRoute::Run);
+    }
+
+    #[test]
+    fn queued_operations_keep_their_order() {
+        let mut queue = std::collections::VecDeque::new();
+        let messages = [
+            Msg::TestArchive,
+            Msg::CopyTo(PathBuf::from("/a")),
+            Msg::MoveTo(PathBuf::from("/b")),
+        ];
+        for msg in messages {
+            if busy_route(true, &msg) == BusyRoute::Queue {
+                queue.push_back(msg);
+            }
+        }
+
+        assert_eq!(queue.len(), 3);
+        assert!(matches!(queue.pop_front(), Some(Msg::TestArchive)));
+        assert!(matches!(queue.pop_front(), Some(Msg::CopyTo(_))));
+        assert!(matches!(queue.pop_front(), Some(Msg::MoveTo(_))));
     }
 }

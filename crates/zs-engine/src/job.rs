@@ -77,6 +77,20 @@ impl CancelToken {
         self.0.paused.load(Ordering::SeqCst)
     }
 
+    /// The process group leader behind the work, once it has started.
+    ///
+    /// This is for diagnostics and tests: the pid stays set after the run
+    /// ends, so it must not be used to signal anything.  Pause, resume and
+    /// cancel go through the token itself.
+    pub fn child_pid(&self) -> Option<u32> {
+        let pid = self.0.child.load(Ordering::SeqCst);
+        if pid > 0 {
+            Some(pid as u32)
+        } else {
+            None
+        }
+    }
+
     /// Remembers the process behind the work, so that pause and cancel
     /// can reach it.
     pub(crate) fn set_child(&self, pid: u32) {
@@ -620,6 +634,12 @@ mod tests {
         assert!(token.is_paused());
         token.resume();
         assert!(!token.is_paused());
+    }
+
+    #[test]
+    fn token_reports_no_child_before_it_starts() {
+        let token = CancelToken::new();
+        assert_eq!(token.child_pid(), None);
     }
 
     #[test]

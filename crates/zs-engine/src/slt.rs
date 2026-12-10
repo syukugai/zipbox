@@ -525,4 +525,206 @@ mod tests {
         assert_eq!(entries[0].name, "win.txt");
         assert_eq!(entries[0].size, 3);
     }
+
+    /// A listing with everything the real parser has to survive: unicode,
+    /// directories, an '=' in a name, and CRLF endings.
+    fn sample_listing() -> &'static str {
+        concat!(
+            "Path = docs\n",
+            "Folder = +\n",
+            "Size = 0\n",
+            "Packed Size = 0\n",
+            "\n",
+            "Path = docs/指南 = 一.txt\n",
+            "Size = 12\n",
+            "Packed Size = 34\n",
+            "Modified = 2026-10-21 23:34:20.7811104\n",
+            "CRC = 363A3020\n",
+            "\n",
+            "Path = tail.bin\n",
+            "Size = 4096\n",
+            "Packed Size = 1024\n",
+            "Encrypted = -\n",
+            "\n",
+        )
+    }
+
+    #[test]
+    fn one_byte_feeds_match_a_single_parse() {
+        let data = sample_listing();
+        let whole = SltParser::parse(data.as_bytes());
+
+        let mut parser = SltParser::new();
+        for byte in data.as_bytes() {
+            parser.feed(std::slice::from_ref(byte));
+        }
+        parser.finish();
+
+        assert_eq!(parser.take_entries(), whole);
+        assert_eq!(whole.len(), 3);
+    }
+
+    #[test]
+    fn every_chunk_split_matches_a_single_parse() {
+        let data = sample_listing();
+        let bytes = data.as_bytes();
+        let whole = SltParser::parse(bytes);
+
+        // Not every split is realistic, but every one must produce the
+        // same entries: the parser buffers incomplete lines and blocks.
+        for split in 0..=bytes.len() {
+            let mut parser = SltParser::new();
+            parser.feed(&bytes[..split]);
+            parser.feed(&bytes[split..]);
+            parser.finish();
+            assert_eq!(parser.take_entries(), whole, "split at {split}");
+        }
+    }
+
+    #[test]
+    fn random_chunk_splits_match_a_single_parse() {
+        let data = sample_listing();
+        let bytes = data.as_bytes();
+        let whole = SltParser::parse(bytes);
+
+        // A small deterministic LCG keeps the test reproducible without a
+        // property-testing dependency.
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for round in 0..500 {
+            let mut parser = SltParser::new();
+            let mut offset = 0;
+            while offset < bytes.len() {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                let width = 1 + (seed >> 33) as usize % 17;
+                let end = (offset + width).min(bytes.len());
+                parser.feed(&bytes[offset..end]);
+                offset = end;
+            }
+            parser.finish();
+            assert_eq!(parser.take_entries(), whole, "round {round}");
+        }
+    }
+
+    #[test]
+    fn a_crlf_split_between_cr_and_lf_is_still_one_line() {
+        let mut parser = SltParser::new();
+        parser.feed(b"Path = win.txt\r");
+        parser.feed(b"\nSize = 3\r\n\r\n");
+        parser.finish();
+
+        let entries = parser.take_entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "win.txt");
+        assert_eq!(entries[0].size, 3);
+    }
+
+    #[test]
+    fn lone_carriage_returns_are_treated_as_a_redraw() {
+        // A progress line redrawn in place leaves its text before the CR;
+        // only what follows the last CR belongs to the field line.
+        let data = "  50% 1%\rPath = redraw.txt\nSize = 1\n\n";
+        let entries = SltParser::parse(data.as_bytes());
+        assert_eq!(entries.len(), 1, "{entries:?}");
+        assert_eq!(entries[0].name, "redraw.txt");
+    }
+
+    #[test]
+    fn invalid_utf8_in_a_name_is_replaced_not_rejected() {
+        let mut data = b"Path = bad".to_vec();
+        data.push(0xff);
+        data.extend_from_slice(b"name.txt\nSize = 1\nPacked Size = 2\n\n");
+
+        let entries = SltParser::parse(&data);
+        assert_eq!(entries.len(), 1);
+        assert!(
+            entries[0].path.contains('\u{fffd}'),
+            "expected a replacement character, got {:?}",
+            entries[0].path
+        );
+    }
+
+    #[test]
+    fn control_bytes_in_a_name_are_removed() {
+        let data = b"Path = a\x00b\x01.txt\nSize = 1\nPacked Size = 2\n\n";
+        let entries = SltParser::parse(data);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "ab.txt");
+    }
+
+    #[test]
+    fn an_enormous_path_is_kept_whole() {
+        let long = "a".repeat(1024 * 1024);
+        let data = format!("Path = {long}\nSize = 1\nPacked Size = 2\n\n");
+        let entries = SltParser::parse(data.as_bytes());
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path.len(), long.len());
+        assert_eq!(entries[0].name.len(), long.len());
+    }
+
+    #[test]
+    fn malformed_numbers_fall_back_to_zero() {
+        let block = concat!(
+            "Path = odd.bin\n",
+            "Size = -1\n",
+            "Packed Size = 99999999999999999999999999999999\n",
+            "Block = not-a-number\n",
+        );
+
+        let entry = SltParser::parse_block(block);
+        assert_eq!(entry.size, 0);
+        assert_eq!(entry.packed_size, 0);
+        assert_eq!(entry.block, 0);
+        assert!(entry.packed_known);
+    }
+
+    #[test]
+    fn a_repeated_key_keeps_the_last_value() {
+        let block = "Path = first.txt\nPath = second.txt\nSize = 1\n";
+        let entry = SltParser::parse_block(block);
+        assert_eq!(entry.path, "second.txt");
+    }
+
+    #[test]
+    fn the_totals_block_is_dropped() {
+        let data = concat!(
+            "Physical Size = 4096\n",
+            "Headers Size = 128\n",
+            "\n",
+            "Path = real.txt\n",
+            "Size = 1\n",
+            "Packed Size = 2\n",
+            "\n",
+        );
+        let entries = SltParser::parse(data.as_bytes());
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "real.txt");
+    }
+
+    #[test]
+    fn finishing_twice_does_not_duplicate_the_last_entry() {
+        let mut parser = SltParser::new();
+        parser.feed(b"Path = last.txt\nSize = 1\nPacked Size = 2");
+        parser.finish();
+        parser.finish();
+
+        let entries = parser.take_entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "last.txt");
+        assert_eq!(parser.entry_count(), 1);
+    }
+
+    #[test]
+    fn taking_entries_drains_them_and_keeps_the_lifetime_count() {
+        let mut parser = SltParser::new();
+        parser.feed(b"Path = one.txt\nSize = 1\nPacked Size = 2\n\n");
+        assert_eq!(parser.take_entries().len(), 1);
+        assert!(parser.take_entries().is_empty());
+
+        parser.feed(b"Path = two.txt\nSize = 1\nPacked Size = 2\n\n");
+        parser.finish();
+        assert_eq!(parser.take_entries().len(), 1);
+        assert_eq!(parser.entry_count(), 2);
+    }
 }

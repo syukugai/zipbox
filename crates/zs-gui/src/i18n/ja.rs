@@ -828,4 +828,5 @@ pub static JA: &[(&str, &str)] = &[
     ("%1 task(s) waiting", "%1 件のタスクが待機中"),
     ("Cannot add files and archive entries at once", "ファイルとアーカイブ内の項目を同時に追加することはできません"),
     ("Cannot edit a split archive", "分割アーカイブは編集できません"),
+    ("Cancelling; %1 task(s) dropped", "キャンセル中。待機中のタスクを %1 件破棄しました"),
 ];

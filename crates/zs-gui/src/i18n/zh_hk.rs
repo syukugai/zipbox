@@ -822,4 +822,5 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("%1 task(s) waiting", "%1 個任務等待中"),
     ("Cannot add files and archive entries at once", "不能同時加入檔案和壓縮包內項目"),
     ("Cannot edit a split archive", "不能編輯分卷壓縮包"),
+    ("Cancelling; %1 task(s) dropped", "正在取消；已丟棄 %1 個等待任務"),
 ];

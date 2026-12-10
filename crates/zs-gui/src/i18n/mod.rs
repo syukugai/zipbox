@@ -835,6 +835,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("%1 task(s) waiting", "%1 个任务等待中"),
     ("Cannot add files and archive entries at once", "不能同时添加文件和压缩包内条目"),
     ("Cannot edit a split archive", "不能编辑分卷压缩包"),
+    ("Cancelling; %1 task(s) dropped", "正在取消；已丢弃 %1 个等待任务"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

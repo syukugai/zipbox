@@ -819,4 +819,5 @@ pub static FI: &[(&str, &str)] = &[
     ("%1 task(s) waiting", "%1 tehtävää odottaa"),
     ("Cannot add files and archive entries at once", "Tiedostoja ja arkiston kohteita ei voi lisätä samalla kertaa"),
     ("Cannot edit a split archive", "Jaettua arkistoa ei voi muokata"),
+    ("Cancelling; %1 task(s) dropped", "Peruutetaan; %1 odottavaa tehtävää hylätään"),
 ];
