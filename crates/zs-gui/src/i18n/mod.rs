@@ -838,6 +838,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "正在取消；已丢弃 %1 个等待任务"),
     ("Cannot move entries into the same archive", "不能把条目移动到同一个压缩包"),
     ("Cut from an archive is only supported between archives", "从压缩包剪切只支持压缩包之间"),
+    ("This release is not signed.", "此发行版未签名。"),
+    ("Open the Release Page to check it yourself.", "打开发行页面自行检查。"),
 ];
 
 /// Picks the language once, from `ZS_LANG`, the settings, or the locale.

@@ -825,4 +825,6 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "正在取消；已捨棄 %1 個等待中的工作"),
     ("Cannot move entries into the same archive", "不能把項目移動到同一個壓縮檔"),
     ("Cut from an archive is only supported between archives", "從壓縮檔剪下只支援壓縮檔之間"),
+    ("This release is not signed.", "此發行版未簽署。"),
+    ("Open the Release Page to check it yourself.", "開啟發行頁面自行檢查。"),
 ];

@@ -822,4 +822,6 @@ pub static FI: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "Peruutetaan; %1 odottavaa tehtävää hylätään"),
     ("Cannot move entries into the same archive", "Kohteita ei voi siirtää samaan arkistoon"),
     ("Cut from an archive is only supported between archives", "Arkistosta leikkaaminen on tuettu vain arkistojen välillä"),
+    ("This release is not signed.", "Tätä julkaisua ei ole allekirjoitettu."),
+    ("Open the Release Page to check it yourself.", "Tarkista se itse avaamalla julkaisusivu."),
 ];

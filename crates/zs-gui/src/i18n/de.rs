@@ -828,4 +828,6 @@ pub static DE: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "Wird abgebrochen; %1 wartende Aufgabe(n) verworfen"),
     ("Cannot move entries into the same archive", "Einträge können nicht in dasselbe Archiv verschoben werden"),
     ("Cut from an archive is only supported between archives", "Ausschneiden aus einem Archiv ist nur zwischen Archiven möglich"),
+    ("This release is not signed.", "Diese Veröffentlichung ist nicht signiert."),
+    ("Open the Release Page to check it yourself.", "Öffnen Sie die Veröffentlichungsseite, um sie selbst zu prüfen."),
 ];

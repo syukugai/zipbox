@@ -124,6 +124,7 @@ LIMIT_MS=1500 LIMIT_MB=200 bash ci/bench-gate.sh
 ```bash
 bash ci/checksums.sh          # 读取 dist/，写 dist/SHA256SUMS
 bash ci/sign.sh               # 写 dist/SHA256SUMS.sig
+bash ci/preflight-release.sh  # 上传前：验签 + 核对每个包的哈希
 ```
 
 把 `SHA256SUMS`、`SHA256SUMS.sig` 和 `.deb` / `.snap` / `.AppImage` /
@@ -135,7 +136,8 @@ bash ci/sign.sh               # 写 dist/SHA256SUMS.sig
 的 `RELEASE_KEYS`。私钥必须离线备份：丢失后旧版本无法验证新发行版；
 轮换时把新公钥加入 `RELEASE_KEYS`，先用旧私钥签一次，再换新私钥。
 
-旧发行版没有 `SHA256SUMS` 时仍允许下载；新发布应始终生成并上传。
+没有 `SHA256SUMS` 或 `.sig` 的发行版不会被自动安装；新发布必须两者齐全。
+`ci/preflight-release.sh` 在本地先验签并核对所有包，避免传出不完整的发行版。
 
 ## 更新链端到端
 

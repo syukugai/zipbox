@@ -171,9 +171,12 @@ REPO=~/public_html/zipbox bash ci/deb-repo.sh
 `deb [trusted=yes] ...` 才能安装。
 
 发布时运行 `bash ci/checksums.sh` 生成 `dist/SHA256SUMS`，再运行
-`bash ci/sign.sh` 生成 `dist/SHA256SUMS.sig`，把两者与 `.deb` / `.snap`
+`bash ci/sign.sh` 生成 `dist/SHA256SUMS.sig`；上传前用
+`bash ci/preflight-release.sh dist/release-<版本>` 确认签名和每个包的哈希，
+再把两者与 `.deb` / `.snap`
 一起上传到 Gitee 发行版；更新器会先验证 Ed25519 签名，再核对包的
-SHA-256。旧发行版没有 `SHA256SUMS` 时仍可下载，新发布应始终带上。
+SHA-256。没有任何签名表的发行版（旧版或被人删掉了附件）不会被自动安装，
+更新窗口只提供 Release Page；新发布必须带上 `SHA256SUMS` 和 `.sig`。
 签名私钥默认在 `~/.config/zipbox/release-signing/ed25519.pem`，务必离线
 备份；公钥内嵌在 `crates/zs-gui/src/update.rs` 的 `RELEASE_KEYS`。
 发布前可运行 `bash ci/update-e2e.sh`，对线上发行版完整跑一遍验签与哈希

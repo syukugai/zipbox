@@ -828,4 +828,6 @@ pub static SV: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "Avbryter; %1 väntande uppgift(er) kastas"),
     ("Cannot move entries into the same archive", "Poster kan inte flyttas till samma arkiv"),
     ("Cut from an archive is only supported between archives", "Att klippa från ett arkiv stöds bara mellan arkiv"),
+    ("This release is not signed.", "Den här versionen är inte signerad."),
+    ("Open the Release Page to check it yourself.", "Öppna versionssidan för att kontrollera den själv."),
 ];

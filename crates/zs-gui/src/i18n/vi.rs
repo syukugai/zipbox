@@ -822,4 +822,6 @@ pub static VI: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "Đang hủy; đã bỏ %1 tác vụ đang chờ"),
     ("Cannot move entries into the same archive", "Không thể di chuyển mục vào cùng một kho lưu trữ"),
     ("Cut from an archive is only supported between archives", "Cắt từ kho lưu trữ chỉ được hỗ trợ giữa các kho lưu trữ"),
+    ("This release is not signed.", "Bản phát hành này chưa được ký."),
+    ("Open the Release Page to check it yourself.", "Mở trang phát hành để tự kiểm tra."),
 ];

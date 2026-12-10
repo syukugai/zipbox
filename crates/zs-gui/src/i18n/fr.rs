@@ -831,4 +831,6 @@ pub static FR: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "Annulation ; %1 tâche(s) en attente abandonnée(s)"),
     ("Cannot move entries into the same archive", "Impossible de déplacer des entrées vers la même archive"),
     ("Cut from an archive is only supported between archives", "Le couper depuis une archive n'est possible qu'entre archives"),
+    ("This release is not signed.", "Cette version n'est pas signée."),
+    ("Open the Release Page to check it yourself.", "Ouvrez la page de la version pour la vérifier vous-même."),
 ];

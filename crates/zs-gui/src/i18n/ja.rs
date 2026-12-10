@@ -831,4 +831,6 @@ pub static JA: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "キャンセル中。待機中のタスクを %1 件破棄しました"),
     ("Cannot move entries into the same archive", "同じアーカイブ内へ項目を移動することはできません"),
     ("Cut from an archive is only supported between archives", "アーカイブからの切り取りはアーカイブ間でのみ対応しています"),
+    ("This release is not signed.", "このリリースは署名されていません。"),
+    ("Open the Release Page to check it yourself.", "リリースページを開いてご自身で確認してください。"),
 ];

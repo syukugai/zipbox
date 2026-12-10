@@ -831,4 +831,6 @@ pub static NL: &[(&str, &str)] = &[
     ("Cancelling; %1 task(s) dropped", "Annuleren; %1 wachtende taak/taken verworpen"),
     ("Cannot move entries into the same archive", "Items kunnen niet naar hetzelfde archief worden verplaatst"),
     ("Cut from an archive is only supported between archives", "Knippen uit een archief kan alleen tussen archieven"),
+    ("This release is not signed.", "Deze versie is niet ondertekend."),
+    ("Open the Release Page to check it yourself.", "Open de releasepagina om deze zelf te controleren."),
 ];

@@ -559,26 +559,28 @@ fn install_release_with(
     signature: Option<&Asset>,
     keys: &[&str],
 ) -> Result<Outcome, String> {
+    // A release without a signed checksum table has no statement about
+    // its bytes at all.  Older releases predate the signature, so they
+    // are not installed automatically either: the window offers the
+    // release page instead.  Checking this before the download keeps an
+    // unverified file off the disk.
+    let (Some(sums), Some(signature)) = (sums, signature) else {
+        return Err(t("This release is not signed.").to_string());
+    };
     let digest = download(asset, target)?;
-    if let Some(sums) = sums {
-        let table = http_get_bytes(&sums.url)?;
-        let Some(signature) = signature else {
-            let _ = std::fs::remove_file(target);
-            return Err(t("The release's checksum file is not signed").to_string());
-        };
-        let signature_bytes = http_get_bytes(&signature.url)?;
-        if !verify_signature(&table, &signature_bytes, keys) {
-            let _ = std::fs::remove_file(target);
-            return Err(t("The checksum file signature is invalid").to_string());
-        }
-        let table = String::from_utf8(table)
-            .map_err(|error| tr_format("Could not read the answer: %1", &[&error.to_string()]))?;
-        let expected = checksum_for(&table, &asset.name)
-            .ok_or_else(|| t("The release has no checksum for this package").to_string())?;
-        if !digest.eq_ignore_ascii_case(&expected) {
-            let _ = std::fs::remove_file(target);
-            return Err(t("The downloaded file does not match its checksum").to_string());
-        }
+    let table = http_get_bytes(&sums.url)?;
+    let signature_bytes = http_get_bytes(&signature.url)?;
+    if !verify_signature(&table, &signature_bytes, keys) {
+        let _ = std::fs::remove_file(target);
+        return Err(t("The checksum file signature is invalid").to_string());
+    }
+    let table = String::from_utf8(table)
+        .map_err(|error| tr_format("Could not read the answer: %1", &[&error.to_string()]))?;
+    let expected = checksum_for(&table, &asset.name)
+        .ok_or_else(|| t("The release has no checksum for this package").to_string())?;
+    if !digest.eq_ignore_ascii_case(&expected) {
+        let _ = std::fs::remove_file(target);
+        return Err(t("The downloaded file does not match its checksum").to_string());
     }
     if !installed_by_package_manager() {
         return Ok(Outcome::Saved(target.to_path_buf()));
@@ -746,6 +748,25 @@ fn show_release(widgets: &Rc<Widgets>, release: &Release) {
     widgets.release_page.set_uri(&release.page);
     show_notes(widgets, release);
     widgets.release.replace(Some(release.clone()));
+
+    // No signed checksum table means no statement about the package:
+    // the window shows the release page instead of an install button.
+    let signed = release.assets.iter().any(|asset| {
+        asset.name.eq_ignore_ascii_case("SHA256SUMS")
+            || asset.name.eq_ignore_ascii_case("SHA256SUMS.txt")
+    }) && release
+        .assets
+        .iter()
+        .any(|asset| asset.name.eq_ignore_ascii_case("SHA256SUMS.sig"));
+    if !signed {
+        widgets.install.set_visible(false);
+        widgets.status.set_text(&t("This release is not signed."));
+        widgets
+            .note
+            .set_text(&t("Open the Release Page to check it yourself."));
+        widgets.note.set_visible(true);
+        return;
+    }
 
     // A sandboxed or single-file copy cannot install a .deb itself:
     // its package manager owns the file that is running.
@@ -1721,52 +1742,34 @@ mod tests {
     }
 
     #[test]
-    fn an_unsigned_table_is_refused_even_with_a_matching_hash() {
-        use std::io::{Read, Write};
-
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = std::thread::spawn(move || {
-            for _ in 0..2 {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut request = [0u8; 2048];
-                let read = stream.read(&mut request).unwrap_or(0);
-                let request = String::from_utf8_lossy(&request[..read]);
-                let body = if request.starts_with("GET /sums") {
-                    format!("{}  package.deb\n", "0".repeat(64))
-                } else {
-                    "not the real package".to_string()
-                };
-                let answer = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                stream.write_all(answer.as_bytes()).unwrap();
-            }
-        });
-
-        let base = std::env::temp_dir().join(format!("zs-sums-{}", std::process::id()));
+    fn a_release_without_a_signature_table_is_refused_before_downloading() {
+        let base = std::env::temp_dir().join(format!("zs-unsigned-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
+
+        // The URLs are never reached: the missing signature is found
+        // before the package is downloaded, so no unverified file lands
+        // on the disk.
         let asset = Asset {
             name: "package.deb".to_string(),
-            url: format!("http://{address}/package"),
+            url: "http://127.0.0.1:1/package".to_string(),
         };
         let sums = Asset {
             name: "SHA256SUMS".to_string(),
-            url: format!("http://{address}/sums"),
+            url: "http://127.0.0.1:1/sums".to_string(),
         };
-        let result = install_release(
-            &asset,
-            &base.join("package.deb"),
-            "2.4.0",
-            Some(&sums),
-            None,
-        );
+
+        // No table at all: an old release or an attacker who removed it.
+        let result = install_release_with(&asset, &base.join("a.deb"), "2.4.0", None, None, &[]);
         assert!(result.is_err());
-        assert!(!base.join("package.deb").is_file());
-        server.join().unwrap();
+        assert!(!base.join("a.deb").is_file());
+
+        // A table without its signature: equally unsigned.
+        let result =
+            install_release_with(&asset, &base.join("b.deb"), "2.4.0", Some(&sums), None, &[]);
+        assert!(result.is_err());
+        assert!(!base.join("b.deb").is_file());
+
         let _ = std::fs::remove_dir_all(&base);
     }
 
