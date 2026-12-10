@@ -77,6 +77,19 @@ sudo apt-get install -y \
 - `xdg-desktop-portal` 的 `fusermount3: Permission denied` 在无头环境里
   很常见，同样不影响测试。
 
+## 交互回归
+
+```bash
+bash ci/gui-interactions.sh
+```
+
+在 Xvfb + AT-SPI 下启动真实程序，验证两个需要点击/第二窗口的场景：
+
+- 嵌套加密归档：双击内层归档后出现 `Password required`，并点名内层文件；
+- 缺卷分卷集：出现 `Missing volume`，列出缺少的文件并提供 `Open Archive...`。
+
+它比 `gui-smoke.sh` 更慢，单独运行；CI 在冒烟之后执行。
+
 ## 基准
 
 ```bash
