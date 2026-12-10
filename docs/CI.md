@@ -83,10 +83,18 @@ sudo apt-get install -y \
 bash ci/gui-interactions.sh
 ```
 
-在 Xvfb + AT-SPI 下启动真实程序，验证两个需要点击/第二窗口的场景：
+在 Xvfb + AT-SPI 下启动真实程序，验证需要点击、第二窗口或正在运行的任务的场景：
 
 - 嵌套加密归档：双击内层归档后出现 `Password required`，并点名内层文件；
-- 缺卷分卷集：出现 `Missing volume`，列出缺少的文件并提供 `Open Archive...`。
+- 缺卷分卷集：出现 `Missing volume`，列出缺少的文件并提供 `Open Archive...`；
+- 归档↔归档剪切：在左面板归档里剪切条目，粘贴到右面板打开的另一个归档，
+  用 `7z l` 确认条目已移动、源归档其余条目仍在；
+- 队列取消：假引擎让一次解压停在半途，再触发一次解压进入等待队列；
+  点进度窗口的 Cancel 后，状态为 `Cancelling; 1 task(s) dropped`，假引擎
+  只被调用一次，等待的任务没有开始。
+
+剪贴板和队列命令通过 GTK 导出的 `org.gtk.Actions` 调用：裸 Xvfb 没有窗口
+管理器，无法给窗口键盘焦点，合成的 Ctrl+X 收不到。
 
 它比 `gui-smoke.sh` 更慢，单独运行；CI 在冒烟之后执行。
 

@@ -28,3 +28,7 @@ ui_*.h
 # Rust
 /target
 /build-deb-rust
+
+# Python bytecode from the GUI test scripts
+__pycache__/
+*.pyc

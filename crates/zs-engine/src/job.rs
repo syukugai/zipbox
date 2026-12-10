@@ -64,6 +64,16 @@ impl CancelToken {
         self.0.cancelled.load(Ordering::SeqCst)
     }
 
+    /// Whether both handles name the same run.
+    ///
+    /// The queue uses this to tell "the job that just reported" from a
+    /// job the same callback already started: a handler that begins the
+    /// next phase installs a new token, and the finished one must not
+    /// clear it.
+    pub fn same_job(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// Freezes the work where it stands; [`resume`] continues it.
     pub fn pause(&self) {
         self.0.paused.store(true, Ordering::SeqCst);
@@ -651,5 +661,19 @@ mod tests {
         token.sync_child();
         token.resume();
         token.sync_child();
+    }
+
+    #[test]
+    fn a_clone_is_the_same_run_and_a_new_token_is_not() {
+        // The queue compares handles to tell whether a finished job's
+        // cleanup may clear the token a callback just installed.
+        let token = CancelToken::new();
+        assert!(token.same_job(&token.clone()));
+        assert!(!token.same_job(&CancelToken::new()));
+
+        let clone = token.clone();
+        clone.cancel();
+        assert!(token.same_job(&clone));
+        assert!(token.is_cancelled(), "the clone must share the state");
     }
 }

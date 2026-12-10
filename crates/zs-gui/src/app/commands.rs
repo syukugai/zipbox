@@ -1147,6 +1147,9 @@ impl Component for AppModel {
                 self.cancel = None;
                 self.skipped_files.clear();
                 self.set_status(t("Cancelled"));
+                // A cancelled conflict dialog is the end of that
+                // operation: whatever waited behind it may start.
+                self.drain_queue(&sender);
             }
 
             Msg::CompressSelected => {
@@ -2700,7 +2703,7 @@ fn busy_route(busy: bool, msg: &Msg) -> BusyRoute {
     if !busy {
         return BusyRoute::Run;
     }
-    if is_queued_operation(msg) {
+    if is_queued_operation(msg) || is_queueable_command(msg) {
         BusyRoute::Queue
     } else if is_operation_command(msg) {
         BusyRoute::Refuse
@@ -2730,6 +2733,24 @@ fn is_queued_operation(msg: &Msg) -> bool {
     )
 }
 
+/// Commands that start work with no dialog of their own.
+///
+/// They wait in the queue like the direct messages they turn into; the
+/// menu and the toolbar send every entry through [`Msg::Command`], so
+/// without this the queue could never be reached from the window.
+fn is_queueable_command(msg: &Msg) -> bool {
+    matches!(
+        msg,
+        Msg::Command(
+            Command::ExtractHere
+                | Command::ExtractToName
+                | Command::Test
+                | Command::AddSevenZip
+                | Command::AddZip
+        )
+    )
+}
+
 /// Menu/toolbar commands that open a dialog; they are refused while a
 /// job runs instead of being queued, so a cancelled dialog cannot leave
 /// the queue stuck.
@@ -2740,12 +2761,7 @@ fn is_operation_command(msg: &Msg) -> bool {
     matches!(
         command,
         Command::Add
-            | Command::AddSevenZip
-            | Command::AddZip
             | Command::Extract
-            | Command::ExtractHere
-            | Command::ExtractToName
-            | Command::Test
             | Command::Delete
             | Command::Rename
             | Command::CopyTo
@@ -2775,6 +2791,23 @@ fn task_label(msg: &Msg) -> String {
                 t("Add to .7z")
             }
         }
+        Msg::Command(
+            Command::ExtractHere
+            | Command::ExtractToName
+            | Command::Test
+            | Command::AddSevenZip
+            | Command::AddZip,
+        ) => task_label(&match msg {
+            Msg::Command(Command::ExtractHere) => Msg::ExtractQuick {
+                into_own_folder: false,
+            },
+            Msg::Command(Command::ExtractToName) => Msg::ExtractQuick {
+                into_own_folder: true,
+            },
+            Msg::Command(Command::Test) => Msg::TestArchive,
+            Msg::Command(Command::AddSevenZip) => Msg::AddQuick { zip: false },
+            _ => Msg::AddQuick { zip: true },
+        }),
         Msg::ExtractArchives(_) | Msg::ExtractChosen(_) => t("Extract files..."),
         Msg::CompressChosen(_) => t("Add to Archive..."),
         Msg::DeleteConfirmed { .. } => t("Delete"),
@@ -2806,6 +2839,11 @@ mod queue_tests {
         assert!(!is_operation_command(&Msg::Refresh(Side::Left)));
         assert!(!is_operation_command(&Msg::Command(Command::Open)));
         assert!(!is_operation_command(&Msg::Command(Command::Quit)));
+        // Commands with no dialog of their own wait in the queue.
+        assert!(is_queueable_command(&Msg::Command(Command::ExtractHere)));
+        assert!(is_queueable_command(&Msg::Command(Command::Test)));
+        assert!(!is_operation_command(&Msg::Command(Command::ExtractHere)));
+        assert!(!is_operation_command(&Msg::Command(Command::AddZip)));
     }
 
     #[test]
@@ -2819,6 +2857,14 @@ mod queue_tests {
         assert_eq!(
             busy_route(true, &Msg::Command(Command::Extract)),
             BusyRoute::Refuse
+        );
+        assert_eq!(
+            busy_route(true, &Msg::Command(Command::ExtractHere)),
+            BusyRoute::Queue
+        );
+        assert_eq!(
+            busy_route(true, &Msg::Command(Command::AddZip)),
+            BusyRoute::Queue
         );
         // Everything that does not start a job keeps working: looking
         // around while a compression runs must not be blocked.

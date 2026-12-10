@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""Interaction tests for the password and missing-volume dialogs.
+"""Interaction tests for the dialogs and the task queue.
 
 `smoke.py` checks that the window and a listing appear.  These scenarios
-need a click and a second window, so they get their own script: an
-encrypted archive inside another archive must ask for the inner
-password, and a split set with a missing volume must offer the manual
-first-volume chooser.
+need a click, a second window, or a running job, so they get their own
+script: an encrypted archive inside another archive must ask for the
+inner password, a split set with a missing volume must offer the manual
+first-volume chooser, cutting between two archives must move the entry,
+and Cancel must drop the tasks that wait behind the running one.
+
+The queue and clipboard actions are invoked through the window actions
+GTK exports on D-Bus (`org.gtk.Actions`).  The keyboard accelerators
+would be closer to what a person does, but a bare Xvfb has no window
+manager to give the window keyboard focus, so synthetic key events never
+reach the application.
 """
 
 from __future__ import annotations
@@ -23,7 +30,8 @@ try:
     import gi
 
     gi.require_version("Atspi", "2.0")
-    from gi.repository import Atspi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Atspi, Gio, GLib
 except Exception as error:  # noqa: BLE001
     print(f"interactions: Atspi is required ({error})", file=sys.stderr)
     raise SystemExit(2) from error
@@ -96,21 +104,117 @@ def tree_text(frame) -> str:
     return "\n".join(parts)
 
 
-def launch(binary: Path, archive: Path, home: Path, seven: str | None):
+def find_nodes(node, predicate, found=None):
+    if found is None:
+        found = []
+    try:
+        if predicate(node):
+            found.append(node)
+    except Exception:  # noqa: BLE001
+        return found
+    try:
+        count = node.get_child_count()
+    except Exception:  # noqa: BLE001
+        return found
+    for index in range(count):
+        child = node.get_child_at_index(index)
+        if child is not None:
+            find_nodes(child, predicate, found)
+    return found
+
+
+def labels(frame) -> list[str]:
+    return [
+        node.get_name() or ""
+        for node in find_nodes(frame, lambda n: n.get_role_name() == "label")
+    ]
+
+
+def wait_label(title_contains: str, text: str, timeout: float = 20.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for frame in frames():
+            if title_contains in (frame.get_name() or ""):
+                if any(text in line for line in labels(frame)):
+                    return True
+        time.sleep(0.2)
+    return False
+
+
+def app_bus_name(process, bus) -> str:
+    """The unique session-bus name of this instance.
+
+    The window allows several instances, so it does not own the
+    well-known name; the PID picks the right unique name out.
+    """
+    names = bus.call_sync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListNames",
+        None,
+        GLib.VariantType("(as)"),
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+    ).unpack()[0]
+    for name in names:
+        if not name.startswith(":"):
+            continue
+        pid = bus.call_sync(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "GetConnectionUnixProcessID",
+            GLib.Variant("(s)", (name,)),
+            GLib.VariantType("(u)"),
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+        ).unpack()[0]
+        if pid == process.pid:
+            return name
+    raise RuntimeError("the window is not on the session bus")
+
+
+def activate(process, action: str) -> None:
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    bus.call_sync(
+        app_bus_name(process, bus),
+        "/com/github/syukugai/ZipBox/window/1",
+        "org.gtk.Actions",
+        "Activate",
+        GLib.Variant("(sava{sv})", (action, [], {})),
+        None,
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+    )
+    time.sleep(0.4)
+
+
+def launch(binary: Path, archive: Path | None, home: Path, seven: str | None):
+    state = home.parent / f"{home.name}-state"
+    state.mkdir(exist_ok=True)
     env = os.environ.copy()
     env.update(
         {
             "HOME": str(home),
-            "XDG_CONFIG_HOME": str(home / "config"),
-            "XDG_CACHE_HOME": str(home / "cache"),
+            "XDG_CONFIG_HOME": str(state / "config"),
+            "XDG_CACHE_HOME": str(state / "cache"),
             "ZS_LANG": "en",
         }
     )
     if seven:
         env["SEVENZIP_GUI_BINARY"] = seven
-    log = (home / "app.log").open("w", encoding="utf-8")
+    # The log must not sit in the tested folder: the panels list every
+    # visible entry, and one extra file moves every row below it.
+    log = (home.parent / f"{home.name}-app.log").open("w", encoding="utf-8")
+    arguments = [str(binary)]
+    if archive is not None:
+        arguments.append(str(archive))
     process = subprocess.Popen(
-        [str(binary), str(archive)],
+        arguments,
         env=env,
         cwd=str(ROOT),
         stdout=log,
@@ -212,6 +316,200 @@ def volume_case(binary: Path, base: Path, seven: str) -> list[str]:
     return errors
 
 
+def archive_entries(seven: str, archive: Path) -> list[str]:
+    output = subprocess.run(
+        [seven, "l", "-slt", "-ba", "--", str(archive)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return [
+        line.split("=", 1)[1].strip()
+        for line in output.splitlines()
+        if line.startswith("Path = ")
+    ]
+
+
+def wait_for_entries(
+    seven: str, archive: Path, wanted: str, present: bool, timeout: float = 25.0
+) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            names = archive_entries(seven, archive)
+        except subprocess.SubprocessError:
+            names = []
+        if (wanted in names) == present:
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def cut_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Ctrl+X in one archive, paste in another: the entry moves."""
+    work = home.parent / "cut"
+    work.mkdir(parents=True, exist_ok=True)
+    source_dir = work / "source"
+    source_dir.mkdir(exist_ok=True)
+    for index in range(3):
+        (source_dir / f"one{index}.txt").write_text("one", encoding="utf-8")
+    source = home / "source.7z"
+    subprocess.run(
+        [seven, "a", "-bso0", "-bsp0", str(source), "."],
+        cwd=source_dir,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    (work / "base.txt").write_text("base", encoding="utf-8")
+    target = home / "target.7z"
+    subprocess.run(
+        [seven, "a", "-bso0", "-bsp0", str(target), "base.txt"],
+        cwd=work,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    (work / "base.txt").unlink()
+
+    process, log = launch(binary, source, home, seven)
+    errors = []
+    try:
+        if wait_frame("zipbox") is None:
+            return ["cut: no main window"]
+        time.sleep(1.0)
+        # The right panel lists the folder: "..", source.7z, target.7z.
+        # The third row opens the target archive.
+        click(900, 306)
+        if wait_frame("zipbox") is None or not wait_for_entries(
+            seven, target, "base.txt", True
+        ):
+            return ["cut: the target archive did not open"]
+
+        # The left panel holds the archive: "..", one0, one1, one2.
+        click(300, 270)
+        activate(process, "clip-cut")
+        if not wait_label("zipbox", "Cut 1 item(s) to the clipboard."):
+            errors.append("cut: the Cut action did not take the entry")
+
+        # The right archive now shows "..", base.txt; click it so the
+        # right panel is active, then paste.
+        click(900, 270)
+        activate(process, "clip-paste")
+        if not wait_for_entries(seven, target, "one0.txt", True):
+            errors.append("cut: the entry did not arrive in the target")
+        if not wait_for_entries(seven, source, "one0.txt", False):
+            errors.append("cut: the entry was left behind in the source")
+        if not wait_for_entries(seven, target, "base.txt", True):
+            errors.append("cut: the target lost the file it already had")
+        if not wait_for_entries(seven, source, "one1.txt", True):
+            errors.append("cut: the source lost the entries it kept")
+    finally:
+        stop(process, log)
+    return errors
+
+
+def queue_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """A job starts, a second waits, Cancel drops the waiting one."""
+    work = home.parent / "queue"
+    work.mkdir(parents=True, exist_ok=True)
+    staging = work / "staging"
+    staging.mkdir(exist_ok=True)
+    for name in ("slow.txt", "quick.txt"):
+        (staging / name).write_text(name, encoding="utf-8")
+    for name in ("slow", "quick"):
+        subprocess.run(
+            [seven, "a", "-bso0", "-bsp0", str(home / f"{name}.7z"), f"{name}.txt"],
+            cwd=staging,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    for name in ("slow.txt", "quick.txt"):
+        (staging / name).unlink()
+
+    # The fake engine writes a progress line and then keeps running, so
+    # the first extraction has a Cancel button for as long as the test
+    # needs it.  Everything else is the real engine.
+    fake_dir = work / "fake"
+    fake_dir.mkdir()
+    wrapper = fake_dir / "7zz"
+    calls = work / "calls.log"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        'case "$1" in\n'
+        "  x|e)\n"
+        '    case "$*" in\n'
+        "      *slow.7z*)\n"
+        f'        echo call >> "{calls}"\n'
+        "        printf '  5%% 1 - slow.txt\\n'\n"
+        "        sleep 600\n"
+        "        exit 0\n"
+        "        ;;\n"
+        "    esac\n"
+        "    ;;\n"
+        "esac\n"
+        f'exec "{seven}" "$@"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+
+    def engine_calls() -> int:
+        try:
+            return calls.read_text(encoding="utf-8").count("call")
+        except FileNotFoundError:
+            return 0
+
+    process, log = launch(binary, None, home, str(wrapper))
+    errors = []
+    try:
+        main_window = wait_frame("zipbox")
+        if main_window is None:
+            return ["queue: no main window"]
+        time.sleep(1.0)
+        # "..", quick.7z, slow.7z: the third row is the slow archive.
+        click(300, 306)
+        activate(process, "extract-here")
+        progress_seen = wait_frame("Working", 20)
+        if progress_seen is None:
+            errors.append("queue: the progress window did not appear")
+        elif not wait_label("Working", "slow.txt", 5):
+            errors.append("queue: the progress window does not name the running file")
+        if engine_calls() != 1:
+            errors.append(f"queue: expected one extraction, saw {engine_calls()}")
+
+        activate(process, "extract-here")
+        if not wait_label("zipbox", "1 task(s) waiting"):
+            errors.append("queue: the second extraction was not queued")
+        if not wait_label("Working", "Extract Here", 5):
+            errors.append("queue: the progress window does not name the waiting task")
+
+        progress = wait_frame("Working", 10)
+        cancel = (
+            find_nodes(
+                progress,
+                lambda node: node.get_role_name() == "push button"
+                and (node.get_name() or "") == "Cancel",
+            )
+            if progress
+            else []
+        )
+        if not cancel:
+            errors.append("queue: the progress window has no Cancel button")
+        else:
+            cancel[0].do_action(0)
+        if not wait_label("zipbox", "Cancelling; 1 task(s) dropped", 10):
+            errors.append("queue: Cancel did not say it dropped the waiting task")
+
+        # Give a drained queue time to start the next job.
+        time.sleep(1.5)
+        if engine_calls() != 1:
+            errors.append("queue: the dropped task started after all")
+    finally:
+        stop(process, log)
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -235,7 +533,12 @@ def main() -> int:
     errors = []
     try:
         # A fresh HOME per scenario keeps the settings out of the way.
-        for name, run in [("password", password_case), ("volume", volume_case)]:
+        for name, run in [
+            ("password", password_case),
+            ("volume", volume_case),
+            ("cut", cut_case),
+            ("queue", queue_case),
+        ]:
             home = base / f"{name}-home"
             home.mkdir()
             errors.extend(run(binary, home, seven))
@@ -247,7 +550,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    print("PASS: password dialog and missing-volume dialog")
+    print("PASS: password, missing-volume, archive cut and task queue")
     return 0
 
 

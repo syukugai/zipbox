@@ -1364,11 +1364,21 @@ impl AppModel {
                 | JobResult::ArchiveChunk { .. }
                 | JobResult::ArchiveDone { .. }
         );
+        // A handler may start the next phase of the same operation (the
+        // target-folder check hands over to the extraction, a test batch
+        // hands over to its next archive).  That new run has its own
+        // token; clearing it here would disable Cancel and let a queued
+        // task start next to the running one.
+        let before = self.cancel.clone();
         self.handle_inner(result, sender, root);
+        let replaced = match (&before, &self.cancel) {
+            (Some(before), Some(after)) => !before.same_job(after),
+            _ => false,
+        };
         // A batch of archives is one operation: while the next archive
         // starts, the bar and the clock stay instead of disappearing
         // and jumping back to 0%.
-        if finished && self.extract_batch.is_none() {
+        if finished && !replaced && self.extract_batch.is_none() {
             self.progress = None;
             self.progress_files.clear();
             self.started = None;

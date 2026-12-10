@@ -105,6 +105,12 @@ impl Command {
             self,
             Command::Open
                 | Command::OpenInside
+                | Command::OpenOutside
+                | Command::ClipCopy
+                | Command::ClipCut
+                | Command::ClipPaste
+                | Command::Comment
+                | Command::Crc(_)
                 | Command::Up
                 | Command::PathBar
                 | Command::Refresh
@@ -1031,5 +1037,30 @@ mod tests {
         assert!(text.ends_with("menu"), "{text}");
         assert!(text.contains(" ... "), "{text}");
         assert_eq!(shorten_path("/tmp", 40), "/tmp");
+    }
+
+    /// `implemented()` gates every window action: a command that works
+    /// but is missing from the list gets a greyed-out menu entry and a
+    /// dead shortcut, with no other symptom.
+    #[test]
+    fn the_working_commands_are_enabled() {
+        for command in [
+            Command::ClipCopy,
+            Command::ClipCut,
+            Command::ClipPaste,
+            Command::Comment,
+            Command::Crc("SHA256"),
+            Command::OpenOutside,
+        ] {
+            assert!(command.implemented(), "{} is disabled", command.name());
+        }
+        // Still off: the features that were deliberately left out.
+        for command in [Command::Diff, Command::AltStreams] {
+            assert!(
+                !command.implemented(),
+                "{} turned on by mistake",
+                command.name()
+            );
+        }
     }
 }
