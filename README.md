@@ -175,6 +175,8 @@ REPO=~/public_html/zipbox bash ci/deb-repo.sh
 SHA-256。旧发行版没有 `SHA256SUMS` 时仍可下载，新发布应始终带上。
 签名私钥默认在 `~/.config/zipbox/release-signing/ed25519.pem`，务必离线
 备份；公钥内嵌在 `crates/zs-gui/src/update.rs` 的 `RELEASE_KEYS`。
+发布前可运行 `bash ci/update-e2e.sh`，对线上发行版完整跑一遍验签与哈希
+校验（需要网络）。
 
 安装内容：
 

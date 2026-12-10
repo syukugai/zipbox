@@ -363,11 +363,48 @@ fn package_fields(path: &Path) -> Option<(String, String, String)> {
     if !output.status.success() {
         return None;
     }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut lines = text.lines().map(str::trim);
-    let package = lines.next()?.to_string();
-    let version = lines.next()?.to_string();
-    let arch = lines.next()?.to_string();
+    parse_package_fields(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Pulls the three fields out of `dpkg-deb -f`.
+///
+/// `dpkg-deb -f <file> <field>...` prints `Field: value` lines; a plain
+/// `dpkg-deb -f <file>` prints the control section the same way.  Both
+/// are handled, and the bare-values layout is accepted too so a future
+/// dpkg that drops the names does not break the check.
+fn parse_package_fields(text: &str) -> Option<(String, String, String)> {
+    let mut package = String::new();
+    let mut version = String::new();
+    let mut arch = String::new();
+    let mut bare: Vec<String> = Vec::new();
+
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        match line.split_once(':') {
+            Some((key, value)) => {
+                let value = value.trim().to_string();
+                match key.trim() {
+                    "Package" => package = value,
+                    "Version" => version = value,
+                    "Architecture" => arch = value,
+                    _ => {}
+                }
+            }
+            None => bare.push(line.to_string()),
+        }
+    }
+
+    if package.is_empty() && bare.len() >= 3 {
+        package = bare[0].clone();
+        version = bare[1].clone();
+        arch = bare[2].clone();
+    }
+    if package.is_empty() || version.is_empty() || arch.is_empty() {
+        return None;
+    }
     Some((package, version, arch))
 }
 
@@ -509,6 +546,19 @@ fn install_release(
     sums: Option<&Asset>,
     signature: Option<&Asset>,
 ) -> Result<Outcome, String> {
+    install_release_with(asset, target, version, sums, signature, RELEASE_KEYS)
+}
+
+/// The body of [`install_release`], with the trusted keys as a parameter
+/// so the whole download chain can be exercised with a test key.
+fn install_release_with(
+    asset: &Asset,
+    target: &Path,
+    version: &str,
+    sums: Option<&Asset>,
+    signature: Option<&Asset>,
+    keys: &[&str],
+) -> Result<Outcome, String> {
     let digest = download(asset, target)?;
     if let Some(sums) = sums {
         let table = http_get_bytes(&sums.url)?;
@@ -517,7 +567,7 @@ fn install_release(
             return Err(t("The release's checksum file is not signed").to_string());
         };
         let signature_bytes = http_get_bytes(&signature.url)?;
-        if !verify_signature(&table, &signature_bytes, RELEASE_KEYS) {
+        if !verify_signature(&table, &signature_bytes, keys) {
             let _ = std::fs::remove_file(target);
             return Err(t("The checksum file signature is invalid").to_string());
         }
@@ -1671,7 +1721,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_checksum_is_rejected() {
+    fn an_unsigned_table_is_refused_even_with_a_matching_hash() {
         use std::io::{Read, Write};
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1745,5 +1795,373 @@ mod tests {
             .map(|index| u8::from_str_radix(&signature[index..index + 2], 16).unwrap())
             .collect();
         assert!(verify_signature(b"test table\n", &bytes, RELEASE_KEYS));
+    }
+
+    /// Hex, the way `RELEASE_KEYS` stores public keys.
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// A tiny HTTP server for `routes`: one accepted connection per
+    /// entry, answered with the body matching the request path.
+    fn serve(routes: Vec<(String, Vec<u8>)>) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            for _ in 0..routes.len() {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buffer = [0u8; 2048];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]);
+                let path = request.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (status, body) = match routes.iter().find(|(route, _)| route == &path) {
+                    Some((_, body)) => ("200 OK", body.clone()),
+                    None => ("404 Not Found", Vec::new()),
+                };
+                let answer = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                stream.write_all(answer.as_bytes()).unwrap();
+                stream.write_all(&body).unwrap();
+            }
+        });
+        (format!("http://{address}"), server)
+    }
+
+    /// The `SHA256SUMS` line 7-Zip's `sha256sum` would write for a file.
+    fn signed_table(package: &[u8], name: &str) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(package);
+        let digest = format!("{:x}", hasher.finalize());
+        format!("{digest}  {name}\n")
+    }
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("zs-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_download_chain_verifies_signature_and_hash() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let package = b"pretend this is a Debian package".to_vec();
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let key = hex(&signing.verifying_key().to_bytes());
+        let table = signed_table(&package, "package.deb");
+        let signature = signing.sign(table.as_bytes()).to_bytes();
+
+        let (base, server) = serve(vec![
+            ("/package".to_string(), package.clone()),
+            ("/sums".to_string(), table.into_bytes()),
+            ("/signature".to_string(), signature.to_vec()),
+        ]);
+        let dir = scratch_dir("update-chain");
+        let target = dir.join("package.deb");
+        let asset = Asset {
+            name: "package.deb".to_string(),
+            url: format!("{base}/package"),
+        };
+        let sums = Asset {
+            name: "SHA256SUMS".to_string(),
+            url: format!("{base}/sums"),
+        };
+        let signature = Asset {
+            name: "SHA256SUMS.sig".to_string(),
+            url: format!("{base}/signature"),
+        };
+
+        let outcome = install_release_with(
+            &asset,
+            &target,
+            "2.4.0",
+            Some(&sums),
+            Some(&signature),
+            &[&key],
+        )
+        .expect("the signed chain should verify");
+        assert!(matches!(outcome, Outcome::Saved(_)));
+        assert_eq!(std::fs::read(&target).unwrap(), package);
+
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_package_that_does_not_match_the_signed_hash_is_removed() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let package = b"the bytes that were served".to_vec();
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let key = hex(&signing.verifying_key().to_bytes());
+        let table = signed_table(b"the bytes that were promised", "package.deb");
+        let signature = signing.sign(table.as_bytes()).to_bytes();
+
+        let (base, server) = serve(vec![
+            ("/package".to_string(), package),
+            ("/sums".to_string(), table.into_bytes()),
+            ("/signature".to_string(), signature.to_vec()),
+        ]);
+        let dir = scratch_dir("update-mismatch");
+        let target = dir.join("package.deb");
+        let result = install_release_with(
+            &Asset {
+                name: "package.deb".to_string(),
+                url: format!("{base}/package"),
+            },
+            &target,
+            "2.4.0",
+            Some(&Asset {
+                name: "SHA256SUMS".to_string(),
+                url: format!("{base}/sums"),
+            }),
+            Some(&Asset {
+                name: "SHA256SUMS.sig".to_string(),
+                url: format!("{base}/signature"),
+            }),
+            &[&key],
+        );
+
+        assert!(result.is_err());
+        assert!(!target.is_file(), "the mismatching file was kept");
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_checksum_table_that_was_edited_after_signing_is_removed() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let package = b"same bytes".to_vec();
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let key = hex(&signing.verifying_key().to_bytes());
+        let signed = signed_table(&package, "package.deb");
+        let signature = signing.sign(signed.as_bytes()).to_bytes();
+        // The table the client gets says the same hash for a different
+        // name, so it is still well formed but no longer the signed one.
+        let served = signed.replace("package.deb", "other.deb");
+
+        let (base, server) = serve(vec![
+            ("/package".to_string(), package),
+            ("/sums".to_string(), served.into_bytes()),
+            ("/signature".to_string(), signature.to_vec()),
+        ]);
+        let dir = scratch_dir("update-tampered-table");
+        let target = dir.join("package.deb");
+        let result = install_release_with(
+            &Asset {
+                name: "package.deb".to_string(),
+                url: format!("{base}/package"),
+            },
+            &target,
+            "2.4.0",
+            Some(&Asset {
+                name: "SHA256SUMS".to_string(),
+                url: format!("{base}/sums"),
+            }),
+            Some(&Asset {
+                name: "SHA256SUMS.sig".to_string(),
+                url: format!("{base}/signature"),
+            }),
+            &[&key],
+        );
+
+        assert!(result.is_err());
+        assert!(!target.is_file(), "the file was kept after a bad signature");
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rotation_accepts_every_listed_key_and_requires_the_signer() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let old = SigningKey::from_bytes(&[7u8; 32]);
+        let new = SigningKey::from_bytes(&[9u8; 32]);
+        let old_key = hex(&old.verifying_key().to_bytes());
+        let new_key = hex(&new.verifying_key().to_bytes());
+        let table = b"2.5.0 checksums";
+
+        let old_signature = old.sign(table).to_bytes();
+        let new_signature = new.sign(table).to_bytes();
+
+        // Before the rotation only the old key is listed.
+        assert!(verify_signature(table, &old_signature, &[&old_key]));
+        assert!(!verify_signature(table, &new_signature, &[&old_key]));
+
+        // During it both keys are listed: the new release is signed with
+        // the old key but already carries the next public key.
+        assert!(verify_signature(
+            table,
+            &old_signature,
+            &[&old_key, &new_key]
+        ));
+        assert!(verify_signature(
+            table,
+            &new_signature,
+            &[&old_key, &new_key]
+        ));
+
+        // Afterwards only the new key is listed, and the old one stops
+        // being accepted.
+        assert!(verify_signature(table, &new_signature, &[&new_key]));
+        assert!(!verify_signature(table, &old_signature, &[&new_key]));
+    }
+
+    #[test]
+    fn a_broken_key_entry_does_not_hide_a_valid_one() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let valid = hex(&signing.verifying_key().to_bytes());
+        let signature = signing.sign(b"table").to_bytes();
+        let zeros = "00".repeat(32);
+
+        for keys in [
+            vec!["not-a-key".to_string(), valid.clone()],
+            vec![String::new(), valid.clone()],
+            vec!["zz".repeat(32), valid.clone()],
+            vec![zeros, valid.clone()],
+            vec![valid[..62].to_string(), valid.clone()],
+        ] {
+            let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+            assert!(
+                verify_signature(b"table", &signature, &keys),
+                "a valid key after {keys:?} was not reached"
+            );
+        }
+    }
+
+    #[test]
+    fn a_signature_must_be_64_bytes() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let key = hex(&signing.verifying_key().to_bytes());
+        let signature = signing.sign(b"table").to_bytes();
+
+        assert!(verify_signature(b"table", &signature, &[&key]));
+        assert!(!verify_signature(b"table", &signature[..63], &[&key]));
+        assert!(!verify_signature(b"table", &[], &[&key]));
+        let mut long = signature.to_vec();
+        long.push(0);
+        assert!(!verify_signature(b"table", &long, &[&key]));
+    }
+
+    #[test]
+    fn every_embedded_key_is_valid_hex() {
+        assert!(!RELEASE_KEYS.is_empty());
+        for key in RELEASE_KEYS {
+            assert!(decode_key(key).is_some(), "{key} is not a 32-byte key");
+        }
+    }
+
+    /// The real chain, against the live Gitee release.  Run with:
+    ///
+    /// ```text
+    /// bash ci/update-e2e.sh
+    /// ```
+    #[test]
+    #[ignore = "network: contacts the live Gitee release"]
+    fn live_release_chain_verifies() {
+        let release = fetch_release().expect("the Gitee release API must answer");
+        assert!(
+            is_newer(&release.version, "0.0.0"),
+            "the API returned no usable version: {release:?}"
+        );
+
+        let sums = release
+            .assets
+            .iter()
+            .find(|asset| asset.name == "SHA256SUMS")
+            .expect("the release publishes SHA256SUMS");
+        let signature = release
+            .assets
+            .iter()
+            .find(|asset| asset.name == "SHA256SUMS.sig")
+            .expect("the release publishes SHA256SUMS.sig");
+        let package = release
+            .package()
+            .expect("the release has a package for this architecture");
+
+        let table = http_get_bytes(&sums.url).expect("download SHA256SUMS");
+        let signature_bytes = http_get_bytes(&signature.url).expect("download the signature");
+        assert!(
+            verify_signature(&table, &signature_bytes, RELEASE_KEYS),
+            "the release signature does not verify with the embedded keys"
+        );
+
+        let text = String::from_utf8(table).expect("SHA256SUMS is UTF-8");
+        let expected = checksum_for(&text, &package.name)
+            .unwrap_or_else(|| panic!("no checksum for {}", package.name));
+        let bytes = http_get_bytes(&package.url).expect("download the package");
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+        assert_eq!(format!("{:x}", hasher.finalize()), expected.to_lowercase());
+
+        // When dpkg-deb is around, the downloaded file is also checked
+        // for the name, version and architecture the release promised.
+        if Command::new("dpkg-deb").arg("--version").output().is_ok() {
+            let dir = scratch_dir("update-live");
+            let path = dir.join(&package.name);
+            std::fs::write(&path, &bytes).expect("save the downloaded package");
+            check_package(&path, &release.version)
+                .unwrap_or_else(|error| panic!("the package metadata is wrong: {error}"));
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn reads_the_fields_dpkg_deb_prints() {
+        // `dpkg-deb -f <file> <field>...` names every field.
+        let named = "Package: zipbox\nVersion: 2.5.0-1\nArchitecture: amd64\n";
+        assert_eq!(
+            parse_package_fields(named),
+            Some((
+                "zipbox".to_string(),
+                "2.5.0-1".to_string(),
+                "amd64".to_string()
+            ))
+        );
+
+        // The same values without the names, in case a dpkg version
+        // prints them bare.
+        let bare = "zipbox\n2.5.0-1\namd64\n";
+        assert_eq!(
+            parse_package_fields(bare),
+            Some((
+                "zipbox".to_string(),
+                "2.5.0-1".to_string(),
+                "amd64".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_control_section_without_a_field_is_refused() {
+        assert!(parse_package_fields("").is_none());
+        assert!(parse_package_fields("Package: zipbox\nVersion: 2.5.0-1\n").is_none());
+        assert!(parse_package_fields("zipbox\namd64\n").is_none());
+        assert!(parse_package_fields("Depends: libc6\nSuggests: nano\n").is_none());
+    }
+
+    /// The real metadata of a produced package, when one is around.
+    #[test]
+    fn the_local_package_metadata_is_recognized() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist/zipbox_2.5.0-1_amd64.deb");
+        if !path.is_file() || Command::new("dpkg-deb").arg("--version").output().is_err() {
+            return;
+        }
+        let (package, version, arch) = package_fields(&path).expect("the package metadata");
+        assert_eq!(package, "zipbox");
+        assert!(version.starts_with("2.5.0"), "{version}");
+        assert_eq!(arch, "amd64");
+        check_package(&path, "2.5.0").expect("the package should be accepted");
+        check_package(&path, "9.9.9").expect_err("the wrong version must be refused");
     }
 }
