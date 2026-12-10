@@ -826,4 +826,6 @@ pub static SV: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "Filer och arkivposter kan inte läggas till samtidigt"),
     ("Cannot edit a split archive", "Ett delat arkiv kan inte redigeras"),
     ("Cancelling; %1 task(s) dropped", "Avbryter; %1 väntande uppgift(er) kastas"),
+    ("Cannot move entries into the same archive", "Poster kan inte flyttas till samma arkiv"),
+    ("Cut from an archive is only supported between archives", "Att klippa från ett arkiv stöds bara mellan arkiv"),
 ];

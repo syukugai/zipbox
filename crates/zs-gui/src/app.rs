@@ -1693,6 +1693,23 @@ impl AppModel {
                 );
             }
 
+            JobResult::Moved {
+                target,
+                sources,
+                count,
+            } => {
+                self.pending = Pending::Nothing;
+                let moved = count.to_string();
+                self.set_status(tr_format("Moved %1 item(s).", &[&moved]));
+                // Both sides change: the target gained the entries and
+                // every source lost them.
+                let mut changed = crate::jobs::archive_changed(&target);
+                for source in &sources {
+                    changed.extend(crate::jobs::archive_changed(source));
+                }
+                self.refresh_changed(&changed, Some(Reveal::Names(vec![target.clone()])), sender);
+            }
+
             JobResult::Done { message, changed } => {
                 if let Pending::TestBatch { remaining, .. } =
                     std::mem::replace(&mut self.pending, Pending::Nothing)

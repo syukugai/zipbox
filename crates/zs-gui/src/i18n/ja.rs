@@ -829,4 +829,6 @@ pub static JA: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "ファイルとアーカイブ内の項目を同時に追加することはできません"),
     ("Cannot edit a split archive", "分割アーカイブは編集できません"),
     ("Cancelling; %1 task(s) dropped", "キャンセル中。待機中のタスクを %1 件破棄しました"),
+    ("Cannot move entries into the same archive", "同じアーカイブ内へ項目を移動することはできません"),
+    ("Cut from an archive is only supported between archives", "アーカイブからの切り取りはアーカイブ間でのみ対応しています"),
 ];

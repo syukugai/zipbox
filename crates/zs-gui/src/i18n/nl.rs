@@ -829,4 +829,6 @@ pub static NL: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "Bestanden en archiefvermeldingen kunnen niet tegelijk worden toegevoegd"),
     ("Cannot edit a split archive", "Een gesplitst archief kan niet worden bewerkt"),
     ("Cancelling; %1 task(s) dropped", "Annuleren; %1 wachtende taak/taken verworpen"),
+    ("Cannot move entries into the same archive", "Items kunnen niet naar hetzelfde archief worden verplaatst"),
+    ("Cut from an archive is only supported between archives", "Knippen uit een archief kan alleen tussen archieven"),
 ];

@@ -1432,6 +1432,10 @@ impl Component for AppModel {
 
             Msg::ClipCopy { cut } => {
                 let panel = self.active();
+                if panel.is_nested() {
+                    self.set_status(t("Nested archives are read-only"));
+                    return;
+                }
                 let names: Vec<String> = if panel.selected.is_empty() {
                     panel.focused.iter().cloned().collect()
                 } else {
@@ -1461,10 +1465,6 @@ impl Component for AppModel {
                     self.set_status(t("Select the files to copy first."));
                     return;
                 }
-                if cut && panel.is_archive() {
-                    self.set_status(t("Cut is only supported between folders."));
-                    return;
-                }
                 let count = items.len().to_string();
                 self.clipboard = Some((items, cut));
                 self.set_status(if cut {
@@ -1485,7 +1485,65 @@ impl Component for AppModel {
                 if cut {
                     let panel = self.panel(side);
                     if panel.is_archive() {
-                        self.set_status(t("Cut is only supported between folders."));
+                        let target = panel.archive.clone().expect("an archive panel has one");
+                        let target_password = panel.password.clone();
+                        let mut sources: Vec<(PathBuf, Vec<String>)> = Vec::new();
+                        for item in &items {
+                            let DropItem::Entry { archive, entry } = item else {
+                                self.set_status(t("Cut is only supported between folders."));
+                                return;
+                            };
+                            match sources.iter_mut().find(|(open, _)| open == archive) {
+                                Some((_, list)) => list.push(entry.clone()),
+                                None => sources.push((archive.clone(), vec![entry.clone()])),
+                            }
+                        }
+                        // The password of the archive each entry came
+                        // from, exactly like a drop reads it.
+                        let sources: Vec<(PathBuf, Vec<String>, String)> = sources
+                            .into_iter()
+                            .map(|(source, list)| {
+                                let password = if self.left.archive.as_deref()
+                                    == Some(source.as_path())
+                                {
+                                    self.left.password.clone()
+                                } else if self.right.archive.as_deref() == Some(source.as_path()) {
+                                    self.right.password.clone()
+                                } else {
+                                    String::new()
+                                };
+                                (source, list, password)
+                            })
+                            .collect();
+                        if sources.iter().any(|(source, ..)| source == &target) {
+                            self.set_status(t("Cannot move entries into the same archive"));
+                            return;
+                        }
+                        // Appending to or deleting from a split set would
+                        // touch only one volume: refuse both sides.
+                        let split = |path: &Path| {
+                            zs_engine::volume::resolve(&path.to_string_lossy()).scheme
+                                != zs_engine::volume::Scheme::Single
+                        };
+                        if split(&target) || sources.iter().any(|(source, ..)| split(source)) {
+                            self.set_status(t("Cannot edit a split archive"));
+                            return;
+                        }
+                        let Some(engine) = self.engine.clone() else {
+                            self.set_status(t("7-Zip engine not found"));
+                            return;
+                        };
+                        let work_dir = self.work_dir_path();
+                        self.clipboard = None;
+                        self.cancel = Some(jobs::move_entries_between_archives(
+                            notifier(&sender),
+                            engine,
+                            target,
+                            target_password,
+                            sources,
+                            work_dir,
+                        ));
+                        self.set_status(t("Moving..."));
                         return;
                     }
                     let files: Vec<PathBuf> = items
@@ -1496,7 +1554,9 @@ impl Component for AppModel {
                         })
                         .collect();
                     if files.len() != items.len() {
-                        self.set_status(t("Cut is only supported between folders."));
+                        self.set_status(t(
+                            "Cut from an archive is only supported between archives",
+                        ));
                         return;
                     }
                     let folder = panel.folder.clone();
@@ -1836,6 +1896,12 @@ impl Component for AppModel {
                 }
 
                 if let Some(archive) = self.panel(side).archive.clone() {
+                    if zs_engine::volume::resolve(&archive.to_string_lossy()).scheme
+                        != zs_engine::volume::Scheme::Single
+                    {
+                        self.set_status(t("Cannot edit a split archive"));
+                        return;
+                    }
                     if !entries.is_empty() && !files.is_empty() {
                         self.set_status(t("Cannot add files and archive entries at once"));
                         return;

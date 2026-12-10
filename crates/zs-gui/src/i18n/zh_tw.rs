@@ -823,4 +823,6 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "不能同時加入檔案和壓縮檔內項目"),
     ("Cannot edit a split archive", "不能編輯分卷壓縮檔"),
     ("Cancelling; %1 task(s) dropped", "正在取消；已捨棄 %1 個等待中的工作"),
+    ("Cannot move entries into the same archive", "不能把項目移動到同一個壓縮檔"),
+    ("Cut from an archive is only supported between archives", "從壓縮檔剪下只支援壓縮檔之間"),
 ];

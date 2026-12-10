@@ -820,4 +820,6 @@ pub static FI: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "Tiedostoja ja arkiston kohteita ei voi lisätä samalla kertaa"),
     ("Cannot edit a split archive", "Jaettua arkistoa ei voi muokata"),
     ("Cancelling; %1 task(s) dropped", "Peruutetaan; %1 odottavaa tehtävää hylätään"),
+    ("Cannot move entries into the same archive", "Kohteita ei voi siirtää samaan arkistoon"),
+    ("Cut from an archive is only supported between archives", "Arkistosta leikkaaminen on tuettu vain arkistojen välillä"),
 ];

@@ -820,4 +820,6 @@ pub static VI: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "Không thể thêm tệp và mục lưu trữ cùng lúc"),
     ("Cannot edit a split archive", "Không thể chỉnh sửa kho lưu trữ chia phần"),
     ("Cancelling; %1 task(s) dropped", "Đang hủy; đã bỏ %1 tác vụ đang chờ"),
+    ("Cannot move entries into the same archive", "Không thể di chuyển mục vào cùng một kho lưu trữ"),
+    ("Cut from an archive is only supported between archives", "Cắt từ kho lưu trữ chỉ được hỗ trợ giữa các kho lưu trữ"),
 ];

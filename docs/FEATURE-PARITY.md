@@ -121,7 +121,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Delete / Shift+Delete | 删除 / 永久删除 | 本地进回收站 / 直接删；归档内 `7z d` | ✅ |
 | Insert / Ctrl+Insert / Shift+Insert | 切换选择 / 复制 / 粘贴 | Ctrl+Insert、Shift+Insert 已绑；单独 Insert 未绑 | ◐ |
 | Ctrl+A | 全选 | 有 | ✅ |
-| Ctrl+X / C / V | 归档内剪切复制粘贴 | 本地↔本地、归档→本地、本地→归档、归档→归档复制；归档内剪切不支持 | ◐ |
+| Ctrl+X / C / V | 归档内剪切复制粘贴 | 本地↔本地、归档→本地、本地→归档、归档↔归档复制与剪切；分卷归档拒绝编辑 | ◐ |
 | Ctrl+N | 新建文件 | 有 | ✅ |
 | Ctrl+R / Ctrl+W | 刷新 / 关闭 | 有 | ✅ |
 | Ctrl+1..4 / Ctrl+F3..F7 | 视图/排序 | 有（`menu.rs` 的 ACCELS 与 KEY_ACTIONS） | ✅ |

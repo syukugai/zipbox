@@ -829,4 +829,6 @@ pub static RU: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "Нельзя одновременно добавлять файлы и записи архива"),
     ("Cannot edit a split archive", "Нельзя редактировать разделённый архив"),
     ("Cancelling; %1 task(s) dropped", "Отмена; отброшено задач в очереди: %1"),
+    ("Cannot move entries into the same archive", "Нельзя переместить записи в тот же архив"),
+    ("Cut from an archive is only supported between archives", "Вырезание из архива поддерживается только между архивами"),
 ];

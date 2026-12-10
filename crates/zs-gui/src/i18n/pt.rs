@@ -829,4 +829,6 @@ pub static PT: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "Não é possível adicionar arquivos e entradas de arquivo ao mesmo tempo"),
     ("Cannot edit a split archive", "Não é possível editar um arquivo dividido em volumes"),
     ("Cancelling; %1 task(s) dropped", "Cancelando; %1 tarefa(s) em espera descartada(s)"),
+    ("Cannot move entries into the same archive", "Não é possível mover entradas para o mesmo arquivo"),
+    ("Cut from an archive is only supported between archives", "Recortar de um arquivo só é suportado entre arquivos"),
 ];

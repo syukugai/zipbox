@@ -97,6 +97,13 @@ pub enum JobResult {
     },
     /// Compression finished.
     Compressed { archive: PathBuf },
+    /// Entries were moved from one archive to another: the target gained
+    /// them and every source lost them.
+    Moved {
+        target: PathBuf,
+        sources: Vec<PathBuf>,
+        count: usize,
+    },
     /// A test / delete / rename / local file operation finished.
     Done {
         message: String,
@@ -1005,6 +1012,196 @@ where
     })
 }
 
+/// Moves entries between archives: copy them into the target first, then
+/// delete them from the sources.
+///
+/// The order matters: nothing is deleted before the copy has succeeded,
+/// so an interrupted run leaves every entry somewhere.  When the delete
+/// fails the copy is rolled back, so a move either happens completely or
+/// not at all.
+pub fn move_entries_between_archives<F>(
+    notify: F,
+    engine: Engine,
+    target: PathBuf,
+    target_password: String,
+    sources: Vec<(PathBuf, Vec<String>, String)>,
+    work_dir: Option<PathBuf>,
+) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    let context = format!("cannot move into {}", target.display());
+    spawn(notify, move |_progress, cancel| {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0);
+        let temp = std::env::temp_dir().join(format!("zipbox-move-{}-{stamp}", std::process::id()));
+        let count: usize = sources.iter().map(|(_, entries, _)| entries.len()).sum();
+
+        let result = (|| -> Result<(), EngineError> {
+            for (archive, ..) in &sources {
+                if same_file(archive, &target) {
+                    return Err(EngineError::Other(
+                        "the source and target archive are the same".to_string(),
+                    ));
+                }
+            }
+
+            std::fs::create_dir_all(&temp)
+                .map_err(|error| EngineError::Other(error.to_string()))?;
+
+            // What the target already holds, so a rollback can remove
+            // exactly the entries this run added.
+            let before: std::collections::HashSet<String> = engine
+                .list(&ListRequest {
+                    archive: target.clone(),
+                    password: target_password.clone(),
+                    work_dir: work_dir.clone(),
+                    ..ListRequest::default()
+                })?
+                .into_iter()
+                .map(|entry| entry.path)
+                .collect();
+
+            // 1. Copy: extract to the staging folder, then append.
+            let mut names = Vec::new();
+            for (archive, entries, password) in &sources {
+                let mut request = ExtractRequest::new(archive, &temp);
+                request.items = entries.clone();
+                request.password = password.clone();
+                request.restore_paths = true;
+                request.overwrite = OverwriteMode::Overwrite;
+                request.work_dir = work_dir.clone();
+                engine.extract(&request, &mut |_| {}, cancel)?;
+                names.extend(entries.iter().cloned());
+            }
+            names.sort();
+            names.dedup();
+            if names.is_empty() {
+                return Ok(());
+            }
+            let mut request = CompressRequest::new(&target);
+            request.append = true;
+            request.items = names;
+            request.working_dir = Some(temp.clone());
+            request.work_dir = work_dir.clone();
+            request.password = target_password.clone();
+            engine.compress(&request, &mut |_| {}, cancel)?;
+
+            // A cancel between the copy and the delete would otherwise
+            // leave a duplicate behind: undo the copy instead.
+            if cancel.is_cancelled() {
+                let _ = remove_added(&engine, &target, &target_password, &work_dir, &before);
+                return Err(EngineError::Cancelled);
+            }
+
+            // 2. Delete from every source, dirs and the files inside.
+            for (archive, entries, password) in &sources {
+                let listing = engine.list(&ListRequest {
+                    archive: archive.clone(),
+                    password: password.clone(),
+                    work_dir: work_dir.clone(),
+                    ..ListRequest::default()
+                })?;
+                let doomed = expand_entries(entries, &listing);
+                if doomed.is_empty() {
+                    continue;
+                }
+                let request = SimpleRequest {
+                    archive: archive.clone(),
+                    items: doomed,
+                    password: password.clone(),
+                    work_dir: work_dir.clone(),
+                    ..SimpleRequest::default()
+                };
+                if let Err(error) = engine.delete(&request) {
+                    // The sources are intact; take the copies back so the
+                    // pair of archives looks exactly like before.
+                    let _ = remove_added(&engine, &target, &target_password, &work_dir, &before);
+                    return Err(error);
+                }
+            }
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&temp);
+        match result {
+            Ok(()) => JobResult::Moved {
+                target,
+                sources: sources
+                    .iter()
+                    .map(|(archive, ..)| archive.clone())
+                    .collect(),
+                count,
+            },
+            Err(error) => JobResult::Failed {
+                error,
+                context,
+                extract: false,
+            },
+        }
+    })
+}
+
+/// The entry itself plus everything below it, as stored in the archive.
+fn expand_entries(entries: &[String], listing: &[ArchiveEntry]) -> Vec<String> {
+    let mut doomed = Vec::new();
+    for wanted in entries {
+        let prefix = format!("{wanted}/");
+        for entry in listing {
+            if entry.path == *wanted || entry.path.starts_with(&prefix) {
+                doomed.push(entry.path.clone());
+            }
+        }
+    }
+    doomed.sort();
+    doomed.dedup();
+    doomed
+}
+
+/// Deletes everything the move added to the target and nothing else.
+fn remove_added(
+    engine: &Engine,
+    target: &Path,
+    password: &str,
+    work_dir: &Option<PathBuf>,
+    before: &std::collections::HashSet<String>,
+) -> Result<(), EngineError> {
+    let listing = engine.list(&ListRequest {
+        archive: target.to_path_buf(),
+        password: password.to_string(),
+        work_dir: work_dir.clone(),
+        ..ListRequest::default()
+    })?;
+    let mut added: Vec<String> = listing
+        .into_iter()
+        .map(|entry| entry.path)
+        .filter(|path| !before.contains(path))
+        .collect();
+    if added.is_empty() {
+        return Ok(());
+    }
+    // Deepest first: a folder can only go once it is empty.
+    added.sort_by_key(|path| std::cmp::Reverse(path.len()));
+    let request = SimpleRequest {
+        archive: target.to_path_buf(),
+        items: added,
+        password: password.to_string(),
+        work_dir: work_dir.clone(),
+        ..SimpleRequest::default()
+    };
+    engine.delete(&request)?;
+    Ok(())
+}
+
+/// True when two paths name the same file, even through a symlink.
+fn same_file(left: &Path, right: &Path) -> bool {
+    match (left.canonicalize(), right.canonicalize()) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => left == right,
+    }
+}
+
 /// Compresses into an archive.
 pub fn compress<F>(notify: F, engine: Engine, request: CompressRequest) -> CancelToken
 where
@@ -1355,5 +1552,207 @@ mod archive_copy_tests {
         assert!(entries.iter().any(|entry| entry.path == "one.txt"));
         assert!(entries.iter().any(|entry| entry.path == "base.txt"));
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod move_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    fn make_archive(engine: &Engine, archive: &Path, working_dir: &Path, items: &[&str]) {
+        let mut request = CompressRequest::new(archive);
+        request.items = items.iter().map(|item| item.to_string()).collect();
+        request.working_dir = Some(working_dir.to_path_buf());
+        engine
+            .compress(&request, &mut |_| {}, &CancelToken::new())
+            .unwrap();
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("zs-move-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        base
+    }
+
+    fn move_entries(
+        engine: &Engine,
+        target: &Path,
+        sources: Vec<(PathBuf, Vec<String>, String)>,
+    ) -> JobResult {
+        let (sender, receiver) = mpsc::channel();
+        move_entries_between_archives(
+            move |result| {
+                let _ = sender.send(result);
+            },
+            engine.clone(),
+            target.to_path_buf(),
+            String::new(),
+            sources,
+            None,
+        );
+        receiver.recv_timeout(Duration::from_secs(30)).unwrap()
+    }
+
+    fn paths(engine: &Engine, archive: &Path) -> Vec<String> {
+        let mut paths: Vec<String> = engine
+            .list(&ListRequest::new(archive))
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.path)
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    #[test]
+    fn a_folder_moves_and_disappears_from_the_source() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = scratch("folder");
+        std::fs::create_dir_all(base.join("src/docs")).unwrap();
+        std::fs::write(base.join("src/docs/a.txt"), b"a").unwrap();
+        std::fs::write(base.join("src/top.txt"), b"top").unwrap();
+        std::fs::write(base.join("base.txt"), b"base").unwrap();
+        let source = base.join("source.7z");
+        let target = base.join("target.7z");
+        make_archive(&engine, &source, &base.join("src"), &["docs", "top.txt"]);
+        make_archive(&engine, &target, &base, &["base.txt"]);
+
+        let result = move_entries(
+            &engine,
+            &target,
+            vec![(source.clone(), vec!["docs".to_string()], String::new())],
+        );
+        assert!(
+            matches!(result, JobResult::Moved { count: 1, .. }),
+            "{result:?}"
+        );
+
+        assert_eq!(paths(&engine, &source), vec!["top.txt".to_string()]);
+        assert_eq!(
+            paths(&engine, &target),
+            vec![
+                "base.txt".to_string(),
+                "docs".to_string(),
+                "docs/a.txt".to_string()
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_failed_delete_takes_the_copies_back() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = scratch("rollback");
+        std::fs::create_dir_all(base.join("src")).unwrap();
+        std::fs::write(base.join("src/one.txt"), b"one").unwrap();
+        std::fs::write(base.join("base.txt"), b"base").unwrap();
+        let source = base.join("source.7z");
+        let target = base.join("target.7z");
+        make_archive(&engine, &source, &base.join("src"), &["one.txt"]);
+        make_archive(&engine, &target, &base, &["base.txt"]);
+
+        // A read-only source makes 7-Zip's delete fail.  Under root the
+        // permission is ignored, so the test has nothing to prove there.
+        let mut permissions = std::fs::metadata(&source).unwrap().permissions();
+        permissions.set_mode(0o444);
+        std::fs::set_permissions(&source, permissions).unwrap();
+        if std::fs::OpenOptions::new()
+            .write(true)
+            .open(&source)
+            .is_ok()
+        {
+            return;
+        }
+
+        let result = move_entries(
+            &engine,
+            &target,
+            vec![(source.clone(), vec!["one.txt".to_string()], String::new())],
+        );
+        assert!(matches!(result, JobResult::Failed { .. }), "{result:?}");
+
+        assert_eq!(paths(&engine, &source), vec!["one.txt".to_string()]);
+        assert_eq!(
+            paths(&engine, &target),
+            vec!["base.txt".to_string()],
+            "the rolled-back copy is still in the target"
+        );
+
+        let mut permissions = std::fs::metadata(&source).unwrap().permissions();
+        permissions.set_mode(0o644);
+        std::fs::set_permissions(&source, permissions).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn an_archive_cannot_move_entries_into_itself() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = scratch("same");
+        std::fs::write(base.join("one.txt"), b"one").unwrap();
+        let archive = base.join("same.7z");
+        make_archive(&engine, &archive, &base, &["one.txt"]);
+
+        let result = move_entries(
+            &engine,
+            &archive,
+            vec![(archive.clone(), vec!["one.txt".to_string()], String::new())],
+        );
+        assert!(matches!(result, JobResult::Failed { .. }), "{result:?}");
+        assert_eq!(paths(&engine, &archive), vec!["one.txt".to_string()]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn selecting_a_folder_also_targets_the_files_inside_it() {
+        let listing = vec![
+            ArchiveEntry {
+                path: "docs".to_string(),
+                ..ArchiveEntry::default()
+            },
+            ArchiveEntry {
+                path: "docs/a.txt".to_string(),
+                ..ArchiveEntry::default()
+            },
+            ArchiveEntry {
+                path: "docs/sub".to_string(),
+                ..ArchiveEntry::default()
+            },
+            ArchiveEntry {
+                path: "docs/sub/b.txt".to_string(),
+                ..ArchiveEntry::default()
+            },
+            ArchiveEntry {
+                path: "docs.txt".to_string(),
+                ..ArchiveEntry::default()
+            },
+        ];
+        assert_eq!(
+            expand_entries(&["docs".to_string()], &listing),
+            vec![
+                "docs".to_string(),
+                "docs/a.txt".to_string(),
+                "docs/sub".to_string(),
+                "docs/sub/b.txt".to_string()
+            ]
+        );
+        assert_eq!(
+            expand_entries(&["docs/sub/b.txt".to_string()], &listing),
+            vec!["docs/sub/b.txt".to_string()]
+        );
+        // The source already lost the entry: nothing to delete.
+        assert!(expand_entries(&["gone.txt".to_string()], &listing).is_empty());
     }
 }

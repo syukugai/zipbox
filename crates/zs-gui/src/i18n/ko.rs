@@ -829,4 +829,6 @@ pub static KO: &[(&str, &str)] = &[
     ("Cannot add files and archive entries at once", "파일과 압축 파일 항목을 동시에 추가할 수 없습니다"),
     ("Cannot edit a split archive", "분할 압축 파일은 편집할 수 없습니다"),
     ("Cancelling; %1 task(s) dropped", "취소 중, 대기 중인 작업 %1개를 버렸습니다"),
+    ("Cannot move entries into the same archive", "같은 압축 파일로 항목을 이동할 수 없습니다"),
+    ("Cut from an archive is only supported between archives", "압축 파일에서 잘라내기는 압축 파일 간에만 지원됩니다"),
 ];
