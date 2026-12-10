@@ -57,6 +57,20 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.6.0" date="2026-12-10">
+      <description>
+        <p>Cancel now stops the running task and drops the tasks waiting behind it; closing the password dialog no longer stalls the queue.</p>
+        <p>Entries can be moved from one archive to another with Cut and Paste. The move copies first and rolls back if the delete fails; split archives are refused.</p>
+        <p>The progress window shows the transfer speed, the estimated time left and the waiting queue.</p>
+        <p>Clipboard, checksum, comment and Open Outside menu entries work again, and the update check installs the downloaded package correctly.</p>
+        <p>An update without a signed checksum table is no longer installed; the window points to the release page instead.</p>
+        <p xml:lang="zh_CN">取消会同时终止当前任务并清空等待队列；关闭密码框不再让队列卡死。</p>
+        <p xml:lang="zh_CN">支持用剪切/粘贴在归档之间移动条目：先复制，删除失败时回滚；分卷归档直接拒绝。</p>
+        <p xml:lang="zh_CN">进度窗口显示速度、预计剩余时间和等待队列。</p>
+        <p xml:lang="zh_CN">剪贴板、校验值、注释和 Open Outside 菜单恢复可用；更新检查能正确安装下载的包。</p>
+        <p xml:lang="zh_CN">没有签名校验表的更新不再安装，窗口改为提供发行页面。</p>
+      </description>
+    </release>
     <release version="2.5.0" date="2026-12-08">
       <description>
         <p>Encrypted archives nested inside another archive now ask for their password; the nested cache limit can be set with nested_cache_mb.</p>

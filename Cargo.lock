@@ -1764,14 +1764,14 @@ checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
 
 [[package]]
 name = "zs-engine"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "chrono",
 ]
 
 [[package]]
 name = "zs-gui"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "ed25519-dalek",
  "gtk4",
