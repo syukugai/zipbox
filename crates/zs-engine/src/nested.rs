@@ -178,14 +178,33 @@ impl NestedCache {
         self.prune()?;
 
         let key = cache_key(request);
+        let key_dir = self.root.join(&key);
         fs::create_dir_all(&self.root)?;
 
+        // A failed or cancelled run may have written part of an inner
+        // archive.  That file is never used (the next run extracts over
+        // it), but it holds disk until the LRU prunes it, so the whole
+        // key directory goes away with the error.
+        let outcome = Self::extract_steps(engine, request, cancel, on_progress, &key_dir);
+        if outcome.is_err() {
+            let _ = fs::remove_dir_all(&key_dir);
+        }
+        outcome
+    }
+
+    fn extract_steps(
+        engine: &Engine,
+        request: &NestedRequest,
+        cancel: &CancelToken,
+        on_progress: &mut dyn FnMut(&crate::progress::Progress),
+        key_dir: &Path,
+    ) -> Result<Materialized, NestedError> {
         let mut current = request.root.clone();
         let mut label = request.root.display().to_string();
         let mut last = current.clone();
 
         for (index, step) in request.steps.iter().enumerate() {
-            let directory = self.root.join(&key).join(index.to_string());
+            let directory = key_dir.join(index.to_string());
             fs::create_dir_all(&directory)?;
             // 7-Zip keeps the directory part of the entry, so the file
             // lands at `<cache>/<entry>`, not at its base name.
@@ -520,6 +539,81 @@ mod tests {
             .list(&crate::args::ListRequest::new(&done.file))
             .unwrap_err();
         assert!(error.is_password_related(), "{error:?}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A cancelled extraction must not leave the half-written inner
+    /// archive behind: it is never read again and would only hold disk
+    /// until the LRU happened to prune it.
+    #[test]
+    fn a_cancelled_materialization_removes_the_partial_cache() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::{Duration, Instant};
+
+        let base = std::env::temp_dir().join(format!(
+            "zs-nested-cancel-{}-{}",
+            std::process::id(),
+            cache_key(&request("/tmp/a.7z", &["show"]))
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("fake")).unwrap();
+
+        // The fake engine writes part of the entry into the folder it
+        // was given, then keeps running until the cancel kills it.
+        let script = base.join("fake/7zz");
+        fs::write(
+            &script,
+            "#!/bin/sh\n\
+             for arg in \"$@\"; do case \"$arg\" in -o*) out=${arg#-o};; esac; done\n\
+             mkdir -p \"$out\"\n\
+             echo partial > \"$out/inner.7z\"\n\
+             while :; do sleep 1; done\n",
+        )
+        .unwrap();
+        let mut permissions = fs::metadata(&script).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&script, permissions).unwrap();
+
+        let outer = base.join("outer.7z");
+        fs::write(&outer, b"not really an archive").unwrap();
+        let cache = NestedCache::new(base.join("cache"), 64 * 1024 * 1024);
+        let request = NestedRequest {
+            root: outer,
+            root_password: String::new(),
+            steps: vec![NestedStep {
+                entry: "inner.7z".to_string(),
+                password: String::new(),
+            }],
+        };
+        let key_dir = cache.root().join(cache_key(&request));
+        let destination = key_dir.join("0").join("inner.7z");
+
+        let engine = Engine::at(&script);
+        let token = CancelToken::new();
+        let runner = {
+            let engine = engine.clone();
+            let cache = cache.clone();
+            let request = request.clone();
+            let token = token.clone();
+            std::thread::spawn(move || cache.materialize(&engine, &request, &token, &mut |_| {}))
+        };
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !destination.is_file() {
+            if Instant::now() > deadline {
+                panic!("the fake engine never wrote its output");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        token.cancel();
+        let result = runner.join().unwrap();
+        assert!(result.is_err(), "the cancelled run must not succeed");
+        assert!(
+            !key_dir.exists(),
+            "the partial cache was kept: {}",
+            key_dir.display()
+        );
+
         let _ = fs::remove_dir_all(&base);
     }
 }
