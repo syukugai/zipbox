@@ -615,6 +615,9 @@ pub struct AppModel {
     status: String,
     /// Last progress report, shown by the status bar while a job runs.
     progress: Option<(i32, String)>,
+    /// Bytes per second of the running job, from its percentage and the
+    /// input size the job reported.
+    speed: crate::speed::SpeedMeter,
     /// The files the running job has named, for the progress window's log.
     progress_files: Vec<String>,
     /// Operations waiting for the running one to finish.
@@ -946,6 +949,7 @@ impl AppModel {
         };
         self.extract_batch = None;
         self.skipped_files.clear();
+        self.speed.reset();
     }
 
     /// Runs an extraction with the plan the conflict dialog produced.
@@ -957,6 +961,7 @@ impl AppModel {
         engine: Engine,
         sender: &ComponentSender<Self>,
     ) {
+        self.speed.reset();
         self.pending = Pending::Extract {
             request: request.clone(),
             target: target.clone(),
@@ -1002,6 +1007,7 @@ impl AppModel {
         sender: &ComponentSender<Self>,
         restart: bool,
     ) {
+        self.speed.reset();
         let Some((mut request, target)) = queue.first().cloned() else {
             self.pending = Pending::Nothing;
             self.extract_batch = None;
@@ -1360,6 +1366,7 @@ impl AppModel {
         let finished = !matches!(
             result,
             JobResult::Progress { .. }
+                | JobResult::Total { .. }
                 | JobResult::Folder { .. }
                 | JobResult::ArchiveChunk { .. }
                 | JobResult::ArchiveDone { .. }
@@ -1383,6 +1390,7 @@ impl AppModel {
             self.progress_files.clear();
             self.started = None;
             self.cancel = None;
+            self.speed.reset();
             self.drain_queue(sender);
         }
     }
@@ -1749,14 +1757,29 @@ impl AppModel {
                 self.set_status(t("Ready"));
             }
 
+            JobResult::Total { bytes } => {
+                self.speed.set_total(Some(bytes));
+            }
+
             JobResult::Progress { percent, file } => {
-                // One archive of a batch reports its own 0..100; the bar
-                // shows where the whole batch stands.
+                // The rate follows the archive 7-Zip is reading; the bar
+                // follows the whole batch, so the percentage is scaled
+                // after sampling the rate.
+                self.speed.sample(percent, std::time::Instant::now());
                 let percent = match &self.extract_batch {
                     Some(batch) => batch.overall(percent),
                     None => percent,
                 };
-                self.set_status(format!("{percent}%  {file}"));
+                let speed = self
+                    .speed
+                    .rate()
+                    .map(crate::file_item::format_speed)
+                    .unwrap_or_default();
+                if speed.is_empty() {
+                    self.set_status(format!("{percent}%  {file}"));
+                } else {
+                    self.set_status(format!("{percent}%  {speed}  {file}"));
+                }
                 if self.started.is_none() {
                     self.started = Some(std::time::Instant::now());
                 }

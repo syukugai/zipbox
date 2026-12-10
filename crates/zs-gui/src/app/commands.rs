@@ -35,6 +35,7 @@ impl Component for AppModel {
             dark: false,
             status: t("Ready"),
             progress: None,
+            speed: crate::speed::SpeedMeter::new(),
             progress_files: Vec::new(),
             queued: std::collections::VecDeque::new(),
             password_open: false,
@@ -1145,6 +1146,7 @@ impl Component for AppModel {
                 self.progress = None;
                 self.started = None;
                 self.cancel = None;
+                self.speed.reset();
                 self.skipped_files.clear();
                 self.set_status(t("Cancelled"));
                 // A cancelled conflict dialog is the end of that
@@ -1215,7 +1217,9 @@ impl Component for AppModel {
                     return;
                 };
                 let request = choice.request.clone();
+                self.speed.reset();
                 self.pending = Pending::Compress(request.clone());
+                self.speed.reset();
                 self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                 self.set_status(t("Compressing..."));
             }

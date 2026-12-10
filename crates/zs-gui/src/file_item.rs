@@ -326,6 +326,14 @@ pub fn format_size(bytes: u64) -> String {
     format!("{value:.2} {}", UNITS[unit])
 }
 
+/// Formats a rate the way the progress window shows it: `"12.34 MB/s"`.
+pub fn format_speed(bytes_per_second: f64) -> String {
+    if !bytes_per_second.is_finite() || bytes_per_second <= 0.0 {
+        return String::new();
+    }
+    format!("{}/s", format_size(bytes_per_second.round() as u64))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +382,16 @@ mod tests {
         set_timestamp_level(4);
         assert_eq!(format_timestamp(nanos), "2026-11-02 10:45:30.500000000");
         set_timestamp_level(1);
+    }
+
+    #[test]
+    fn speed_uses_the_same_units_and_adds_the_second() {
+        assert_eq!(format_speed(0.0), "");
+        assert_eq!(format_speed(-1.0), "");
+        assert_eq!(format_speed(f64::NAN), "");
+        assert_eq!(format_speed(1536.0), "1.50 KB/s");
+        assert_eq!(format_speed(5.0 * 1024.0 * 1024.0), "5.00 MB/s");
+        assert_eq!(format_speed(1024.0 * 1024.0 * 1024.0), "1.00 GB/s");
     }
 
     #[test]

@@ -117,6 +117,10 @@ pub enum JobResult {
     BenchmarkDone { cancelled: bool },
     /// Progress of the running command.
     Progress { percent: i32, file: String },
+    /// How many bytes the running operation has to process.  Sent once,
+    /// before the first progress report; the window turns the
+    /// percentage into a rate with it.
+    Total { bytes: u64 },
     /// Something failed; the caller decides whether to ask for a password.
     Failed {
         error: EngineError,
@@ -775,27 +779,33 @@ where
     // the count stays at the progress reports and the message says
     // "all" when there is none.
     let expected = request.items.len();
-    spawn(notify, move |progress, cancel| {
-        let mut report = |update: &Progress| progress(update.clone());
-        match run_plan(&engine, &request, &plan, &mut report, cancel) {
-            Ok(()) => JobResult::Extracted {
-                target: target.clone(),
-                count: expected,
-                skipped: plan
-                    .skipped
-                    .iter()
-                    .map(|entry| {
-                        target.join(destination(&request, entry, plan.strip_root.as_deref()))
-                    })
-                    .collect(),
-            },
-            Err(error) => JobResult::Failed {
-                error,
-                context: format!("cannot extract to {}", target.display()),
-                extract: true,
-            },
-        }
-    })
+    let total_engine = engine.clone();
+    let total_request = request.clone();
+    spawn_measured(
+        notify,
+        move || extraction_total(&total_engine, &total_request),
+        move |progress, cancel| {
+            let mut report = |update: &Progress| progress(update.clone());
+            match run_plan(&engine, &request, &plan, &mut report, cancel) {
+                Ok(()) => JobResult::Extracted {
+                    target: target.clone(),
+                    count: expected,
+                    skipped: plan
+                        .skipped
+                        .iter()
+                        .map(|entry| {
+                            target.join(destination(&request, entry, plan.strip_root.as_deref()))
+                        })
+                        .collect(),
+                },
+                Err(error) => JobResult::Failed {
+                    error,
+                    context: format!("cannot extract to {}", target.display()),
+                    extract: true,
+                },
+            }
+        },
+    )
 }
 
 /// Runs the one or two 7-Zip passes of a plan.  A mixed plan creates the
@@ -861,6 +871,58 @@ pub fn run_plan(
 
 /// Whether the request names this archive entry.  An empty selection is
 /// the whole archive.
+/// The uncompressed size of the entries a request selects.
+///
+/// 7-Zip reports percentages, not bytes; with the total the window can
+/// show a rate.  A listing that fails (an encrypted header without its
+/// password, a damaged archive) is not an error here: the extraction
+/// itself will report it, and until then the rate simply stays hidden.
+fn extraction_total(engine: &Engine, request: &ExtractRequest) -> Option<u64> {
+    let mut listing = ListRequest::new(&request.archive);
+    listing.password = request.password.clone();
+    listing.work_dir = request.work_dir.clone();
+    let entries = engine.list(&listing).ok()?;
+    let total: u64 = entries
+        .iter()
+        .filter(|entry| !entry.is_dir && selected(request, &entry.path))
+        .map(|entry| entry.size)
+        .sum();
+    (total > 0).then_some(total)
+}
+
+/// The size of what a compression reads: the items, with folders walked.
+///
+/// A failed lookup counts as zero rather than failing the job; the
+/// engine reports unreadable inputs itself.
+fn compression_total(request: &CompressRequest) -> Option<u64> {
+    let root = request
+        .working_dir
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("."));
+    let total: u64 = request
+        .items
+        .iter()
+        .map(|item| path_size(&root.join(item)))
+        .sum();
+    (total > 0).then_some(total)
+}
+
+fn path_size(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| path_size(&entry.path()))
+        .sum()
+}
+
 fn selected(request: &ExtractRequest, entry: &str) -> bool {
     request.items.is_empty()
         || request.items.iter().any(|item| {
@@ -928,27 +990,33 @@ where
     // the count stays at the progress reports and the message says
     // "all" when there is none.
     let expected = request.items.len();
-    spawn(notify, move |progress, cancel| {
-        let result = engine.extract(
-            &request,
-            &mut |update| {
-                progress(update.clone());
-            },
-            cancel,
-        );
-        match result {
-            Ok(_) => JobResult::Extracted {
-                target,
-                count: expected,
-                skipped: Vec::new(),
-            },
-            Err(error) => JobResult::Failed {
-                error,
-                context: format!("cannot extract to {}", target.display()),
-                extract: true,
-            },
-        }
-    })
+    let total_engine = engine.clone();
+    let total_request = request.clone();
+    spawn_measured(
+        notify,
+        move || extraction_total(&total_engine, &total_request),
+        move |progress, cancel| {
+            let result = engine.extract(
+                &request,
+                &mut |update| {
+                    progress(update.clone());
+                },
+                cancel,
+            );
+            match result {
+                Ok(_) => JobResult::Extracted {
+                    target,
+                    count: expected,
+                    skipped: Vec::new(),
+                },
+                Err(error) => JobResult::Failed {
+                    error,
+                    context: format!("cannot extract to {}", target.display()),
+                    extract: true,
+                },
+            }
+        },
+    )
 }
 
 /// Copies entries of other archives into `target`: each source is
@@ -1208,23 +1276,28 @@ where
     F: Fn(JobResult) + Send + Clone + 'static,
 {
     let archive = request.archive.clone();
-    spawn(notify, move |progress, cancel| {
-        let result = engine.compress(
-            &request,
-            &mut |update| {
-                progress(update.clone());
-            },
-            cancel,
-        );
-        match result {
-            Ok(_) => JobResult::Compressed { archive },
-            Err(error) => JobResult::Failed {
-                error,
-                context: format!("cannot write {}", archive.display()),
-                extract: false,
-            },
-        }
-    })
+    let total_request = request.clone();
+    spawn_measured(
+        notify,
+        move || compression_total(&total_request),
+        move |progress, cancel| {
+            let result = engine.compress(
+                &request,
+                &mut |update| {
+                    progress(update.clone());
+                },
+                cancel,
+            );
+            match result {
+                Ok(_) => JobResult::Compressed { archive },
+                Err(error) => JobResult::Failed {
+                    error,
+                    context: format!("cannot write {}", archive.display()),
+                    extract: false,
+                },
+            }
+        },
+    )
 }
 
 /// The paths a command changed when it wrote an archive: the archive
@@ -1317,6 +1390,27 @@ where
         notify(result);
     });
     token
+}
+
+/// `spawn` for a job whose input size can be measured.
+///
+/// The total is computed in the worker, before the first report, so a
+/// folder walk never blocks the window.  A job that cannot measure its
+/// input (an archive with an encrypted header and no password yet) just
+/// reports progress without a rate.
+fn spawn_measured<N, T, F>(notify: N, total: T, work: F) -> CancelToken
+where
+    N: Fn(JobResult) + Send + Clone + 'static,
+    T: FnOnce() -> Option<u64> + Send + 'static,
+    F: FnOnce(&mut dyn FnMut(Progress), &CancelToken) -> JobResult + Send + 'static,
+{
+    let notify_total = notify.clone();
+    spawn(notify, move |progress, cancel| {
+        if let Some(bytes) = total() {
+            notify_total(JobResult::Total { bytes });
+        }
+        work(progress, cancel)
+    })
 }
 
 fn kind_name(name: &str, is_dir: bool) -> String {
@@ -1754,5 +1848,84 @@ mod move_tests {
         );
         // The source already lost the entry: nothing to delete.
         assert!(expand_entries(&["gone.txt".to_string()], &listing).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod total_tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("zs-total-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        base
+    }
+
+    #[test]
+    fn the_extraction_total_counts_only_the_selected_files() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = scratch("extract");
+        std::fs::write(base.join("a.txt"), b"abc").unwrap();
+        std::fs::write(base.join("b.txt"), b"abcde").unwrap();
+        std::fs::create_dir_all(base.join("dir")).unwrap();
+        std::fs::write(base.join("dir/c.txt"), b"abcdefg").unwrap();
+        let archive = base.join("t.7z");
+        let mut request = CompressRequest::new(&archive);
+        request.items = vec!["a.txt".to_string(), "b.txt".to_string(), "dir".to_string()];
+        request.working_dir = Some(base.clone());
+        engine
+            .compress(&request, &mut |_| {}, &CancelToken::new())
+            .unwrap();
+
+        let out = base.join("out");
+        let mut extract = ExtractRequest::new(&archive, &out);
+        assert_eq!(extraction_total(&engine, &extract), Some(3 + 5 + 7));
+
+        extract.items = vec!["a.txt".to_string()];
+        assert_eq!(extraction_total(&engine, &extract), Some(3));
+        extract.items = vec!["dir".to_string()];
+        assert_eq!(extraction_total(&engine, &extract), Some(7));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_broken_archive_reports_no_total() {
+        let engine = match Engine::detect() {
+            Ok(engine) => engine,
+            Err(_) => return,
+        };
+        let base = scratch("broken");
+        let archive = base.join("broken.7z");
+        std::fs::write(&archive, b"not an archive").unwrap();
+        let request = ExtractRequest::new(&archive, base.join("out"));
+        assert_eq!(extraction_total(&engine, &request), None);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_compression_total_walks_folders() {
+        let base = scratch("compress");
+        std::fs::write(base.join("one.bin"), b"abc").unwrap();
+        std::fs::create_dir_all(base.join("sub")).unwrap();
+        std::fs::write(base.join("sub/two.bin"), b"abcde").unwrap();
+
+        let mut request = CompressRequest::new(base.join("out.7z"));
+        request.working_dir = Some(base.clone());
+        request.items = vec!["one.bin".to_string(), "sub".to_string()];
+        assert_eq!(compression_total(&request), Some(8));
+
+        request.items = vec!["missing.bin".to_string()];
+        assert_eq!(compression_total(&request), None);
+
+        // An absolute item works as well: `join` keeps it as it is.
+        request.items = vec![base.join("one.bin").display().to_string()];
+        assert_eq!(compression_total(&request), Some(3));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
