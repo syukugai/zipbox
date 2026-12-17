@@ -66,8 +66,8 @@ mkdir -p "$EXT" "$MENU"
 
 sed "s|@BINARY@|$BINARY|g" "$HERE/dolphin/zipbox-archives.desktop" > "$MENU/zipbox-archives.desktop"
 sed "s|@BINARY@|$BINARY|g" "$HERE/dolphin/zipbox-files.desktop" > "$MENU/zipbox-files.desktop"
-install -m 644 "$HERE/nautilus-zipbox.py" "$EXT/zipbox.py"
-chmod 644 "$MENU/zipbox-archives.desktop" "$MENU/zipbox-files.desktop"
+sed "s|@BINARY@|$BINARY|g" "$HERE/nautilus-zipbox.py" > "$EXT/zipbox.py"
+chmod 644 "$MENU/zipbox-archives.desktop" "$MENU/zipbox-files.desktop" "$EXT/zipbox.py"
 
 # The file manager reads the menus at start, so a running instance keeps
 # showing the old ones until it restarts.  The helper does that for the

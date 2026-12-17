@@ -374,9 +374,10 @@ Linux 映射：符号链接/硬链接/权限位用 `-snl -snh -sno` 之外的自
 | Password | 密码框（解压时只问一次，可用同一密码批量） |
 | 覆盖确认 | Yes / Yes to All / No / No to All / Auto Rename / Cancel（文件大小/时间对比） |
 
-### 6.4 Options（六页，`OptionsDialog.cpp`）
+### 6.4 Options（Windows 六页，`OptionsDialog.cpp`）
 
-顺序固定：**System → 7-Zip → Folders → Editor → Settings → Language**。
+Windows 顺序固定：**System → 7-Zip → Folders → Editor → Settings → Language**。
+Linux 版在 System 之后增加 **File manager** 页（右键菜单安装/卸载），见第 2 条。
 
 1. **System**：文件关联。列表（扩展名 + 当前关联程序）+ 两个按钮：
    为当前用户注册 / 为所有用户注册（Windows）。Linux 映射：用
@@ -385,7 +386,11 @@ Linux 映射：符号链接/硬链接/权限位用 `-snl -snh -sno` 之外的自
    - Integrate 7-Zip to shell context menu（当前用户 / 所有用户）
    - Cascaded context menu（级联到 `7-Zip` 子菜单）
    - Icons in context menu / Show CRC SHA submenu 等
-   - Linux 映射：Nautilus 扩展开关（单份安装），Dolphin service menu 开关。
+   - Linux 映射：**File manager** 页。按 Nautilus / Dolphin 勾选目标，显示
+     「未安装 / 已为当前用户安装 / 已为所有用户安装」；按钮「为当前用户安装」
+     「删除当前用户的副本」（无需 root，写入 `~/.local/share`）以及
+     「为所有用户删除…」（pkexec 删除 `/usr/share` 下的系统副本，可取消）。
+     安装后重启运行中的文件管理器。snap / Flatpak 沙箱内禁用并说明原因。
 3. **Folders**：临时/工作目录。
    - `Specify a location for temporary archive files.`（工作目录）
    - 临时目录路径 + `...`；可留空用系统临时目录。

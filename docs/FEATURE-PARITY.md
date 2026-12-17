@@ -30,7 +30,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | 文件操作 | ✅ | 打开/解压/压缩/删除（本地进回收站，Shift+Del 永久；归档内 `d`）/重命名（本地+归档 `rn`）/复制/移动/新建文件夹/新建文件/链接/拆分/合并/测试 |
 | 列表体验 | ◐ | 视图（大图标/小图标/列表/详细信息，Ctrl+1..4）、排序（列头点击 + 菜单 + Ctrl+F3..F7）、选择命令（全选/取消/反选/掩码/按类型 + 小键盘）、时间戳精度（日/分/秒/100ns/ns + UTC）、扁平视图、自动刷新；列表与详细信息无图标 |
 | 归档导航 | ◐ | 可进入归档、进入子目录、Open Inside；无嵌套归档、无多卷识别 |
-| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试、Options 六页；菜单中隐藏 CRC 子菜单；文件夹历史对话框、基准测试与临时文件清理可用 |
+| 工具 | ◐ | 收藏夹（Alt+0..9，落盘 favorites）、查看器（F3 文本）、测试、Options 七页（含文件管理器菜单安装/卸载）；菜单中隐藏 CRC 子菜单；文件夹历史对话框、基准测试与临时文件清理可用 |
 | 对话框 | ◐ | 解压/压缩全字段（路径模式、-spe、覆盖 5 档、更新模式、方法/字典/线程、加密文件名、Options 子对话框）、Create Folder/File、Rename、Copy To/Move To、Link、Split/Combine、Properties、Viewer、覆盖确认、独立进度窗口 |
 | 系统集成 | ◐ | .desktop + mime 关联可用；Nautilus 扩展 + Dolphin service menu 单份安装，安装/卸载后自动重启文件管理器 |
 
@@ -201,7 +201,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Options | 有 | 有（见 §6） | ◐ |
 | 命令行动作 | `7z` 支持 | 7 个动作 | ✅ |
 | MIME 关联 | 有 | 有 | ✅ |
-| 文件管理器右键 | 有 | 单份安装：Nautilus 扩展 + Dolphin service menu（归档/通用两个）；`packaging/shell/install.sh` 先清两处再装一处 | ✅ Dolphin 的 CRC 为平铺 |
+| 文件管理器右键 | 有 | 单份安装：Nautilus 扩展 + Dolphin service menu（归档/通用两个）；`packaging/shell/install.sh` 先清两处再装一处；Options ▸ 文件管理器可按管理器为当前用户安装/删除，或用 pkexec 删除系统副本（snap/Flatpak 沙箱内禁用） | ✅ Dolphin 的 CRC 为平铺 |
 | 拖放 | 有 | 行拖拽（含拖拽图标：文件图标 + 名称/条数）；文件落盘复制/移动，归档条目落下即解压；对外拖出时后台解压、落下交付 `text/uri-list`（解压未完则等待） | ✅ |
 | 单实例 | — | 有 | ✅ |
 | 设置持久化 | 注册表 | `~/.config/zipbox/config.toml`（窗口关闭时写盘） | ✅ |
@@ -277,9 +277,11 @@ P1 一并修掉的历史问题：
 1. **列表（List）模式是单列名称列表**：Windows 是横向多列换行；本版用
    只显示名称列的详细视图近似。大/小图标模式用 GridView 实现，与详细
    视图共享同一选择模型，切换不丢选中。
-2. **Options 的 System / 7-Zip 页是说明页**：文件关联操作与右键菜单集成
-   分别依赖 xdg-mime 与文件管理器扩展（已随包安装），其余四页可用（工作
-   目录、编辑器、`..` 开关、语言）。
+2. **Options 的 System / 7-Zip 页是说明页**：System 的文件关联操作仍依赖
+   xdg-mime，7-Zip 页只显示引擎路径与版本。新增的 File manager 页可按
+   Nautilus / Dolphin 分别把右键菜单装到当前用户目录、删除用户副本，经
+   pkexec 删除系统副本，并重启运行中的文件管理器；snap/Flatpak 内只显示
+   沙箱说明。
 3. **语言切换下次启动生效**：i18n 在启动时定死（`set_language` 只认第一次
    设置），避免菜单重建的复杂度。
 4. **时间戳子菜单的条目是启动时的时间**：7zFM 在每次打开菜单时重建为当前

@@ -933,6 +933,7 @@ pub fn show_options(
 
     let names = [
         ("system", t("System")),
+        ("filemanagers", t("File manager")),
         ("sevenzip", "7-Zip".to_string()),
         ("folders", t("Folders")),
         ("editor", t("Editor")),
@@ -1047,6 +1048,9 @@ fn page_for(
             outer.append(&text(&t(
                 "Set the default program in the file manager, or with xdg-mime.",
             )));
+        }
+        "filemanagers" => {
+            file_manager_page(&outer);
         }
         "sevenzip" => {
             let path = if state.engine_path.trim().is_empty() {
@@ -1182,6 +1186,219 @@ fn page_for(
     }
 
     outer.upcast()
+}
+
+/// Options ▸ File manager: install and remove the context menus of
+/// GNOME Files (Nautilus) and Dolphin (KDE).  The buttons act at once;
+/// they are not part of the draft that OK or Apply hands over.
+fn file_manager_page(outer: &gtk4::Box) {
+    use std::rc::Rc;
+
+    let caption = |what: &str| {
+        let label = gtk4::Label::new(Some(what));
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+        label
+    };
+
+    outer.append(&caption(&t(
+        "The zipbox submenu of the file manager (Extract Here, Add to archive, ...) is separate from this window.",
+    )));
+
+    let grid = gtk4::Grid::builder()
+        .column_spacing(12)
+        .row_spacing(6)
+        .build();
+    let mut checks = Vec::new();
+    let mut states = Vec::new();
+    for (row, manager) in crate::fmenus::Manager::ALL.iter().enumerate() {
+        let check = gtk4::CheckButton::new();
+        check.set_active(true);
+        let name = gtk4::Label::new(Some(&manager.label()));
+        name.set_xalign(0.0);
+        let state = gtk4::Label::new(None);
+        state.set_xalign(0.0);
+        state.set_hexpand(true);
+        state.add_css_class("dim-label");
+        grid.attach(&check, 0, row as i32, 1, 1);
+        grid.attach(&name, 1, row as i32, 1, 1);
+        grid.attach(&state, 2, row as i32, 1, 1);
+        checks.push(check);
+        states.push(state);
+    }
+    outer.append(&grid);
+
+    let hint = caption(&t(
+        "GNOME Files needs the nautilus-python package to show the menu.",
+    ));
+    hint.add_css_class("dim-label");
+    outer.append(&hint);
+
+    let update_note = caption(&t(
+        "A package update puts the system copy back; remove it again after an update.",
+    ));
+    update_note.add_css_class("dim-label");
+    outer.append(&update_note);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_margin_top(6);
+    let install = gtk4::Button::with_label(&t("Install for this user"));
+    let remove_user = gtk4::Button::with_label(&t("Remove the user copy"));
+    buttons.append(&install);
+    buttons.append(&remove_user);
+    outer.append(&buttons);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    let remove_system = gtk4::Button::with_label(&t("Remove for all users..."));
+    let refresh = gtk4::Button::with_label(&t("Refresh the file manager"));
+    buttons.append(&remove_system);
+    buttons.append(&refresh);
+    outer.append(&buttons);
+
+    let note = caption("");
+    outer.append(&note);
+
+    let sandboxed = crate::fmenus::sandboxed();
+    if sandboxed {
+        let warning = caption(&t(
+            "This copy runs in a sandbox; the file manager of the system cannot be changed from here.",
+        ));
+        warning.add_css_class("dim-label");
+        outer.append(&warning);
+    }
+
+    let selected: Rc<dyn Fn() -> Vec<crate::fmenus::Manager>> = {
+        let checks = checks.clone();
+        Rc::new(move || {
+            crate::fmenus::Manager::ALL
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| checks[*index].is_active())
+                .map(|(_, manager)| *manager)
+                .collect()
+        })
+    };
+
+    let reload: Rc<dyn Fn()> = {
+        let selected = selected.clone();
+        let states = states.clone();
+        let install = install.clone();
+        let remove_user = remove_user.clone();
+        let remove_system = remove_system.clone();
+        let refresh = refresh.clone();
+        Rc::new(move || {
+            let status = crate::fmenus::status();
+            for (index, manager) in crate::fmenus::Manager::ALL.iter().enumerate() {
+                states[index].set_text(&menu_state(status, *manager));
+            }
+            let managers = selected();
+            let allowed = !crate::fmenus::sandboxed();
+            // A user copy underneath a system copy would only be a
+            // second menu saying the same thing; leave those out.
+            let installable = managers.iter().any(|manager| !status.system(*manager));
+            install.set_sensitive(allowed && installable);
+            remove_user.set_sensitive(allowed && status.any_user(&managers));
+            remove_system.set_sensitive(allowed && status.any_system(&managers));
+            refresh.set_sensitive(allowed && status.any_selected(&managers));
+        })
+    };
+    reload();
+
+    for check in &checks {
+        let reload = reload.clone();
+        check.connect_toggled(move |_| reload());
+    }
+
+    {
+        let selected = selected.clone();
+        let reload = reload.clone();
+        let note = note.clone();
+        install.connect_clicked(move |_| {
+            let status = crate::fmenus::status();
+            let managers: Vec<crate::fmenus::Manager> = selected()
+                .into_iter()
+                .filter(|manager| !status.system(*manager))
+                .collect();
+            if managers.is_empty() {
+                return;
+            }
+            match crate::fmenus::install(
+                crate::fmenus::Scope::User,
+                &managers,
+                &crate::fmenus::binary_path(),
+            ) {
+                Ok(()) => {
+                    crate::fmenus::refresh_in_background();
+                    note.set_text(&t(
+                        "The menus are installed for this user; a running file manager was restarted.",
+                    ));
+                }
+                Err(error) => note.set_text(&error),
+            }
+            reload();
+        });
+    }
+    {
+        let selected = selected.clone();
+        let reload = reload.clone();
+        let note = note.clone();
+        remove_user.connect_clicked(move |_| {
+            match crate::fmenus::uninstall(crate::fmenus::Scope::User, &selected()) {
+                Ok(()) => {
+                    crate::fmenus::refresh_in_background();
+                    note.set_text(&t("The user copy of the menus is removed."));
+                }
+                Err(error) => note.set_text(&error),
+            }
+            reload();
+        });
+    }
+    {
+        let selected = selected.clone();
+        let reload = reload.clone();
+        let note = note.clone();
+        let button = remove_system.clone();
+        remove_system.connect_clicked(move |_| {
+            let files = crate::fmenus::system_files(&selected());
+            if files.is_empty() {
+                return;
+            }
+            note.set_text(&t("Deleting..."));
+            button.set_sensitive(false);
+            let reload = reload.clone();
+            let note = note.clone();
+            crate::background::run(
+                move || crate::fmenus::remove_system(&files),
+                move |result| {
+                    match result {
+                        Ok(()) => {
+                            crate::fmenus::refresh_in_background();
+                            note.set_text(&t("The system copy of the menus is removed."));
+                        }
+                        Err(error) => note.set_text(&error),
+                    }
+                    reload();
+                },
+            );
+        });
+    }
+    {
+        let note = note.clone();
+        refresh.connect_clicked(move |_| {
+            crate::fmenus::refresh_in_background();
+            note.set_text(&t("The file manager was restarted."));
+        });
+    }
+}
+
+/// The state line of one file manager in Options ▸ File manager.
+fn menu_state(status: crate::fmenus::Status, manager: crate::fmenus::Manager) -> String {
+    match (status.user(manager), status.system(manager)) {
+        (false, false) => t("Not installed"),
+        (true, false) => t("Installed for this user"),
+        (false, true) => t("Installed for all users"),
+        (true, true) => t("Installed for all users and this user"),
+    }
 }
 
 /// One name/value row of the information pages.

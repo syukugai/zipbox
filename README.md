@@ -65,7 +65,8 @@ compression engine is the official 7-Zip command line tool.
   文件管理器菜单（`--menu`）遇到已存在的目标文件时同样先询问覆盖 / 重命名 / 跳过，
   并在结束时列出被跳过的文件
 - Nautilus（GNOME 文件）与 Dolphin（KDE）右键菜单子项 **zipbox**，安装 / 卸载时
-  自动重启正在运行的文件管理器，菜单立即生效
+  自动重启正在运行的文件管理器，菜单立即生效；也可在「选项 ▸ 文件管理器」中按
+  文件管理器单独为当前用户安装 / 删除，或经 pkexec 删除所有用户的系统副本
 
 ## 快捷键 / Shortcuts
 
@@ -215,7 +216,7 @@ snap 版运行在**严格沙箱**里，和 `.deb` 版的差别：
 | 项目 | snap 版 |
 |---|---|
 | 可访问范围 | 家目录；外接盘需 `sudo snap connect zipbox:removable-media`。`/usr`、`/etc` 等系统目录不可读 |
-| 右键菜单 | 不含 Nautilus / Dolphin 菜单（沙箱无法写系统目录） |
+| 右键菜单 | 不含 Nautilus / Dolphin 菜单（沙箱无法写系统目录，设置页也不能安装宿主菜单） |
 | 更新 | 由应用中心安装新版本；更新窗口里是“打开应用中心”按钮 |
 | 设置与收藏 | `~/snap/zipbox/current/.config/zipbox/` |
 | 外部编辑器（F4 自定义命令） | 沙箱内无法启动系统程序，改用默认应用打开 |
@@ -237,7 +238,8 @@ bash packaging/appimage.sh
 release、装入 `7zz`、desktop、图标和 AppStream 元数据，再由 GTK 插件
 部署依赖，最后用 `appimagetool --no-appstream` 打包（AppStream 已由
 `appstreamcli` 单独校验）。AppImage 不经过包管理器，更新窗口只下载新包
-并提示替换正在运行的文件。
+并提示替换正在运行的文件；右键菜单可在「选项 ▸ 文件管理器」中为当前用户安装
+（菜单直接启动这个 AppImage 文件）。
 
 ### Flatpak
 

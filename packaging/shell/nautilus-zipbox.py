@@ -30,7 +30,9 @@ gi.require_version("Nautilus", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib, GObject, Gtk, Nautilus  # noqa: E402
 
-BINARY = "/usr/bin/zipbox"
+# Replaced when the menu is installed; a leftover placeholder means the
+# binary is looked up on PATH instead.
+BINARY = "@BINARY@"
 LOG = os.path.expanduser("~/.cache/zipbox/menu.log")
 
 LANG = os.environ.get("LANGUAGE", os.environ.get("LANG", "")).lower()
@@ -63,7 +65,11 @@ HASH_METHODS = [
 
 def find_binary():
     """The packaged binary, or a development build when running from source."""
-    for candidate in (BINARY, shutil.which("zipbox")):
+    candidates = []
+    if os.path.isabs(BINARY) and "@" not in BINARY:
+        candidates.append(BINARY)
+    candidates.append(shutil.which("zipbox"))
+    for candidate in candidates:
         if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None

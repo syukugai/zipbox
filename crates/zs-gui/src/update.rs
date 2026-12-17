@@ -709,34 +709,13 @@ pub fn check_in_background(parent: &gtk::ApplicationWindow) {
 }
 
 /// Runs `work` on a thread and `done` on the main loop with its result.
-///
-/// GTK may only be touched from the main thread, so the widgets never
-/// travel to the worker; the result does.
 fn watch<T, Work, Done>(work: Work, done: Done)
 where
     T: Send + 'static,
     Work: FnOnce() -> T + Send + 'static,
     Done: FnOnce(T) + 'static,
 {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = sender.send(work());
-    });
-    // The receiver polls until the answer arrives; `done` runs once.
-    let mut done = Some(done);
-    let _ = glib::timeout_add_local(
-        std::time::Duration::from_millis(100),
-        move || match receiver.try_recv() {
-            Ok(value) => {
-                if let Some(done) = done.take() {
-                    done(value);
-                }
-                glib::ControlFlow::Break
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
-        },
-    );
+    crate::background::run(work, done);
 }
 
 /// Fills the window with a release that is newer than this program.

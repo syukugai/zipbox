@@ -77,8 +77,10 @@ sed 's|@BINARY@|/usr/bin/zipbox|g' \
 # is rebuilt (and by `install.sh --uninstall`).
 mkdir -p "$STAGE/usr/share/nautilus-python/extensions"
 mkdir -p "$STAGE/usr/share/kio/servicemenus"
-install -m 644 "$ROOT/packaging/shell/nautilus-zipbox.py" \
-    "$STAGE/usr/share/nautilus-python/extensions/zipbox.py"
+sed 's|@BINARY@|/usr/bin/zipbox|g' \
+    "$ROOT/packaging/shell/nautilus-zipbox.py" \
+    > "$STAGE/usr/share/nautilus-python/extensions/zipbox.py"
+chmod 644 "$STAGE/usr/share/nautilus-python/extensions/zipbox.py"
 sed 's|@BINARY@|/usr/bin/zipbox|g' \
     "$ROOT/packaging/shell/dolphin/zipbox-archives.desktop" \
     > "$STAGE/usr/share/kio/servicemenus/zipbox-archives.desktop"

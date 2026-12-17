@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 
 mod app;
+mod background;
 mod cli;
 mod compress_dialog;
 mod config;
@@ -14,6 +15,7 @@ mod dialogs;
 mod drag;
 mod extract_dialog;
 mod file_item;
+mod fmenus;
 mod help;
 mod i18n;
 mod jobs;

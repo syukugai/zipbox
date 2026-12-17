@@ -101,5 +101,7 @@ desktop tools read from the snap itself.
   revision.
 * The Nautilus and Dolphin context menus are not installed; they need
   files in system folders that a strictly confined snap cannot write.
+  The File manager page of Options says so and offers no buttons, for
+  the same reason (the host Nautilus does not read the snap's data).
 * A configured external editor cannot be started (a snap runs only its
   own programs); F4 opens the file in the default application instead.

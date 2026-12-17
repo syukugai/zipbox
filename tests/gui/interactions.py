@@ -6,7 +6,8 @@ need a click, a second window, or a running job, so they get their own
 script: an encrypted archive inside another archive must ask for the
 inner password, a split set with a missing volume must offer the manual
 first-volume chooser, cutting between two archives must move the entry,
-and Cancel must drop the tasks that wait behind the running one.
+Cancel must drop the tasks that wait behind the running one, and
+Options ▸ File manager must install and remove the user's menus.
 
 The queue and clipboard actions are invoked through the window actions
 GTK exports on D-Bus (`org.gtk.Actions`).  The keyboard accelerators
@@ -193,7 +194,13 @@ def activate(process, action: str) -> None:
     time.sleep(0.4)
 
 
-def launch(binary: Path, archive: Path | None, home: Path, seven: str | None):
+def launch(
+    binary: Path,
+    archive: Path | None,
+    home: Path,
+    seven: str | None,
+    extra: dict[str, str] | None = None,
+):
     state = home.parent / f"{home.name}-state"
     state.mkdir(exist_ok=True)
     env = os.environ.copy()
@@ -207,6 +214,8 @@ def launch(binary: Path, archive: Path | None, home: Path, seven: str | None):
     )
     if seven:
         env["SEVENZIP_GUI_BINARY"] = seven
+    if extra:
+        env.update(extra)
     # The log must not sit in the tested folder: the panels list every
     # visible entry, and one extra file moves every row below it.
     log = (home.parent / f"{home.name}-app.log").open("w", encoding="utf-8")
@@ -510,6 +519,117 @@ def queue_case(binary: Path, home: Path, seven: str) -> list[str]:
     return errors
 
 
+def page_row(dialog, name: str):
+    """The list row of a sidebar page, found through its label."""
+    for label in find_nodes(
+        dialog,
+        lambda node: node.get_role_name() == "label" and (node.get_name() or "") == name,
+    ):
+        node = label
+        for _ in range(4):
+            node = node.get_parent()
+            if node is None:
+                break
+            if node.get_role_name() in (
+                "list item",
+                "table row",
+                "tree item",
+                "list box row",
+            ):
+                return node
+    return None
+
+
+def wait_files(paths: list[Path], present: bool, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if all(path.exists() == present for path in paths):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def file_manager_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Options ▸ File manager installs and removes the user copy."""
+    # An empty system folder hides the copy the .deb put into /usr/share
+    # on the machine running this test.
+    system_data = home.parent / "file-manager-system-data"
+    system_data.mkdir(exist_ok=True)
+    process, log = launch(
+        binary, None, home, seven, {"ZIPBOX_SYSTEM_DATA": str(system_data)}
+    )
+    errors = []
+    try:
+        if wait_frame("zipbox") is None:
+            return ["file manager: no main window"]
+        time.sleep(1.0)
+        activate(process, "options")
+        dialog = wait_frame("Options", 20)
+        if dialog is None:
+            return ["file manager: Options did not open"]
+
+        row = page_row(dialog, "File manager")
+        if row is None:
+            errors.append("file manager: the sidebar has no File manager page")
+            return errors
+        # The sidebar is a GtkListBox; its Selection interface is what
+        # selects a page (GTK4 reports no screen rectangles for rows on
+        # a bare Xvfb, so a synthetic click has nowhere to land).
+        selection = row.get_parent().get_selection_iface()
+        if selection is None:
+            errors.append("file manager: the sidebar cannot be selected")
+            return errors
+        selection.select_child(row.get_index_in_parent())
+        if not wait_label("Options", "GNOME Files (Nautilus)", 10):
+            errors.append("file manager: the page lists no Nautilus entry")
+            return errors
+        if not wait_label("Options", "Not installed", 10):
+            errors.append("file manager: a fresh home does not say Not installed")
+
+        data = home / ".local" / "share"
+        python = data / "nautilus-python" / "extensions" / "zipbox.py"
+        menu = data / "kio" / "servicemenus"
+        desktops = [menu / "zipbox-archives.desktop", menu / "zipbox-files.desktop"]
+
+        install = find_nodes(
+            dialog,
+            lambda node: node.get_role_name() == "push button"
+            and (node.get_name() or "") == "Install for this user",
+        )
+        if not install:
+            errors.append("file manager: no Install for this user button")
+            return errors
+        install[0].do_action(0)
+        if not wait_files([python, *desktops], True):
+            errors.append("file manager: Install for this user wrote no files")
+        else:
+            text = python.read_text(encoding="utf-8")
+            if str(binary) not in text:
+                errors.append("file manager: the extension does not start this binary")
+            desktop = desktops[0].read_text(encoding="utf-8")
+            if f"Exec={binary} --menu" not in desktop:
+                errors.append("file manager: the Dolphin menu does not start this binary")
+        if not wait_label("Options", "Installed for this user", 10):
+            errors.append("file manager: the page does not show the user copy")
+
+        remove = find_nodes(
+            dialog,
+            lambda node: node.get_role_name() == "push button"
+            and (node.get_name() or "") == "Remove the user copy",
+        )
+        if not remove:
+            errors.append("file manager: no Remove the user copy button")
+        else:
+            remove[0].do_action(0)
+            if not wait_files([python, *desktops], False):
+                errors.append("file manager: Remove the user copy left files behind")
+            if not wait_label("Options", "Not installed", 10):
+                errors.append("file manager: the page still shows the copy")
+    finally:
+        stop(process, log)
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -538,6 +658,7 @@ def main() -> int:
             ("volume", volume_case),
             ("cut", cut_case),
             ("queue", queue_case),
+            ("file-manager", file_manager_case),
         ]:
             home = base / f"{name}-home"
             home.mkdir()
@@ -550,7 +671,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    print("PASS: password, missing-volume, archive cut and task queue")
+    print("PASS: password, missing-volume, archive cut, task queue and file manager menus")
     return 0
 
 
