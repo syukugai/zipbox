@@ -486,7 +486,7 @@ pub fn show_about(parent: &gtk::ApplicationWindow) {
         .transient_for(parent)
         .modal(true)
         .title(t("About zipbox"))
-        .default_width(560)
+        .default_width(680)
         .build();
 
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 10);
