@@ -586,6 +586,13 @@ pub struct AppWidgets {
     /// The Favorites slot section and the paths it was last filled with.
     favorites: gio::Menu,
     favorites_rendered: String,
+    /// The "Add folder to Favorites as" section, hidden inside archives.
+    favorites_add: gio::Menu,
+    favorites_add_visible: bool,
+    favorites_button: gtk::MenuButton,
+    /// The CRC SHA section, hidden when no local file can be hashed.
+    crc_section: gio::Menu,
+    crc_visible: bool,
     /// The date submenu of the View menu, rebuilt when it opens.
     dates: gio::Menu,
     date_group: gio::Menu,
@@ -2064,6 +2071,19 @@ impl AppModel {
             // A slot stores a filesystem path; an archive's inner path
             // would not be usable again.
             Command::SetBookmark(_) => !panel.is_archive(),
+            Command::Bookmark(slot) => self
+                .bookmarks
+                .get(slot as usize)
+                .is_some_and(|bookmark| bookmark.is_some()),
+            Command::Crc(_) => {
+                !panel.is_archive()
+                    && panel.rows.iter().any(|row| {
+                        !row.is_dir
+                            && row.name != ".."
+                            && (panel.focused.as_deref() == Some(row.name.as_str())
+                                || panel.selected.iter().any(|name| name == &row.name))
+                    })
+            }
             Command::Up => self.can_go_up(),
             _ => true,
         }

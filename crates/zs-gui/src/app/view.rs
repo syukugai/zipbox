@@ -1093,6 +1093,8 @@ pub(super) fn build(
     menubar.set_margin_start(4);
     let bars = menu::menus();
     let view_menu = menu::bar_index_of('V');
+    let favorites_menu = menu::bar_index_of('A');
+    let mut favorites_button = None;
     for (index, (label, menu)) in bars.bar.iter().enumerate() {
         let text = gtk::Label::new(Some(label));
         text.set_margin_start(3);
@@ -1115,8 +1117,12 @@ pub(super) fn build(
                 }
             });
         }
+        if Some(index) == favorites_menu {
+            favorites_button = Some(button.clone());
+        }
         menubar.append(&button);
     }
+    let favorites_button = favorites_button.expect("the Favorites menu button exists");
     outer.append(&menubar);
 
     // Alt+letter opens the menu whose label shows the letter - the "(F)"
@@ -1333,6 +1339,11 @@ pub(super) fn build(
         actions,
         favorites: bars.favorites,
         favorites_rendered: String::new(),
+        favorites_add: bars.favorites_add,
+        favorites_add_visible: true,
+        favorites_button,
+        crc_section: bars.crc_section,
+        crc_visible: true,
         dates: bars.dates,
         date_group: bars.date_group,
         date_position: bars.date_position,
@@ -2012,7 +2023,9 @@ pub(super) fn popup_menu(menubar: &gtk::Box, index: usize) {
     let mut buttons = Vec::new();
     collect_menu_buttons(&menubar.clone().upcast::<gtk::Widget>(), &mut buttons);
     if let Some(button) = buttons.get(index) {
-        button.popup();
+        if button.is_visible() {
+            button.popup();
+        }
     }
 }
 

@@ -226,6 +226,11 @@ def main() -> int:
     artifacts.mkdir(parents=True, exist_ok=True)
     base = Path(tempfile.mkdtemp(prefix="zipbox-smoke-"))
     archive = build_fixture(base)
+    # Keep one favorite so the Favorites menu has an entry even while
+    # the smoke test looks at the archive opened in the panel.
+    config = base / "config" / "zipbox"
+    config.mkdir(parents=True)
+    (config / "favorites").write_text(str(base) + "\n", encoding="utf-8")
 
     start_keyring()
 

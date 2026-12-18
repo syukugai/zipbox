@@ -536,14 +536,8 @@ fn item(label: &str, action: &str) -> gio::MenuItem {
     if let Some(key) = key_of(action) {
         entry.set_attribute_value("accel", Some(&key.to_variant()));
     }
-    entry
-}
-
-/// A menu entry that disappears when its action cannot run.  The context
-/// menu should offer only what the current selection can use, not a list
-/// of grey entries.
-fn hidden_item(label: &str, action: &str) -> gio::MenuItem {
-    let entry = item(label, action);
+    // An entry that cannot run is left out of the menu instead of
+    // sitting there greyed out: the menus offer only what works.
     entry.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
     entry
 }
@@ -615,44 +609,44 @@ pub fn context_menu(name: Option<&str>, single: bool) -> gio::Menu {
     section(
         &menu,
         &[
-            hidden_item(&t("Add to Archive..."), "add"),
-            hidden_item(&add_7z, "add-7z"),
-            hidden_item(&add_zip, "add-zip"),
-            hidden_item(&t("Extract Here"), "extract-here"),
-            hidden_item(&extract_to, "extract-to-name"),
-            hidden_item(&t("Extract files..."), "extract"),
-            hidden_item(&t("Test Archive"), "test"),
+            item(&t("Add to Archive..."), "add"),
+            item(&add_7z, "add-7z"),
+            item(&add_zip, "add-zip"),
+            item(&t("Extract Here"), "extract-here"),
+            item(&extract_to, "extract-to-name"),
+            item(&t("Extract files..."), "extract"),
+            item(&t("Test Archive"), "test"),
         ],
     );
     section(
         &menu,
         &[
-            hidden_item(&t("Open"), "open"),
-            hidden_item(&t("Open Inside"), "open-inside"),
-            hidden_item(&t("View"), "view"),
-            hidden_item(&t("Edit"), "edit"),
+            item(&t("Open"), "open"),
+            item(&t("Open Inside"), "open-inside"),
+            item(&t("View"), "view"),
+            item(&t("Edit"), "edit"),
         ],
     );
     section(
         &menu,
         &[
-            hidden_item(&t("Rename"), "rename"),
-            hidden_item(&t("Copy To..."), "copy-to"),
-            hidden_item(&t("Move To..."), "move-to"),
-            hidden_item(&t("Link..."), "link"),
-            hidden_item(&t("Delete"), "delete"),
+            item(&t("Rename"), "rename"),
+            item(&t("Copy To..."), "copy-to"),
+            item(&t("Move To..."), "move-to"),
+            item(&t("Link..."), "link"),
+            item(&t("Delete"), "delete"),
         ],
     );
-    section(&menu, &[hidden_item(&t("Properties"), "properties")]);
+    section(&menu, &[item(&t("Properties"), "properties")]);
     section(
         &menu,
         &[
-            hidden_item(&t("Select All"), "select-all"),
-            hidden_item(&t("Deselect All"), "select-none"),
-            hidden_item(&t("Invert Selection"), "invert"),
+            item(&t("Select All"), "select-all"),
+            item(&t("Deselect All"), "select-none"),
+            item(&t("Invert Selection"), "invert"),
         ],
     );
-    section(&menu, &[hidden_item(&t("Refresh"), "refresh")]);
+    section(&menu, &[item(&t("Refresh"), "refresh")]);
     menu
 }
 
@@ -712,25 +706,9 @@ pub fn menus() -> Menus {
             item(&t("Test Archive"), "test"),
         ],
     );
-    {
-        let crc = gio::Menu::new();
-        for (label, action) in [
-            ("CRC32", "crc32"),
-            ("CRC64", "crc64"),
-            ("XXH64", "xxh64"),
-            ("MD5", "md5"),
-            ("SHA1", "sha1"),
-            ("SHA256", "sha256"),
-            ("SHA384", "sha384"),
-            ("SHA512", "sha512"),
-            ("SHA3-256", "sha3-256"),
-            ("BLAKE2sp", "blake2sp"),
-            ("*", "crc-all"),
-        ] {
-            crc.append(Some(label), Some(action));
-        }
-        file.append_submenu(Some(&t("CRC SHA")), &crc);
-    }
+    let crc_section = gio::Menu::new();
+    fill_crc_submenu(&crc_section, true);
+    file.append_section(None, &crc_section);
     section(
         &file,
         &[
@@ -848,19 +826,9 @@ pub fn menus() -> Menus {
 
     // ---- Favorites -----------------------------------------------------
     let favorites = gio::Menu::new();
-    let add = gio::Menu::new();
-    for slot in 0..10 {
-        let label = format!("{} {slot}", t("Bookmark"));
-        let name = format!("set-bookmark-{slot}");
-        add.append_item(&keyed(&label, &name, &format!("<Shift><Alt>{slot}")));
-    }
-    section(
-        &favorites,
-        &[gio::MenuItem::new_submenu(
-            Some(&t("Add folder to Favorites as")),
-            &add,
-        )],
-    );
+    let favorites_add = gio::Menu::new();
+    fill_favorites_add(&favorites_add, true);
+    favorites.append_section(None, &favorites_add);
     // The slots themselves are filled by `fill_favorites` from the
     // paths the model holds: an empty slot reads "-", a used one shows
     // the folder, the way 7zFM rebuilds this menu every time.
@@ -889,6 +857,8 @@ pub fn menus() -> Menus {
     Menus {
         bar,
         favorites: favorites_slots,
+        favorites_add,
+        crc_section,
         dates,
         date_group,
         date_position,
@@ -900,9 +870,66 @@ pub fn menus() -> Menus {
 pub struct Menus {
     pub bar: Vec<(String, gio::Menu)>,
     pub favorites: gio::Menu,
+    pub favorites_add: gio::Menu,
+    pub crc_section: gio::Menu,
     pub dates: gio::Menu,
     pub date_group: gio::Menu,
     pub date_position: i32,
+}
+
+/// Fill (or clear) the CRC SHA submenu section.  When no local file can
+/// be hashed the whole section goes away instead of showing an empty
+/// submenu.
+fn fill_crc_submenu(section: &gio::Menu, visible: bool) {
+    section.remove_all();
+    if !visible {
+        return;
+    }
+    let crc = gio::Menu::new();
+    for (label, action) in [
+        ("CRC32", "crc32"),
+        ("CRC64", "crc64"),
+        ("XXH64", "xxh64"),
+        ("MD5", "md5"),
+        ("SHA1", "sha1"),
+        ("SHA256", "sha256"),
+        ("SHA384", "sha384"),
+        ("SHA512", "sha512"),
+        ("SHA3-256", "sha3-256"),
+        ("BLAKE2sp", "blake2sp"),
+        ("*", "crc-all"),
+    ] {
+        crc.append_item(&item(label, action));
+    }
+    let entry = gio::MenuItem::new_submenu(Some(&t("CRC SHA")), &crc);
+    section.append_item(&entry);
+}
+
+/// Fill (or clear) the "Add folder to Favorites as" section.  Inside an
+/// archive no path can be stored, so the whole submenu is hidden.
+fn fill_favorites_add(section: &gio::Menu, visible: bool) {
+    section.remove_all();
+    if !visible {
+        return;
+    }
+    let add = gio::Menu::new();
+    for slot in 0..10 {
+        let label = format!("{} {slot}", t("Bookmark"));
+        let name = format!("set-bookmark-{slot}");
+        add.append_item(&keyed(&label, &name, &format!("<Shift><Alt>{slot}")));
+    }
+    let entry = gio::MenuItem::new_submenu(Some(&t("Add folder to Favorites as")), &add);
+    section.append_item(&entry);
+}
+
+/// Show or hide the whole CRC SHA submenu.
+pub fn set_crc_submenu(section: &gio::Menu, visible: bool) {
+    fill_crc_submenu(section, visible);
+}
+
+/// Show or hide the whole "Add folder to Favorites as" submenu.
+pub fn set_favorites_add(section: &gio::Menu, visible: bool) {
+    fill_favorites_add(section, visible);
 }
 
 /// The timestamp the date submenu demonstrates.
@@ -1032,6 +1059,21 @@ pub const ACCELS: &[(&str, &[&str])] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_entries_hide_when_their_action_is_disabled() {
+        let entry = item("Open", "open");
+        let action = entry
+            .attribute_value("action", None)
+            .and_then(|value| value.get::<String>())
+            .unwrap();
+        assert_eq!(action, "win.open");
+        let hidden = entry
+            .attribute_value("hidden-when", None)
+            .and_then(|value| value.get::<String>())
+            .unwrap();
+        assert_eq!(hidden, "action-disabled");
+    }
 
     #[test]
     fn long_bookmark_paths_keep_both_ends() {

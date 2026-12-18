@@ -2565,6 +2565,25 @@ impl Component for AppModel {
             menu::refresh_dates(&widgets.date_group, widgets.date_position, &widgets.dates);
         }
 
+        // Submenus whose entries can all be unavailable hide as a whole;
+        // an empty popover would be worse than a grey entry.
+        let favorites_add_visible = !self.active().is_archive();
+        if widgets.favorites_add_visible != favorites_add_visible {
+            widgets.favorites_add_visible = favorites_add_visible;
+            menu::set_favorites_add(&widgets.favorites_add, favorites_add_visible);
+        }
+        let crc_visible = self.command_enabled(Command::Crc("SHA256"));
+        if widgets.crc_visible != crc_visible {
+            widgets.crc_visible = crc_visible;
+            menu::set_crc_submenu(&widgets.crc_section, crc_visible);
+        }
+        // Inside an archive without any stored bookmark the Favorites
+        // menu has no entries at all; take the whole menu away instead
+        // of opening an empty popover.
+        let favorites_visible =
+            favorites_add_visible || self.bookmarks.iter().any(|bookmark| bookmark.is_some());
+        widgets.favorites_button.set_visible(favorites_visible);
+
         update_actions(self, widgets);
 
         widgets.status.set_text(&self.status);
