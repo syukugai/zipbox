@@ -184,6 +184,11 @@ pub(super) fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFa
         });
         let icon = gtk::Fixed::new();
         icon.set_size_request(icon_size, icon_size);
+        // The Fixed is a child of a box that stretches across the whole
+        // cell; centre it, otherwise its image stays at the cell's left
+        // edge while the label under it is centred.
+        icon.set_halign(gtk::Align::Center);
+        icon.set_valign(gtk::Align::Center);
         icon.put(&image, 0.0, 0.0);
         let inset = if large { 1 } else { 0 };
         icon.put(
