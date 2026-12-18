@@ -25,6 +25,7 @@ impl Component for AppModel {
         // what a run which ended abruptly left behind is removed here.
         clean_stale_drags();
         clean_stale_edits();
+        let first_run = !crate::config::exists();
         let engine = Engine::detect().ok();
         let mut model = AppModel {
             left: Panel::default(),
@@ -143,6 +144,14 @@ impl Component for AppModel {
             } else if path.exists() {
                 sender.input(Msg::OpenArchive(Side::Left, path));
             }
+        }
+
+        if first_run {
+            let window = root.clone();
+            let sender = sender.clone();
+            gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+                dialogs::show_welcome_dialog(&window, sender.clone());
+            });
         }
 
         // A start-up check, at most once a day: only a newer release

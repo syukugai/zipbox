@@ -109,6 +109,76 @@ fn escape_closes(dialog: &gtk4::Window) {
     dialog.add_controller(keys);
 }
 
+/// The first-run welcome page: how to open an archive and the two
+/// shortcuts newcomers need most.
+pub fn show_welcome_dialog(parent: &gtk4::ApplicationWindow, sender: ComponentSender<AppModel>) {
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Welcome to zipbox"))
+        .default_width(520)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let title = gtk4::Label::new(None);
+    title.set_markup(&format!(
+        "<big><b>{}</b></big>",
+        gtk4::glib::markup_escape_text(&t("Welcome to zipbox"))
+    ));
+    title.set_xalign(0.0);
+    outer.append(&title);
+
+    let body = gtk4::Label::new(Some(&t(
+        "Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.",
+    )));
+    body.set_xalign(0.0);
+    body.set_wrap(true);
+    body.set_max_width_chars(60);
+    outer.append(&body);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    buttons.set_margin_top(6);
+    let help = gtk4::Button::with_label(&t("Contents..."));
+    let close = gtk4::Button::with_label(&t("Close"));
+    let open = gtk4::Button::with_label(&t("Open..."));
+    open.add_css_class("suggested-action");
+    buttons.append(&help);
+    buttons.append(&close);
+    buttons.append(&open);
+    outer.append(&buttons);
+
+    {
+        let dialog = dialog.clone();
+        close.connect_clicked(move |_| dialog.close());
+    }
+    {
+        let dialog = dialog.clone();
+        let parent = parent.clone();
+        help.connect_clicked(move |_| {
+            dialog.close();
+            crate::help::show_help(&parent);
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        open.connect_clicked(move |_| {
+            dialog.close();
+            sender.input(Msg::Command(crate::menu::Command::OpenDialog));
+        });
+    }
+
+    dialog.set_child(Some(&outer));
+    dialog.set_default_widget(Some(&open));
+    escape_closes(&dialog);
+    dialog.present();
+}
+
 /// A yes/no confirmation: `accept` is the destructive button, and
 /// `on_accept` runs once the dialog is gone.
 pub fn show_confirm_dialog(

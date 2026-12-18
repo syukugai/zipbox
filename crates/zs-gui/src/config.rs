@@ -100,6 +100,12 @@ fn path() -> PathBuf {
     config_base().join("zipbox").join("config.toml")
 }
 
+/// True when settings were saved before: used to show the welcome page
+/// only on the very first start.
+pub fn exists() -> bool {
+    path().exists() || legacy_path().exists()
+}
+
 /// Where the settings lived before the program was called zipbox.  A
 /// first run reads them from here; the save below writes the new name.
 fn legacy_path() -> PathBuf {

@@ -234,6 +234,10 @@ def launch(
 ):
     state = home.parent / f"{home.name}-state"
     state.mkdir(exist_ok=True)
+    (state / "config" / "zipbox").mkdir(parents=True, exist_ok=True)
+    (state / "config" / "zipbox" / "config.toml").write_text(
+        "# zipbox settings\n", encoding="utf-8"
+    )
     env = os.environ.copy()
     env.update(
         {

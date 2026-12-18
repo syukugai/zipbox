@@ -6,6 +6,8 @@
 pub static JA: &[(&str, &str)] = &[
     ("Send Feedback...", "フィードバックを送信..."),
     ("Recent Archives", "最近使用した書庫"),
+    ("Welcome to zipbox", "zipbox へようこそ"),
+    ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "「ファイル > 開く...」(Ctrl+O) で書庫を開くか、ウィンドウにドラッグしてください。F5 でコピー、F6 で移動、F1 のヘルプでショートカットを確認できます。"),
     ("Send Feedback", "フィードバックを送信"),
     ("Report a problem or suggest an improvement.", "問題を報告したり、改善を提案してください。"),
     ("Include this information when reporting an issue:", "問題を報告する際は次の情報を含めてください："),

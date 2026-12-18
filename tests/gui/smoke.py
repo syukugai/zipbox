@@ -230,6 +230,7 @@ def main() -> int:
     # the smoke test looks at the archive opened in the panel.
     config = base / "config" / "zipbox"
     config.mkdir(parents=True)
+    (config / "config.toml").write_text("# zipbox settings\n", encoding="utf-8")
     (config / "favorites").write_text(str(base) + "\n", encoding="utf-8")
 
     start_keyring()

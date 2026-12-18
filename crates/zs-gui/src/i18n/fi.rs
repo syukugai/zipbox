@@ -6,6 +6,8 @@
 pub static FI: &[(&str, &str)] = &[
     ("Send Feedback...", "Lähetä palautetta..."),
     ("Recent Archives", "Viimeisimmät arkistot"),
+    ("Welcome to zipbox", "Tervetuloa zipboxiin"),
+    ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Avaa arkisto valikosta Tiedosto > Avaa... (Ctrl+O) tai vedä se ikkunaan. F5 kopioi ja F6 siirtää toiseen paneeliin; Ohje (F1) selittää pikakomennot."),
     ("Send Feedback", "Lähetä palautetta"),
     ("Report a problem or suggest an improvement.", "Ilmoita ongelmasta tai ehdota parannusta."),
     ("Include this information when reporting an issue:", "Liitä nämä tiedot mukaan ongelmailmoitukseen:"),

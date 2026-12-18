@@ -6,6 +6,8 @@
 pub static NL: &[(&str, &str)] = &[
     ("Send Feedback...", "Feedback verzenden..."),
     ("Recent Archives", "Recente archieven"),
+    ("Welcome to zipbox", "Welkom bij zipbox"),
+    ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Open een archief via Bestand > Openen... (Ctrl+O) of sleep het naar het venster. F5 kopieert en F6 verplaatst naar het andere deelvenster; Help (F1) legt de sneltoetsen uit."),
     ("Send Feedback", "Feedback verzenden"),
     ("Report a problem or suggest an improvement.", "Meld een probleem of stel een verbetering voor."),
     ("Include this information when reporting an issue:", "Voeg deze informatie toe bij het melden van een probleem:"),

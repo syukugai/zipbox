@@ -6,6 +6,8 @@
 pub static ZH_HK: &[(&str, &str)] = &[
     ("Send Feedback...", "傳送意見回饋..."),
     ("Recent Archives", "最近開啟的壓縮檔"),
+    ("Welcome to zipbox", "歡迎使用 zipbox"),
+    ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "以「檔案 > 開啟...」(Ctrl+O) 開啟壓縮檔，或將其拖曳到視窗中。F5 複製、F6 移動到另一個面板；按 F1 查看說明中的快速鍵。"),
     ("Send Feedback", "傳送意見回饋"),
     ("Report a problem or suggest an improvement.", "回報問題或提出改進建議。"),
     ("Include this information when reporting an issue:", "回報問題時請附上以下資訊："),

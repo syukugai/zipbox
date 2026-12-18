@@ -6,6 +6,8 @@
 pub static PL: &[(&str, &str)] = &[
     ("Send Feedback...", "Wyślij opinię..."),
     ("Recent Archives", "Ostatnie archiwa"),
+    ("Welcome to zipbox", "Witaj w zipbox"),
+    ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Otwórz archiwum przez Plik > Otwórz... (Ctrl+O) lub przeciągnij je do okna. F5 kopiuje, F6 przenosi do drugiego panelu; Pomoc (F1) opisuje skróty."),
     ("Send Feedback", "Wyślij opinię"),
     ("Report a problem or suggest an improvement.", "Zgłoś problem lub zaproponuj ulepszenie."),
     ("Include this information when reporting an issue:", "Dołącz te informacje podczas zgłaszania problemu:"),

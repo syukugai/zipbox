@@ -213,6 +213,8 @@ impl Language {
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Send Feedback...", "发送反馈..."),
     ("Recent Archives", "最近压缩包"),
+    ("Welcome to zipbox", "欢迎使用 zipbox"),
+    ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "用「文件 > 打开...」(Ctrl+O) 打开压缩包，或把压缩包拖到窗口中。F5 复制、F6 移到另一面板；F1 帮助里有快捷键说明。"),
     ("Send Feedback", "发送反馈"),
     ("Report a problem or suggest an improvement.", "报告问题或提出改进建议。"),
     ("Include this information when reporting an issue:", "反馈问题时请附上以下信息："),
