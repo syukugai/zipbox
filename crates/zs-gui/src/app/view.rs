@@ -1919,8 +1919,39 @@ pub(super) fn build_panel(
     // ---- drag and drop ------------------------------------------------
     // Rows drag out as file references (see `remember_row`): real paths
     // double as `text/uri-list` for other programs, entries of an open
-    // archive go to the other panel.  Files dropped onto the panel join
-    // the folder or the archive it shows.
+    // archive go to the other panel.  Files dropped anywhere on the panel
+    // join the folder or the archive it shows; the list and the path bar
+    // are both part of that panel.  The path entry has a text drop target
+    // of its own, so it needs the file drop target attached directly.
+    let panel_drop = |capture: bool| {
+        let sender = sender.clone();
+        let drop = gtk::DropTarget::new(
+            gtk4::gdk::FileList::static_type(),
+            gtk4::gdk::DragAction::COPY,
+        );
+        if capture {
+            drop.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        }
+        drop.set_types(&[
+            gtk::StringList::static_type(),
+            gtk4::gdk::FileList::static_type(),
+        ]);
+        drop.connect_drop(move |_, value, _, _| {
+            let Some(items) = dropped_items(value) else {
+                return false;
+            };
+            sender.input(Msg::Dropped {
+                side,
+                items,
+                onto: None,
+            });
+            true
+        });
+        drop
+    };
+    container.add_controller(panel_drop(false));
+    path_edit.add_controller(panel_drop(true));
+    header.add_controller(panel_drop(true));
     for widget in [
         view.clone().upcast::<gtk::Widget>(),
         grid.clone().upcast::<gtk::Widget>(),
