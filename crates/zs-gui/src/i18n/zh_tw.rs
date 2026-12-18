@@ -5,6 +5,7 @@
 //! step with `mod.rs` when source strings change.
 pub static ZH_TW: &[(&str, &str)] = &[
     ("Send Feedback...", "傳送意見回饋..."),
+    ("Recent Archives", "最近開啟的壓縮檔"),
     ("Send Feedback", "傳送意見回饋"),
     ("Report a problem or suggest an improvement.", "回報問題或提出改進建議。"),
     ("Include this information when reporting an issue:", "回報問題時請附上下列資訊："),

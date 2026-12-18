@@ -5,6 +5,7 @@
 
 pub static DE: &[(&str, &str)] = &[
     ("Send Feedback...", "Feedback senden..."),
+    ("Recent Archives", "Letzte Archive"),
     ("Send Feedback", "Feedback senden"),
     ("Report a problem or suggest an improvement.", "Melden Sie ein Problem oder schlagen Sie eine Verbesserung vor."),
     ("Include this information when reporting an issue:", "Bitte diese Informationen bei einer Fehlermeldung angeben:"),

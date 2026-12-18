@@ -212,6 +212,7 @@ impl Language {
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Send Feedback...", "发送反馈..."),
+    ("Recent Archives", "最近压缩包"),
     ("Send Feedback", "发送反馈"),
     ("Report a problem or suggest an improvement.", "报告问题或提出改进建议。"),
     ("Include this information when reporting an issue:", "反馈问题时请附上以下信息："),

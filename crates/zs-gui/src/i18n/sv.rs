@@ -5,6 +5,7 @@
 
 pub static SV: &[(&str, &str)] = &[
     ("Send Feedback...", "Skicka feedback..."),
+    ("Recent Archives", "Senaste arkiven"),
     ("Send Feedback", "Skicka feedback"),
     ("Report a problem or suggest an improvement.", "Rapportera ett problem eller föreslå en förbättring."),
     ("Include this information when reporting an issue:", "Inkludera denna information när du rapporterar ett problem:"),

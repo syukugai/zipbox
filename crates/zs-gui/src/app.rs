@@ -598,6 +598,11 @@ pub struct AppWidgets {
     /// The Favorites slot section and the paths it was last filled with.
     favorites: gio::Menu,
     favorites_rendered: String,
+    /// File > Recent Archives submenu and its section.
+    recent: gio::Menu,
+    recent_section: gio::Menu,
+    recent_rendered: String,
+    recent_visible: bool,
     /// The "Add folder to Favorites as" section, hidden inside archives.
     favorites_add: gio::Menu,
     favorites_add_visible: bool,
@@ -702,6 +707,8 @@ pub struct AppModel {
     history: Vec<String>,
     /// The ten Favorites slots (Alt+0..9), in `favorites`.
     bookmarks: Vec<Option<String>>,
+    /// Recently opened archives, newest first (at most ten).
+    recent: Vec<String>,
     /// Consumed by `update_view`, which cannot take `&mut self`.
     focus_request: std::cell::RefCell<Option<FocusTarget>>,
     /// Extraction failures of the run in progress.  A batch keeps them
@@ -1138,6 +1145,19 @@ impl AppModel {
         self.history.retain(|entry| entry != &text);
         self.history.insert(0, text);
         self.history.truncate(20);
+    }
+
+    /// Moves an opened archive to the front of File > Recent Archives
+    /// and writes the list to disk.
+    fn remember_recent(&mut self, path: &Path) {
+        let text = path.display().to_string();
+        if text.is_empty() {
+            return;
+        }
+        self.recent.retain(|entry| entry != &text);
+        self.recent.insert(0, text);
+        self.recent.truncate(10);
+        save_recent(&self.recent);
     }
 
     /// Writes the settings file: everything the window remembers.
@@ -2091,6 +2111,10 @@ impl AppModel {
                 .bookmarks
                 .get(slot as usize)
                 .is_some_and(|bookmark| bookmark.is_some()),
+            Command::Recent(slot) => self
+                .recent
+                .get(slot as usize)
+                .is_some_and(|path| Path::new(path).exists()),
             Command::Crc(_) => {
                 !panel.is_archive()
                     && panel.rows.iter().any(|row| {
@@ -2637,6 +2661,37 @@ fn load_bookmarks() -> Vec<Option<String>> {
         }
     }
     slots
+}
+
+/// Recently opened archives: one path per line, newest first.
+fn recent_path() -> PathBuf {
+    crate::config::config_base().join("zipbox").join("recent")
+}
+
+fn load_recent() -> Vec<String> {
+    let mut paths = Vec::new();
+    if let Ok(text) = std::fs::read_to_string(recent_path()) {
+        for line in text.lines().take(10) {
+            let line = line.trim();
+            if !line.is_empty() {
+                paths.push(line.to_string());
+            }
+        }
+    }
+    paths
+}
+
+fn save_recent(paths: &[String]) {
+    let path = recent_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let mut text = String::new();
+    for path in paths.iter().take(10) {
+        text.push_str(path);
+        text.push('\n');
+    }
+    let _ = std::fs::write(path, text);
 }
 
 fn save_bookmarks(slots: &[Option<String>]) {

@@ -66,6 +66,7 @@ impl Component for AppModel {
             skipped_files: Vec::new(),
             history: Vec::new(),
             bookmarks: load_bookmarks(),
+            recent: load_recent(),
             focus_request: std::cell::RefCell::new(None),
             extract_failures: Vec::new(),
             error_dialog: std::cell::RefCell::new(None),
@@ -223,6 +224,7 @@ impl Component for AppModel {
                     panel.appended.set(0);
                 }
                 self.remember_folder(&path);
+                self.remember_recent(&path);
                 self.active = side;
                 let mut request = ListRequest::new(&path);
                 request.password = self.panel(side).password.clone();
@@ -257,6 +259,7 @@ impl Component for AppModel {
                     panel.appended.set(0);
                 }
                 self.remember_folder(&path);
+                self.remember_recent(&path);
                 self.active = side;
                 let mut request = ListRequest::new(&path);
                 request.password = self.panel(side).password.clone();
@@ -840,6 +843,19 @@ impl Component for AppModel {
                         Some(path) if path.is_dir() => sender.input(Msg::Navigate(side, path)),
                         Some(path) if path.is_file() => sender.input(Msg::OpenArchive(side, path)),
                         _ => {}
+                    }
+                }
+                Command::Recent(slot) => {
+                    let slot = slot as usize;
+                    if let Some(path) = self.recent.get(slot).cloned() {
+                        let path = PathBuf::from(path);
+                        if path.is_dir() {
+                            sender.input(Msg::Navigate(self.active, path));
+                        } else if path.is_file() {
+                            sender.input(Msg::OpenArchive(self.active, path));
+                        } else {
+                            self.set_status(t("No such folder"));
+                        }
                     }
                 }
                 Command::Bookmark(slot) => {
@@ -2630,6 +2646,21 @@ impl Component for AppModel {
         let favorites_visible =
             favorites_add_visible || self.bookmarks.iter().any(|bookmark| bookmark.is_some());
         widgets.favorites_button.set_visible(favorites_visible);
+
+        // Recent archives change only when one is opened.
+        let recent_signature = self.recent.join("\u{1f}");
+        if widgets.recent_rendered != recent_signature {
+            widgets.recent_rendered = recent_signature;
+            menu::fill_recent(&widgets.recent, &self.recent);
+        }
+        let recent_visible = self
+            .recent
+            .iter()
+            .any(|path| std::path::Path::new(path).exists());
+        if widgets.recent_visible != recent_visible {
+            widgets.recent_visible = recent_visible;
+            menu::set_recent_section(&widgets.recent_section, &widgets.recent, recent_visible);
+        }
 
         update_actions(self, widgets);
 

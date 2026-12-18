@@ -70,6 +70,8 @@ pub enum Command {
     // Favorites
     Bookmark(u8),
     SetBookmark(u8),
+    // File > Recent Archives (slots 0..9, newest first)
+    Recent(u8),
     // Tools
     Options,
     Benchmark,
@@ -166,6 +168,7 @@ impl Command {
                 | Command::SyncSubFolder
                 | Command::Bookmark(_)
                 | Command::SetBookmark(_)
+                | Command::Recent(_)
                 | Command::Theme
                 | Command::FocusPath(_)
                 | Command::FocusList(_)
@@ -259,6 +262,16 @@ impl Command {
             Command::Bookmark(7) => "bookmark-7",
             Command::Bookmark(8) => "bookmark-8",
             Command::Bookmark(_) => "bookmark-9",
+            Command::Recent(0) => "recent-0",
+            Command::Recent(1) => "recent-1",
+            Command::Recent(2) => "recent-2",
+            Command::Recent(3) => "recent-3",
+            Command::Recent(4) => "recent-4",
+            Command::Recent(5) => "recent-5",
+            Command::Recent(6) => "recent-6",
+            Command::Recent(7) => "recent-7",
+            Command::Recent(8) => "recent-8",
+            Command::Recent(_) => "recent-9",
             Command::SetBookmark(0) => "set-bookmark-0",
             Command::SetBookmark(1) => "set-bookmark-1",
             Command::SetBookmark(2) => "set-bookmark-2",
@@ -412,6 +425,16 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("set-bookmark-7", Command::SetBookmark(7)),
     ("set-bookmark-8", Command::SetBookmark(8)),
     ("set-bookmark-9", Command::SetBookmark(9)),
+    ("recent-0", Command::Recent(0)),
+    ("recent-1", Command::Recent(1)),
+    ("recent-2", Command::Recent(2)),
+    ("recent-3", Command::Recent(3)),
+    ("recent-4", Command::Recent(4)),
+    ("recent-5", Command::Recent(5)),
+    ("recent-6", Command::Recent(6)),
+    ("recent-7", Command::Recent(7)),
+    ("recent-8", Command::Recent(8)),
+    ("recent-9", Command::Recent(9)),
     ("add", Command::Add),
     ("extract", Command::Extract),
     ("test", Command::Test),
@@ -695,6 +718,10 @@ pub fn menus() -> Menus {
             item(&t("Open Outside"), "open-outside"),
         ],
     );
+    let recent = gio::Menu::new();
+    fill_recent(&recent, &[]);
+    let recent_section = gio::Menu::new();
+    file.append_section(None, &recent_section);
     section(
         &file,
         &[
@@ -862,6 +889,8 @@ pub fn menus() -> Menus {
 
     Menus {
         bar,
+        recent,
+        recent_section,
         favorites: favorites_slots,
         favorites_add,
         crc_section,
@@ -875,6 +904,8 @@ pub fn menus() -> Menus {
 /// after start-up: the Favorites slots and the date submenu.
 pub struct Menus {
     pub bar: Vec<(String, gio::Menu)>,
+    pub recent: gio::Menu,
+    pub recent_section: gio::Menu,
     pub favorites: gio::Menu,
     pub favorites_add: gio::Menu,
     pub crc_section: gio::Menu,
@@ -936,6 +967,23 @@ pub fn set_crc_submenu(section: &gio::Menu, visible: bool) {
 /// Show or hide the whole "Add folder to Favorites as" submenu.
 pub fn set_favorites_add(section: &gio::Menu, visible: bool) {
     fill_favorites_add(section, visible);
+}
+
+/// Fill the File ▸ Recent Archives submenu, newest first.
+pub fn fill_recent(menu: &gio::Menu, paths: &[String]) {
+    menu.remove_all();
+    for (slot, path) in paths.iter().take(10).enumerate() {
+        menu.append_item(&item(&shorten_path(path, 80), &format!("recent-{slot}")));
+    }
+}
+
+/// Show or hide the whole Recent Archives submenu.
+pub fn set_recent_section(section: &gio::Menu, menu: &gio::Menu, visible: bool) {
+    section.remove_all();
+    if visible {
+        let entry = gio::MenuItem::new_submenu(Some(&t("Recent Archives")), menu);
+        section.append_item(&entry);
+    }
 }
 
 /// The timestamp the date submenu demonstrates.
@@ -1100,6 +1148,7 @@ mod tests {
     fn the_working_commands_are_enabled() {
         for command in [
             Command::OpenDialog,
+            Command::Recent(0),
             Command::ClipCopy,
             Command::ClipCut,
             Command::ClipPaste,

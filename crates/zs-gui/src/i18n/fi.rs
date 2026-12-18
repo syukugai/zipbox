@@ -5,6 +5,7 @@
 
 pub static FI: &[(&str, &str)] = &[
     ("Send Feedback...", "Lähetä palautetta..."),
+    ("Recent Archives", "Viimeisimmät arkistot"),
     ("Send Feedback", "Lähetä palautetta"),
     ("Report a problem or suggest an improvement.", "Ilmoita ongelmasta tai ehdota parannusta."),
     ("Include this information when reporting an issue:", "Liitä nämä tiedot mukaan ongelmailmoitukseen:"),

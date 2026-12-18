@@ -5,6 +5,7 @@
 
 pub static JA: &[(&str, &str)] = &[
     ("Send Feedback...", "フィードバックを送信..."),
+    ("Recent Archives", "最近使用した書庫"),
     ("Send Feedback", "フィードバックを送信"),
     ("Report a problem or suggest an improvement.", "問題を報告したり、改善を提案してください。"),
     ("Include this information when reporting an issue:", "問題を報告する際は次の情報を含めてください："),

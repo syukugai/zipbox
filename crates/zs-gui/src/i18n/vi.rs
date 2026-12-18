@@ -5,6 +5,7 @@
 
 pub static VI: &[(&str, &str)] = &[
     ("Send Feedback...", "Gửi phản hồi..."),
+    ("Recent Archives", "Tệp lưu trữ gần đây"),
     ("Send Feedback", "Gửi phản hồi"),
     ("Report a problem or suggest an improvement.", "Báo cáo sự cố hoặc đề xuất cải tiến."),
     ("Include this information when reporting an issue:", "Hãy đính kèm thông tin này khi báo cáo sự cố:"),
