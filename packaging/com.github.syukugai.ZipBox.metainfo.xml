@@ -49,8 +49,8 @@
       <image type="source">https://gitee.com/syukugai/zipbox/raw/master/docs/screenshots/main-zh.png</image>
     </screenshot>
   </screenshots>
-  <url type="homepage">https://gitee.com/syukugai/zipbox</url>
-  <url type="bugtracker">https://gitee.com/syukugai/zipbox/issues</url>
+  <url type="homepage">https://github.com/syukugai/zipbox</url>
+  <url type="bugtracker">https://github.com/syukugai/zipbox/issues</url>
   <url type="vcs-browser">https://github.com/syukugai/zipbox</url>
   <developer id="com.github.syukugai">
     <name>syukugai</name>

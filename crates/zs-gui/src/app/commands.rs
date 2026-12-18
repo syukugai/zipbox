@@ -79,13 +79,22 @@ impl Component for AppModel {
         if !config.language.is_empty() {
             crate::i18n::set_language(&config.language);
         }
+        let default_folder = {
+            let home = jobs::home();
+            let downloads = home.join("Downloads");
+            if downloads.is_dir() {
+                downloads
+            } else {
+                home
+            }
+        };
         model.left.folder = if config.left_folder.is_empty() {
-            jobs::home()
+            default_folder.clone()
         } else {
             PathBuf::from(&config.left_folder)
         };
         model.right.folder = if config.right_folder.is_empty() {
-            jobs::home()
+            default_folder
         } else {
             PathBuf::from(&config.right_folder)
         };
@@ -555,6 +564,7 @@ impl Component for AppModel {
             }
 
             Msg::Command(command) => match command {
+                Command::OpenDialog => show_open_archive_dialog(root, self.active, sender.clone()),
                 Command::Open => sender.input(Msg::OpenSelected),
                 Command::OpenOutside => sender.input(Msg::OpenOutside),
                 Command::Comment => sender.input(Msg::ShowComment),
@@ -2784,7 +2794,8 @@ fn is_operation_command(msg: &Msg) -> bool {
     };
     matches!(
         command,
-        Command::Add
+        Command::OpenDialog
+            | Command::Add
             | Command::Extract
             | Command::Delete
             | Command::Rename

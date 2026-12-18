@@ -8,7 +8,7 @@ The snap is what lets zipbox appear in the Ubuntu App Center: on Ubuntu
 | Path in the snap | What it is |
 |---|---|
 | `usr/bin/zipbox` | the program |
-| `usr/lib/zipbox/7zz` | the bundled 7-Zip engine |
+| `usr/lib/zipbox/7zz` | the bundled 7-Zip engine, also exposed as `7zz` |
 | `usr/share/applications/zipbox.desktop` | the desktop entry and archive MIME types |
 | `usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml` | AppStream metadata |
 | `usr/share/icons/hicolor/scalable/apps/zipbox.svg` | the icon |
@@ -101,7 +101,10 @@ desktop tools read from the snap itself.
   revision.
 * The Nautilus and Dolphin context menus are not installed; they need
   files in system folders that a strictly confined snap cannot write.
-  The File manager page of Options says so and offers no buttons, for
-  the same reason (the host Nautilus does not read the snap's data).
+  The File manager page of Options says so and links to the Release
+  Page, where the `.deb` package with the menus can be downloaded.
+* The bundled engine is also available as the snap command `7zz`
+  (`7zz x archive.zip`), confined to the home folder and, after
+  `removable-media` is connected, external drives.
 * A configured external editor cannot be started (a snap runs only its
   own programs); F4 opens the file in the default application instead.

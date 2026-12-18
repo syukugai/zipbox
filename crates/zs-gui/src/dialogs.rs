@@ -1265,6 +1265,15 @@ fn file_manager_page(outer: &gtk4::Box) {
         ));
         warning.add_css_class("dim-label");
         outer.append(&warning);
+        // The sandbox cannot write the host menus; the .deb package can.
+        // Point at the release page where it can be downloaded.
+        let release = gtk4::LinkButton::with_label(
+            "https://github.com/syukugai/zipbox/releases/latest",
+            &t("Release Page"),
+        );
+        release.set_halign(gtk4::Align::Start);
+        release.set_tooltip_text(Some(&t("Open the Release Page to check it yourself.")));
+        outer.append(&release);
     }
 
     let selected: Rc<dyn Fn() -> Vec<crate::fmenus::Manager>> = {

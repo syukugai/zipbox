@@ -216,7 +216,8 @@ snap 版运行在**严格沙箱**里，和 `.deb` 版的差别：
 | 项目 | snap 版 |
 |---|---|
 | 可访问范围 | 家目录；外接盘需 `sudo snap connect zipbox:removable-media`。`/usr`、`/etc` 等系统目录不可读 |
-| 右键菜单 | 不含 Nautilus / Dolphin 菜单（沙箱无法写系统目录，设置页也不能安装宿主菜单） |
+| 右键菜单 | 不含 Nautilus / Dolphin 菜单（沙箱无法写系统目录；设置页会给出 Release Page，可下载带菜单的 `.deb`） |
+| 命令行 | 内置的 7-Zip 命令也可用 `7zz` 调用（受沙箱限制） |
 | 更新 | 由应用中心安装新版本；更新窗口里是“打开应用中心”按钮 |
 | 设置与收藏 | `~/snap/zipbox/current/.config/zipbox/` |
 | 外部编辑器（F4 自定义命令） | 沙箱内无法启动系统程序，改用默认应用打开 |

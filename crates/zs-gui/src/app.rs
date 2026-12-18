@@ -2485,6 +2485,28 @@ fn handle_list_key(
     Propagation::Stop
 }
 
+/// The Open... dialog: pick an archive or folder for the active panel.
+fn show_open_archive_dialog(
+    parent: &gtk::ApplicationWindow,
+    side: Side,
+    sender: ComponentSender<AppModel>,
+) {
+    let chooser = gtk::FileDialog::new();
+    chooser.set_title(&t("Open..."));
+    chooser.set_modal(true);
+    chooser.open(
+        Some(parent),
+        None::<&gtk4::gio::Cancellable>,
+        move |result| {
+            if let Ok(file) = result {
+                if let Some(path) = file.path() {
+                    sender.input(Msg::OpenArchive(side, path));
+                }
+            }
+        },
+    );
+}
+
 /// The Create Folder prompt (7zFM opens it with "New Folder" filled in).
 fn show_create_folder_dialog(
     parent: &gtk::ApplicationWindow,

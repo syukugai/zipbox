@@ -25,7 +25,10 @@ description: |
   Notes on the sandbox: this snap can read and write your home folder and,
   after `snap connect zipbox:removable-media`, external drives. System
   folders such as /usr and /etc stay out of reach, and the file manager
-  menus of Nautilus and Dolphin are not installed by the snap.
+  menus of Nautilus and Dolphin are not installed by the snap. Install the
+  .deb package from https://github.com/syukugai/zipbox/releases if you need
+  the file manager menus. The bundled 7-Zip command line tool is available
+  as the `7zz` command.
 
   Updates come from the App Center.
 version: '0.0.0'
@@ -33,10 +36,10 @@ base: core24
 grade: stable
 confinement: strict
 license: MIT
-website: https://gitee.com/syukugai/zipbox
+website: https://github.com/syukugai/zipbox
 contact: mailto:syukugai@hotmail.com
-source-code: https://gitee.com/syukugai/zipbox
-issues: https://gitee.com/syukugai/zipbox/issues
+source-code: https://github.com/syukugai/zipbox
+issues: https://github.com/syukugai/zipbox/issues
 icon: snap/gui/zipbox.png
 
 apps:
@@ -50,6 +53,11 @@ apps:
       - removable-media
       - network
       - network-status
+  7zz:
+    command: usr/lib/zipbox/7zz
+    plugs:
+      - home
+      - removable-media
 
 parts:
   # The program, the engine, the desktop entry and the metadata are

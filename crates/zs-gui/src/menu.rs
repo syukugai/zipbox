@@ -15,6 +15,7 @@ use crate::i18n::t;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     // File
+    OpenDialog,
     Open,
     OpenInside,
     OpenInsideOne,
@@ -104,7 +105,8 @@ impl Command {
     pub fn implemented(self) -> bool {
         matches!(
             self,
-            Command::Open
+            Command::OpenDialog
+                | Command::Open
                 | Command::OpenInside
                 | Command::OpenOutside
                 | Command::ClipCopy
@@ -176,6 +178,7 @@ impl Command {
 
     pub fn name(self) -> &'static str {
         match self {
+            Command::OpenDialog => "open-dialog",
             Command::Open => "open",
             Command::OpenInside => "open-inside",
             Command::OpenInsideOne => "open-inside-one",
@@ -311,6 +314,7 @@ pub fn command_of(action: &str) -> Command {
 }
 
 pub const ACTIONS: &[(&str, Command)] = &[
+    ("open-dialog", Command::OpenDialog),
     ("open", Command::Open),
     ("open-inside", Command::OpenInside),
     ("open-inside-one", Command::OpenInsideOne),
@@ -487,6 +491,7 @@ fn bar_label(name: &str) -> String {
 /// bindings in [`ACCELS`] or the list keys of `app.rs`.
 pub const MENU_KEYS: &[(&str, &str)] = &[
     // File
+    ("open-dialog", "<Control>o"),
     ("open-inside", "<Control>Page_Down"),
     ("view", "F3"),
     ("edit", "F4"),
@@ -684,6 +689,7 @@ pub fn menus() -> Menus {
     section(
         &file,
         &[
+            item(&t("Open..."), "open-dialog"),
             item(&t("Open"), "open"),
             item(&t("Open Inside"), "open-inside"),
             item(&t("Open Outside"), "open-outside"),
@@ -1028,6 +1034,7 @@ pub const KEY_ACTIONS: &[(&str, Command)] = &[
 
 pub const ACCELS: &[(&str, &[&str])] = &[
     ("win.help", &["F1"]),
+    ("win.open-dialog", &["<Control>o"]),
     ("win.k-two-panels", &["F9"]),
     ("win.show-hidden", &["<Control>h"]),
     ("win.k-view-large", &["<Control>1"]),
@@ -1092,6 +1099,7 @@ mod tests {
     #[test]
     fn the_working_commands_are_enabled() {
         for command in [
+            Command::OpenDialog,
             Command::ClipCopy,
             Command::ClipCut,
             Command::ClipPaste,
