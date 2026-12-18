@@ -233,14 +233,20 @@ fn api_sources() -> Vec<(String, &'static str)> {
         .collect()
 }
 
-/// The project page offered before the check has answered: Gitee for
-/// Chinese interfaces, GitHub for everyone else.
-fn default_project() -> &'static str {
+/// The mirror to prefer: Gitee for Chinese interfaces, GitHub for everyone
+/// else.  The other mirror still serves as a fallback, so a Chinese
+/// interface outside China and an English one inside China both work.
+fn preferred_mirror() -> usize {
     if matches!(current(), Language::ZhCn | Language::ZhHk | Language::ZhTw) {
-        MIRRORS[0].project
+        0
     } else {
-        MIRRORS[1].project
+        1
     }
+}
+
+/// The project page offered before the check has answered.
+fn default_project() -> &'static str {
+    MIRRORS[preferred_mirror()].project
 }
 
 /// Reads the newest release from one mirror.
@@ -252,13 +258,29 @@ fn fetch_from(api: &str, project: &str) -> Result<Release, String> {
         .ok_or_else(|| t("The update server sent an unexpected answer").to_string())
 }
 
-/// Reads the newest release from whichever mirror answers first.
+/// Reads the newest release, preferring the mirror that suits the
+/// interface language and falling back to the other one.
 pub fn fetch_release() -> Result<Release, String> {
-    ask_mirrors(api_sources(), fetch_from)
+    let sources = api_sources();
+    if sources.len() == 1 {
+        let (api, project) = &sources[0];
+        return fetch_from(api, project);
+    }
+    ask_mirrors(sources, preferred_mirror(), fetch_from)
 }
 
-/// Asks every mirror at once and keeps the first successful answer.
-fn ask_mirrors<F>(sources: Vec<(String, &'static str)>, fetch: F) -> Result<Release, String>
+/// How long a quick non-preferred mirror answer waits for the preferred
+/// mirror before the quick one is used.
+const PREFERENCE_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Asks every mirror at once.  The preferred mirror wins whenever it
+/// answers within [`PREFERENCE_GRACE`] (or once it succeeds); otherwise
+/// the first working mirror is used.
+fn ask_mirrors<F>(
+    sources: Vec<(String, &'static str)>,
+    preferred: usize,
+    fetch: F,
+) -> Result<Release, String>
 where
     F: Fn(&str, &str) -> Result<Release, String> + Send + Sync + 'static,
 {
@@ -266,22 +288,55 @@ where
         let (api, project) = &sources[0];
         return fetch(api, project);
     }
+    let total = sources.len();
     let fetch = std::sync::Arc::new(fetch);
     let (sender, receiver) = std::sync::mpsc::channel();
-    for (api, project) in sources {
+    for (index, (api, project)) in sources.into_iter().enumerate() {
         let sender = sender.clone();
         let fetch = fetch.clone();
         std::thread::spawn(move || {
-            let _ = sender.send(fetch(&api, project));
+            let _ = sender.send((index, fetch(&api, project)));
         });
     }
     drop(sender);
+    let mut fallback: Option<Release> = None;
+    let mut preferred_failed = false;
     let mut last_error = None;
-    for result in receiver {
+    for _ in 0..total {
+        let message = if fallback.is_some() && !preferred_failed {
+            match receiver.recv_timeout(PREFERENCE_GRACE) {
+                Ok(message) => message,
+                Err(_) => break,
+            }
+        } else {
+            match receiver.recv() {
+                Ok(message) => message,
+                Err(_) => break,
+            }
+        };
+        let (index, result) = message;
         match result {
-            Ok(release) => return Ok(release),
-            Err(error) => last_error = Some(error),
+            Ok(release) => {
+                if index == preferred {
+                    return Ok(release);
+                }
+                if fallback.is_none() {
+                    fallback = Some(release);
+                }
+            }
+            Err(error) => {
+                last_error = Some(error);
+                if index == preferred {
+                    preferred_failed = true;
+                    if fallback.is_some() {
+                        break;
+                    }
+                }
+            }
         }
+    }
+    if let Some(release) = fallback {
+        return Ok(release);
     }
     Err(last_error.unwrap_or_else(|| t("The update server sent an unexpected answer").to_string()))
 }
@@ -1890,7 +1945,7 @@ mod tests {
             ("https://example.test/fail".to_string(), MIRRORS[0].project),
             ("https://example.test/ok".to_string(), MIRRORS[1].project),
         ];
-        let answer = ask_mirrors(sources, |api, project| {
+        let answer = ask_mirrors(sources, 0, |api, project| {
             if api.ends_with("/ok") {
                 Release::from_json(&parse_json(SAMPLE).unwrap(), project)
                     .ok_or_else(|| "unexpected answer".to_string())
@@ -1904,12 +1959,48 @@ mod tests {
     }
 
     #[test]
+    fn the_preferred_mirror_wins_when_both_work() {
+        let sources = vec![
+            ("https://example.test/gitee".to_string(), MIRRORS[0].project),
+            (
+                "https://example.test/github".to_string(),
+                MIRRORS[1].project,
+            ),
+        ];
+        let make = |project: &str| {
+            Release::from_json(&parse_json(SAMPLE).unwrap(), project)
+                .ok_or_else(|| "unexpected answer".to_string())
+        };
+        // The preferred answer is slower but still inside the grace
+        // period; it must win over the faster other mirror.
+        let answer = ask_mirrors(sources.clone(), 0, move |api, project| {
+            if api.ends_with("/gitee") {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            make(project)
+        })
+        .unwrap();
+        assert_eq!(answer.project, "https://gitee.com/syukugai/zipbox");
+        // A fast fallback is used when the preferred mirror is unreachable.
+        let answer = ask_mirrors(sources, 0, |api, project| {
+            if api.ends_with("/gitee") {
+                Err("offline".to_string())
+            } else {
+                Release::from_json(&parse_json(SAMPLE).unwrap(), project)
+                    .ok_or_else(|| "unexpected answer".to_string())
+            }
+        })
+        .unwrap();
+        assert_eq!(answer.project, "https://github.com/syukugai/zipbox");
+    }
+
+    #[test]
     fn every_failed_mirror_is_reported() {
         let sources = vec![
             ("https://example.test/a".to_string(), MIRRORS[0].project),
             ("https://example.test/b".to_string(), MIRRORS[1].project),
         ];
-        let error = ask_mirrors(sources, |_, _| Err("offline".to_string())).unwrap_err();
+        let error = ask_mirrors(sources, 0, |_, _| Err("offline".to_string())).unwrap_err();
         assert!(error.contains("offline"));
     }
 

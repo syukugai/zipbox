@@ -61,11 +61,11 @@
     <release version="2.7.1" date="2026-12-18">
       <description>
         <p>Help gains a Send Feedback page with a copyable environment report (version, install type, architecture, distribution, desktop, 7-Zip engine and log paths) and links to the Gitee and GitHub issue trackers.</p>
-        <p>Update checks query Gitee and GitHub in parallel and use whichever mirror answers first, so releases remain reachable outside China.</p>
+        <p>Update checks query Gitee and GitHub in parallel, prefer the mirror that matches the interface language, and fall back to the other one, so releases remain reachable both inside and outside China.</p>
         <p>Tools &gt; Options gains a File manager page: install the zipbox submenu of GNOME Files (Nautilus) and Dolphin (KDE) for the current user without administrator rights, remove the user copy again, or remove the system copy through pkexec.</p>
         <p>The File manager page shows whether the menu is installed for this user, for all users, or not at all, skips managers that already have a system copy, and restarts a running file manager after a change. Snap and Flatpak builds explain that the host file manager cannot be changed from the sandbox.</p>
         <p xml:lang="zh_CN">帮助菜单新增「发送反馈」页：生成可复制的环境报告（版本、安装方式、架构、发行版、桌面、7-Zip 引擎与日志路径），并可直接打开 Gitee 或 GitHub 问题页面。</p>
-        <p xml:lang="zh_CN">更新检查同时查询 Gitee 与 GitHub 镜像并采用先应答者，海外用户也能正常检查和下载新版本。</p>
+        <p xml:lang="zh_CN">更新检查同时查询 Gitee 与 GitHub 镜像，优先使用界面语言对应的镜像，另一个自动回退，国内外都能正常检查和下载新版本。</p>
         <p xml:lang="zh_CN">工具 &gt; 选项新增「文件管理器」页：无需管理员权限即可为当前用户安装 GNOME 文件（Nautilus）与 Dolphin（KDE）的 zipbox 右键子菜单、删除用户副本，或经 pkexec 删除系统副本。</p>
         <p xml:lang="zh_CN">「文件管理器」页按文件管理器显示已为当前用户安装、已为所有用户安装或未安装；已有系统副本时不再重复写入，更改后自动重启运行中的文件管理器。Snap 与 Flatpak 沙箱内会说明无法更改宿主菜单。</p>
       </description>
