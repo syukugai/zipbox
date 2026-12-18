@@ -136,24 +136,61 @@ pub(super) fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFa
     let factory = gtk::SignalListItemFactory::new();
     let drag = drag.clone();
     factory.connect_setup(move |_, item| {
+        let icon_size = if large { 48 } else { 24 };
         let image = gtk::Image::new();
-        image.set_pixel_size(if large { 48 } else { 24 });
+        image.set_pixel_size(icon_size);
+        image.set_size_request(icon_size, icon_size);
 
         // The ".." row is a folder that walks up: the same folder icon
-        // with a small upward badge says where it goes.
-        let badge = gtk::Box::new(gtk4::Orientation::Horizontal, 0);
+        // with a small upward badge says where it goes.  A Fixed gives
+        // the badge one exact corner in both icon sizes; an Overlay let
+        // the theme move it around between the large and small grids.
+        let badge_size = if large { 18 } else { 12 };
+        let badge = gtk::DrawingArea::new();
         badge.add_css_class("parent-badge");
-        badge.set_halign(gtk::Align::End);
-        badge.set_valign(gtk::Align::End);
-        badge.set_margin_end(if large { 4 } else { 1 });
-        badge.set_margin_bottom(if large { 3 } else { 1 });
+        badge.set_content_width(badge_size);
+        badge.set_content_height(badge_size);
+        badge.set_size_request(badge_size, badge_size);
+        badge.set_halign(gtk::Align::Start);
+        badge.set_valign(gtk::Align::Start);
         badge.set_visible(false);
-        let arrow = gtk::Image::from_icon_name("go-up-symbolic");
-        arrow.set_pixel_size(if large { 12 } else { 8 });
-        badge.append(&arrow);
-        let icon = gtk::Overlay::new();
-        icon.set_child(Some(&image));
-        icon.add_overlay(&badge);
+        badge.set_draw_func(move |_, cr, width, height| {
+            let w = f64::from(width);
+            let h = f64::from(height);
+            let cx = w / 2.0;
+            let cy = h / 2.0;
+            let radius = (w.min(h) / 2.0 - 0.5).max(1.0);
+            let ring = if large { 1.6 } else { 1.1 };
+            let inner = (radius - ring).max(1.0);
+            // Soft drop shadow, a white rim so the badge stays clear of
+            // the blue folder, then the accent circle and the white ^.
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.20);
+            cr.arc(cx, cy + 0.6, radius, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+            cr.set_source_rgb(1.0, 1.0, 1.0);
+            cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+            cr.set_source_rgb(0.11, 0.44, 0.85);
+            cr.arc(cx, cy, inner, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+            cr.set_source_rgb(1.0, 1.0, 1.0);
+            cr.set_line_width(if large { 1.9 } else { 1.3 });
+            cr.set_line_cap(gtk4::cairo::LineCap::Round);
+            cr.set_line_join(gtk4::cairo::LineJoin::Round);
+            cr.move_to(cx - inner * 0.42, cy + inner * 0.18);
+            cr.line_to(cx, cy - inner * 0.30);
+            cr.line_to(cx + inner * 0.42, cy + inner * 0.18);
+            let _ = cr.stroke();
+        });
+        let icon = gtk::Fixed::new();
+        icon.set_size_request(icon_size, icon_size);
+        icon.put(&image, 0.0, 0.0);
+        let inset = if large { 1 } else { 0 };
+        icon.put(
+            &badge,
+            f64::from(icon_size - badge_size - inset),
+            f64::from(icon_size - badge_size - inset),
+        );
 
         let label = gtk::Label::new(None);
         label.set_ellipsize(pango::EllipsizeMode::End);
@@ -224,12 +261,12 @@ pub(super) fn grid_factory(large: bool, drag: &RowDrag) -> gtk::SignalListItemFa
             return;
         };
         let (Some(icon), Some(label)) = (
-            inner.first_child().and_downcast::<gtk::Overlay>(),
+            inner.first_child().and_downcast::<gtk::Fixed>(),
             inner.last_child().and_downcast::<gtk::Label>(),
         ) else {
             return;
         };
-        let Some(image) = icon.child().and_downcast::<gtk::Image>() else {
+        let Some(image) = icon.first_child().and_downcast::<gtk::Image>() else {
             return;
         };
         let badge = {
@@ -1035,14 +1072,7 @@ pub(super) fn build(
              background: none;\n\
              border-radius: 4px;\n\
          }\n\
-         .menubar-button:hover { background-color: alpha(currentColor, 0.10); }\n\
-         .parent-badge {\n\
-             background-color: rgba(255, 255, 255, 0.92);\n\
-             border-radius: 999px;\n\
-             padding: 1px;\n\
-             color: #1c1c1c;\n\
-             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);\n\
-         }",
+         .menubar-button:hover { background-color: alpha(currentColor, 0.10); }",
     );
     if let Some(display) = gtk4::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
