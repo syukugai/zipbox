@@ -24,11 +24,14 @@ description: |
 
   Notes on the sandbox: this snap can read and write your home folder and,
   after `snap connect zipbox:removable-media`, external drives. System
-  folders such as /usr and /etc stay out of reach, and the file manager
-  menus of Nautilus and Dolphin are not installed by the snap. Install the
-  .deb package from https://github.com/syukugai/zipbox/releases if you need
-  the file manager menus. The bundled 7-Zip command line tool is available
-  as the `7zz` command.
+  folders such as /usr and /etc stay out of reach. To install the user-level
+  Nautilus and Dolphin menus, connect the personal-files interface first:
+
+    sudo snap connect zipbox:dot-local-share-file-managers
+
+  then open Tools > Options > File manager. System-wide menus need the .deb
+  package from https://github.com/syukugai/zipbox/releases. The bundled 7-Zip
+  command line tool is available as the `7zz` command.
 
   Updates come from the App Center.
 version: '0.0.0'
