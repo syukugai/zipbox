@@ -58,6 +58,20 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.7.2" date="2026-12-18">
+      <description>
+        <p>New File &gt; Open... (Ctrl+O) file dialog and Recent Archives submenu; first start shows a short welcome page.</p>
+        <p>Drag and drop now copies files into a folder icon, adds files or archive entries to an archive icon or an open archive panel, and extracts archive entries into folder icons or other archives. Plain zip and rar archives are no longer mistaken for split archives.</p>
+        <p>Unavailable menu entries are hidden, the CRC SHA submenu actions work again, and the progress window no longer flickers for fast tasks.</p>
+        <p>The snap now exposes the bundled 7-Zip engine as the 7zz command and supports user-level Nautilus and Dolphin menus after connecting the personal-files interface; sandbox permission errors include the removable-media command.</p>
+        <p>Help, translations, documentation and the system language menus were updated for these features.</p>
+        <p xml:lang="zh_CN">文件菜单新增「打开...」(Ctrl+O) 文件选择器和「最近压缩包」子菜单；首次启动显示简短欢迎页。</p>
+        <p xml:lang="zh_CN">拖拽支持放到文件夹图标复制、放到压缩包图标或打开的压缩包面板追加文件/压缩包条目，以及把压缩包条目拖到文件夹或其他压缩包；普通 zip/rar 不再被误判为分卷。</p>
+        <p xml:lang="zh_CN">不可用的菜单项改为隐藏，修复 CRC SHA 子菜单，进度窗口在快速任务下不再闪现。</p>
+        <p xml:lang="zh_CN">Snap 版把内置 7-Zip 引擎暴露为 7zz 命令，连接 personal-files 接口后可在选项里安装用户级 Nautilus/Dolphin 菜单；沙箱权限错误会提示 removable-media 命令。</p>
+        <p xml:lang="zh_CN">帮助、多语言翻译、文档和系统菜单均同步更新。</p>
+      </description>
+    </release>
     <release version="2.7.1" date="2026-12-18">
       <description>
         <p>Help gains a Send Feedback page with a copyable environment report (version, install type, architecture, distribution, desktop, 7-Zip engine and log paths) and links to the Gitee and GitHub issue trackers.</p>
