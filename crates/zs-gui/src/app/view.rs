@@ -129,15 +129,17 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
         let Some(items) = dropped_items(value) else {
             return false;
         };
-        let folder = row
-            .item()
-            .and_downcast::<FileItem>()
-            .and_then(|entry| entry.is_dir().then(|| entry.name()));
-        sender.input(Msg::Dropped {
-            side,
-            items,
-            folder,
+        let onto = row.item().and_downcast::<FileItem>().and_then(|entry| {
+            let name = entry.name();
+            if entry.is_dir() {
+                Some(DropOnto::Folder(name))
+            } else if is_archive_name(&name) {
+                Some(DropOnto::Archive(PathBuf::from(entry.full_path())))
+            } else {
+                None
+            }
         });
+        sender.input(Msg::Dropped { side, items, onto });
         true
     });
     target.add_controller(drop);
@@ -1943,7 +1945,7 @@ pub(super) fn build_panel(
                 sender.input(Msg::Dropped {
                     side,
                     items,
-                    folder: None,
+                    onto: None,
                 });
                 true
             });

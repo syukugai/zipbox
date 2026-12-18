@@ -1594,7 +1594,7 @@ impl Component for AppModel {
                 sender.input(Msg::Dropped {
                     side,
                     items,
-                    folder: None,
+                    onto: None,
                 });
             }
 
@@ -1895,11 +1895,7 @@ impl Component for AppModel {
                 }
             }
 
-            Msg::Dropped {
-                side,
-                items,
-                folder,
-            } => {
+            Msg::Dropped { side, items, onto } => {
                 if self.panel(side).is_nested() {
                     self.set_status(t("Nested archives are read-only"));
                     return;
@@ -1921,7 +1917,16 @@ impl Component for AppModel {
                     }
                 }
 
-                if let Some(archive) = self.panel(side).archive.clone() {
+                let panel_archive = self.panel(side).archive.clone();
+                let row_archive = match &onto {
+                    Some(DropOnto::Archive(path))
+                        if !self.panel(side).is_archive() && path.is_file() =>
+                    {
+                        Some(path.clone())
+                    }
+                    _ => None,
+                };
+                if let Some(archive) = panel_archive.or(row_archive) {
                     if zs_engine::volume::resolve(&archive.to_string_lossy()).scheme
                         != zs_engine::volume::Scheme::Single
                     {
@@ -1960,7 +1965,11 @@ impl Component for AppModel {
                                 (source, list, password)
                             })
                             .collect();
-                        let target_password = self.panel(side).password.clone();
+                        let target_password = if self.panel(side).is_archive() {
+                            self.panel(side).password.clone()
+                        } else {
+                            self.remembered_password.clone().unwrap_or_default()
+                        };
                         let work_dir = self.work_dir_path();
                         self.cancel = Some(jobs::add_entries_to_archive(
                             notifier(&sender),
@@ -1990,21 +1999,25 @@ impl Component for AppModel {
                     request.items = names;
                     request.working_dir = Some(working_dir);
                     request.work_dir = self.work_dir_path();
-                    request.password = self.panel(side).password.clone();
+                    request.password = if self.panel(side).is_archive() {
+                        self.panel(side).password.clone()
+                    } else {
+                        self.remembered_password.clone().unwrap_or_default()
+                    };
                     self.pending = Pending::Compress(request.clone());
                     self.cancel = Some(jobs::compress(notifier(&sender), engine, request));
                     self.set_status(t("Compressing..."));
                     return;
                 }
 
-                let folder = match folder.as_deref() {
-                    Some("..") => self
+                let folder = match onto {
+                    Some(DropOnto::Folder(name)) if name == ".." => self
                         .panel(side)
                         .folder
                         .parent()
                         .map(Path::to_path_buf)
                         .unwrap_or_else(|| self.panel(side).folder.clone()),
-                    Some(name) if !self.panel(side).is_archive() => {
+                    Some(DropOnto::Folder(name)) if !self.panel(side).is_archive() => {
                         let candidate = self.panel(side).folder.join(name);
                         if candidate.is_dir() {
                             candidate

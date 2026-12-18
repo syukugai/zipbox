@@ -63,6 +63,14 @@ struct RowDrag {
     sender: ComponentSender<AppModel>,
 }
 
+/// What a dragged row was dropped onto: nothing special (the panel's
+/// current folder or open archive), a folder row, or an archive file row.
+#[derive(Debug, Clone)]
+pub enum DropOnto {
+    Folder(String),
+    Archive(PathBuf),
+}
+
 /// One dragged row: a real file, or an entry of an open archive.
 #[derive(Debug, Clone)]
 pub enum DropItem {
@@ -489,12 +497,12 @@ pub enum Msg {
     /// The Options dialog was applied (OK or Apply): the whole settings
     /// draft arrives at once.
     OptionsApplied(Box<dialogs::OptionsState>),
-    /// Rows dropped onto a panel; `folder` names a folder row when the
-    /// pointer landed on one.
+    /// Rows dropped onto a panel; `onto` names the folder or archive
+    /// row the pointer landed on, if any.
     Dropped {
         side: Side,
         items: Vec<DropItem>,
-        folder: Option<String>,
+        onto: Option<DropOnto>,
     },
     /// The progress window's Cancel button.
     CancelJob,

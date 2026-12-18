@@ -105,13 +105,14 @@ fn zip_spanned(path: &str) -> Option<VolumeSet> {
         return None;
     }
 
-    let mut existing = numbered(&dir, stem, ".z", 2);
+    let mut existing = numbered(&dir, &format!("{stem}.z"), "", 2);
+    // A lone .zip is an ordinary archive, not a spanned set.
+    if existing.is_empty() {
+        return None;
+    }
     let zip = path_in(&dir, format!("{stem}.zip"));
     if Path::new(&zip).is_file() {
         existing.push((u32::MAX, zip.clone()));
-    }
-    if existing.is_empty() {
-        return None;
     }
     existing.sort_by_key(|(n, _)| *n);
     let z_max = existing
@@ -180,7 +181,7 @@ fn rar_old(path: &str) -> Option<VolumeSet> {
         return None;
     }
 
-    let mut existing = numbered(&dir, stem, ".r", 2);
+    let mut existing = numbered(&dir, &format!("{stem}.r"), "", 2);
     let rar = path_in(&dir, format!("{stem}.rar"));
     if Path::new(&rar).is_file() {
         existing.push((u32::MAX, rar.clone()));
@@ -195,6 +196,10 @@ fn rar_old(path: &str) -> Option<VolumeSet> {
         .map(|(n, _)| *n)
         .max()
         .unwrap_or(0);
+    // A lone .rar is an ordinary archive, not an old-style volume set.
+    if r_max == 0 {
+        return None;
+    }
     let first = if Path::new(&rar).is_file() {
         rar.clone()
     } else {
@@ -319,6 +324,7 @@ mod tests {
         let set = resolve(&dir.0.join("a.zip").display().to_string());
         assert_eq!(set.first, z1);
         assert_eq!(set.scheme, Scheme::ZipSpanned);
+        assert_eq!(set.members.len(), 3);
         assert!(set.missing.is_empty());
     }
 
@@ -341,7 +347,17 @@ mod tests {
         let set = resolve(&dir.0.join("a.r01").display().to_string());
         assert_eq!(set.first, first);
         assert_eq!(set.scheme, Scheme::RarOld);
+        assert_eq!(set.members.len(), 3);
         assert!(set.missing.is_empty());
+    }
+
+    #[test]
+    fn a_plain_zip_or_rar_is_not_a_volume_set() {
+        let dir = TempDir::new("plain-archives");
+        let zip = dir.file("plain.zip");
+        let rar = dir.file("plain.rar");
+        assert_eq!(resolve(&zip).scheme, Scheme::Single);
+        assert_eq!(resolve(&rar).scheme, Scheme::Single);
     }
 
     #[test]
