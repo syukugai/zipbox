@@ -55,12 +55,14 @@ ZIPBOX_SKIP_BUILD=1 bash ci/gui-smoke.sh
 ```bash
 sudo apt-get install -y \
   xvfb dbus-x11 x11-utils ffmpeg \
-  python3-gi gir1.2-atspi-2.0 python3-pil \
+  python3-gi gir1.2-atspi-2.0 at-spi2-core python3-pil \
   gnome-keyring p7zip-full
 ```
 
 - 必须使用**系统 Python**（`/usr/bin/python3`）。pyenv / conda 的 Python
   通常没有 `gi` 和 `Atspi`。
+- `at-spi2-core` 提供 `org.a11y.Bus` 无障碍总线；缺少它时 AT-SPI 客户端
+  会直接 abort（退出码 133），脚本会在启动前给出明确提示。
 - `gnome-keyring` 不是必需的，但强烈建议安装。无头会话里
   `xdg-desktop-portal` 会等待 secret service 25 秒，导致窗口迟迟不出现；
   启动 keyring 后启动时间在 1 秒内。

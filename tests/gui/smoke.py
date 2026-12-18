@@ -10,7 +10,7 @@ Run it through ``ci/gui-smoke.sh``: the script needs a display (Xvfb is
 fine) and a D-Bus session, because that is where the accessibility bus
 lives.
 
-Requirements: python3-gi, gir1.2-atspi-2.0, ffmpeg (optional screenshot),
+Requirements: python3-gi, gir1.2-atspi-2.0, at-spi2-core, ffmpeg (optional screenshot),
 python3-pil (optional screenshot check), gnome-keyring (optional, avoids
 a 25 second portal timeout on a headless session).
 """

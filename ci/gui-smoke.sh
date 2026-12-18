@@ -4,7 +4,7 @@
 #   bash ci/gui-smoke.sh
 #   ZIPBOX_SKIP_BUILD=1 bash ci/gui-smoke.sh   # reuse target/release/zipbox
 #
-# Requirements: xvfb, dbus-x11, python3-gi, gir1.2-atspi-2.0, and
+# Requirements: xvfb, dbus-x11, python3-gi, gir1.2-atspi-2.0, at-spi2-core, and
 # optionally ffmpeg + python3-pil for the screenshot check and
 # gnome-keyring to avoid the portal's 25 second timeout.
 set -euo pipefail
@@ -36,6 +36,12 @@ done
 if ! "$PYTHON" -c 'import gi; gi.require_version("Atspi", "2.0"); from gi.repository import Atspi' 2>/dev/null; then
     echo "gui-smoke: $PYTHON cannot import Atspi" >&2
     echo "gui-smoke: install python3-gi and gir1.2-atspi-2.0" >&2
+    exit 2
+fi
+
+if [ ! -f /usr/share/dbus-1/services/org.a11y.Bus.service ] \
+    && [ ! -f /usr/local/share/dbus-1/services/org.a11y.Bus.service ]; then
+    echo "gui-smoke: org.a11y.Bus is missing (install at-spi2-core)" >&2
     exit 2
 fi
 

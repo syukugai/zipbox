@@ -26,6 +26,11 @@ done
     echo "gui-interactions: $PYTHON cannot import Atspi" >&2
     exit 2
 }
+if [ ! -f /usr/share/dbus-1/services/org.a11y.Bus.service ] \
+    && [ ! -f /usr/local/share/dbus-1/services/org.a11y.Bus.service ]; then
+    echo "gui-interactions: org.a11y.Bus is missing (install at-spi2-core)" >&2
+    exit 2
+fi
 
 exec xvfb-run -a -s "-screen 0 1280x800x24" \
     dbus-run-session -- "$PYTHON" "$ROOT/tests/gui/interactions.py" \

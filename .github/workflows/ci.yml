@@ -26,7 +26,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libgtk-4-dev gettext desktop-file-utils appstream \
             xvfb dbus-x11 x11-utils ffmpeg python3-gi \
-            gir1.2-atspi-2.0 gnome-keyring python3-pil p7zip-full
+            gir1.2-atspi-2.0 at-spi2-core gnome-keyring python3-pil p7zip-full
 
       - name: Checks, tests and release build
         run: bash ci/check.sh
