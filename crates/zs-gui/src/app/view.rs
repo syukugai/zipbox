@@ -1291,8 +1291,8 @@ pub(super) fn build(
     let progress_window = gtk4::Window::builder()
         .transient_for(root)
         .title(t("Working..."))
-        .default_width(480)
-        .resizable(false)
+        .default_width(520)
+        .default_height(300)
         .build();
     let progress_outer = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     progress_outer.set_margin_top(12);
@@ -1302,6 +1302,8 @@ pub(super) fn build(
 
     let progress_op = gtk4::Label::new(None);
     progress_op.set_xalign(0.0);
+    progress_op.set_hexpand(true);
+    progress_op.set_ellipsize(pango::EllipsizeMode::End);
     progress_outer.append(&progress_op);
 
     let progress_bar = gtk4::ProgressBar::new();
@@ -1364,6 +1366,8 @@ pub(super) fn build(
         });
     }
 
+    let progress_active = std::rc::Rc::new(std::cell::Cell::new(false));
+
     AppWidgets {
         left,
         right,
@@ -1394,8 +1398,11 @@ pub(super) fn build(
         progress_bar,
         progress_time,
         progress_log,
+        progress_log_text: String::new(),
         progress_queue,
         progress_pause,
+        progress_active,
+        progress_timer_armed: std::cell::Cell::new(false),
     }
 }
 

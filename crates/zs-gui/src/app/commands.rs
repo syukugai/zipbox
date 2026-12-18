@@ -2636,6 +2636,7 @@ impl Component for AppModel {
         widgets.status.set_text(&self.status);
         match &self.progress {
             Some((percent, file)) => {
+                widgets.progress_active.set(true);
                 widgets.progress.set_visible(true);
                 widgets
                     .progress
@@ -2645,7 +2646,6 @@ impl Component for AppModel {
                 // the file, and how long it has been running with an
                 // estimate of what is left.
                 let fraction = (*percent).clamp(0, 100) as f64 / 100.0;
-                widgets.progress_window.set_visible(true);
                 widgets.progress_op.set_text(&self.status);
                 widgets.progress_file.set_text(file);
                 widgets.progress_bar.set_fraction(fraction);
@@ -2658,7 +2658,29 @@ impl Component for AppModel {
                     .cloned()
                     .collect::<Vec<_>>()
                     .join("\n");
-                widgets.progress_log.buffer().set_text(&log);
+                if widgets.progress_log_text != log {
+                    widgets.progress_log_text.clear();
+                    widgets.progress_log_text.push_str(&log);
+                    widgets.progress_log.buffer().set_text(&log);
+                }
+                // Fast operations do not need a window flashing and
+                // disappearing; wait a moment before opening it and
+                // leave it alone if the job has finished by then or
+                // the user already closed it.
+                if !widgets.progress_window.is_visible()
+                    && !widgets.progress_timer_armed.replace(true)
+                {
+                    let window = widgets.progress_window.clone();
+                    let active = widgets.progress_active.clone();
+                    gtk4::glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(250),
+                        move || {
+                            if active.get() {
+                                window.set_visible(true);
+                            }
+                        },
+                    );
+                }
                 if self.queued.is_empty() {
                     widgets.progress_queue.set_visible(false);
                 } else {
@@ -2701,8 +2723,13 @@ impl Component for AppModel {
                 });
             }
             None => {
+                widgets.progress_active.set(false);
+                widgets.progress_timer_armed.set(false);
+                widgets.progress_log_text.clear();
                 widgets.progress.set_visible(false);
-                widgets.progress_window.set_visible(false);
+                if widgets.progress_window.is_visible() {
+                    widgets.progress_window.set_visible(false);
+                }
             }
         }
 

@@ -620,8 +620,12 @@ pub struct AppWidgets {
     progress_bar: gtk::ProgressBar,
     progress_time: gtk::Label,
     progress_log: gtk::TextView,
+    progress_log_text: String,
     progress_queue: gtk::Label,
     progress_pause: gtk::Button,
+    /// True while the running operation still owns the progress window.
+    progress_active: std::rc::Rc<std::cell::Cell<bool>>,
+    progress_timer_armed: std::cell::Cell<bool>,
 }
 
 pub struct AppModel {
