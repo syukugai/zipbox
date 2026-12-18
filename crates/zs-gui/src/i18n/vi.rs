@@ -8,6 +8,8 @@ pub static VI: &[(&str, &str)] = &[
     ("Recent Archives", "Tệp lưu trữ gần đây"),
     ("Welcome to zipbox", "Chào mừng bạn đến với zipbox"),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Mở tệp lưu trữ bằng Tệp > Mở... (Ctrl+O) hoặc kéo nó vào cửa sổ. F5 sao chép và F6 di chuyển sang bảng khác; Trợ giúp (F1) giải thích các phím tắt."),
+    ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Hộp cát snap không thể đọc đường dẫn này. Kết nối ổ đĩa ngoài bằng: sudo snap connect zipbox:removable-media"),
+    ("The snap sandbox only allows your home folder and connected external drives.", "Hộp cát snap chỉ cho phép thư mục cá nhân và ổ đĩa ngoài đã kết nối."),
     ("Send Feedback", "Gửi phản hồi"),
     ("Report a problem or suggest an improvement.", "Báo cáo sự cố hoặc đề xuất cải tiến."),
     ("Include this information when reporting an issue:", "Hãy đính kèm thông tin này khi báo cáo sự cố:"),

@@ -8,6 +8,8 @@ pub static KO: &[(&str, &str)] = &[
     ("Recent Archives", "최근 사용한 압축 파일"),
     ("Welcome to zipbox", "zipbox에 오신 것을 환영합니다"),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "파일 > 열기...(Ctrl+O)로 압축 파일을 열거나 창으로 끌어다 놓으세요. F5는 복사, F6은 다른 패널로 이동이며, F1 도움말에서 단축키를 설명합니다."),
+    ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap 샌드박스가 이 경로를 읽을 수 없습니다. 외부 드라이브를 연결하세요: sudo snap connect zipbox:removable-media"),
+    ("The snap sandbox only allows your home folder and connected external drives.", "Snap 샌드박스는 홈 폴더와 연결된 외부 드라이브만 허용합니다."),
     ("Send Feedback", "피드백 보내기"),
     ("Report a problem or suggest an improvement.", "문제를 보고하거나 개선을 제안하세요."),
     ("Include this information when reporting an issue:", "문제를 보고할 때 다음 정보를 포함해 주세요:"),

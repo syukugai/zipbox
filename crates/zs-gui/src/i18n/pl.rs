@@ -8,6 +8,8 @@ pub static PL: &[(&str, &str)] = &[
     ("Recent Archives", "Ostatnie archiwa"),
     ("Welcome to zipbox", "Witaj w zipbox"),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Otwórz archiwum przez Plik > Otwórz... (Ctrl+O) lub przeciągnij je do okna. F5 kopiuje, F6 przenosi do drugiego panelu; Pomoc (F1) opisuje skróty."),
+    ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Piaskownica snap nie może odczytać tej ścieżki. Podłącz dyski zewnętrzne poleceniem: sudo snap connect zipbox:removable-media"),
+    ("The snap sandbox only allows your home folder and connected external drives.", "Piaskownica snap zezwala tylko na folder domowy i podłączone dyski zewnętrzne."),
     ("Send Feedback", "Wyślij opinię"),
     ("Report a problem or suggest an improvement.", "Zgłoś problem lub zaproponuj ulepszenie."),
     ("Include this information when reporting an issue:", "Dołącz te informacje podczas zgłaszania problemu:"),

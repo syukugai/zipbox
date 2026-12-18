@@ -1982,8 +1982,16 @@ impl AppModel {
                     self.cancel = None;
                     sender.input(Msg::AskPassword(Box::new(request)));
                 } else {
-                    let message = tr_format("%1: %2", &[&context, &error.summary()]);
+                    let mut message = tr_format("%1: %2", &[&context, &error.summary()]);
+                    let sandbox_hint = sandbox_permission_hint(&context);
+                    if let Some(hint) = &sandbox_hint {
+                        message.push_str("\n\n");
+                        message.push_str(hint);
+                    }
                     self.set_status(&message);
+                    if sandbox_hint.is_some() && !extraction {
+                        dialogs::show_error_dialog(root, &message);
+                    }
                     if extraction {
                         self.extract_failures.push(message);
                         // Take the failed extraction off the slot: what
@@ -2134,6 +2142,36 @@ fn other(side: Side) -> Side {
     match side {
         Side::Left => Side::Right,
         Side::Right => Side::Left,
+    }
+}
+
+/// Turns a permission failure inside the snap sandbox into a message
+/// with the command or interface that fixes it.
+fn sandbox_permission_hint(context: &str) -> Option<String> {
+    std::env::var_os("SNAP")?;
+    let path = context.strip_prefix("cannot read ")?;
+    let path = Path::new(path.trim());
+    let denied = std::fs::read_dir(path)
+        .err()
+        .is_some_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied);
+    if !denied {
+        return None;
+    }
+    let text = path.to_string_lossy();
+    let external = text == "/media"
+        || text == "/mnt"
+        || text == "/run/media"
+        || text.starts_with("/media/")
+        || text.starts_with("/mnt/")
+        || text.starts_with("/run/media/");
+    if external {
+        Some(t(
+            "Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media",
+        ))
+    } else {
+        Some(t(
+            "The snap sandbox only allows your home folder and connected external drives.",
+        ))
     }
 }
 

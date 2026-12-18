@@ -8,6 +8,8 @@ pub static ZH_TW: &[(&str, &str)] = &[
     ("Recent Archives", "最近開啟的壓縮檔"),
     ("Welcome to zipbox", "歡迎使用 zipbox"),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "以「檔案 > 開啟...」(Ctrl+O) 開啟壓縮檔，或將其拖曳到視窗中。F5 複製、F6 移動到另一個面板；按 F1 查看說明中的快速鍵。"),
+    ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap 沙箱無法讀取此路徑。請先連接外接磁碟權限：sudo snap connect zipbox:removable-media"),
+    ("The snap sandbox only allows your home folder and connected external drives.", "Snap 沙箱只允許存取主目錄，以及連接 removable-media 後的外接磁碟。"),
     ("Send Feedback", "傳送意見回饋"),
     ("Report a problem or suggest an improvement.", "回報問題或提出改進建議。"),
     ("Include this information when reporting an issue:", "回報問題時請附上下列資訊："),
