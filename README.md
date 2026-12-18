@@ -28,7 +28,7 @@ compression engine is the official 7-Zip command line tool.
 - 明 / 暗主题切换（标题栏右侧按钮）
 - 界面语言：英语 / 德语 / 西班牙语 / 法语 / 意大利语 / 荷兰语 / 波兰语 / 葡萄牙语 / 芬兰语 / 瑞典语 / 越南语 / 俄语 / 日语 / 韩语 / 简体中文 / 繁体中文（香港、台湾），
   切换后程序自动重启生效
-- 在线更新：`帮助 > 检查更新...` 读取 Gitee 上的最新发行版，有新版时显示发行说明并可
+- 在线更新：`帮助 > 检查更新...` 同时查询 Gitee 与 GitHub 上的最新发行版（谁先应答用谁），有新版时显示发行说明并可
   下载安装（内置 HTTP 客户端，按发行版的 `SHA256SUMS` + Ed25519 签名校验；deb 经
   `pkexec apt-get` 安装，snap 走 App Center，Flatpak/AppImage 提示各自渠道；窗口在
   应用窗口内居中，`重新检查` 可原地再查一次）；启动时每天最多检查一次，可在
@@ -175,7 +175,7 @@ REPO=~/public_html/zipbox bash ci/deb-repo.sh
 `bash ci/sign.sh` 生成 `dist/SHA256SUMS.sig`；上传前用
 `bash ci/preflight-release.sh dist/release-<版本>` 确认签名和每个包的哈希，
 再把两者与 `.deb` / `.snap`
-一起上传到 Gitee 发行版；更新器会先验证 Ed25519 签名，再核对包的
+一起上传到 Gitee 与 GitHub 发行版；更新器同时查询两个镜像，先验证 Ed25519 签名，再核对包的
 SHA-256。没有任何签名表的发行版（旧版或被人删掉了附件）不会被自动安装，
 更新窗口只提供 Release Page；新发布必须带上 `SHA256SUMS` 和 `.sig`。
 签名私钥默认在 `~/.config/zipbox/release-signing/ed25519.pem`，务必离线
@@ -333,7 +333,8 @@ sudo sh /usr/lib/zipbox/refresh-file-managers.sh
   `ZS_LANG=zh_TW zipbox` 直接指定。
 - **想恢复默认设置**：删除 `~/.config/zipbox/` 即可。
 - **检查更新失败**：手动检查会把原因显示在更新窗口里；启动时的自动检查失败则静默跳过。
-  检查使用系统里的 `curl` 或 `wget`，它们都不在时无法联网。以 `.deb` 安装的副本会
+  检查使用内置 HTTP 客户端（支持 `HTTPS_PROXY` / `HTTP_PROXY`），同时查询 Gitee 与
+  GitHub，任一可达即可。以 `.deb` 安装的副本会
   用 `pkexec` 请求管理员密码、由 `apt-get` 安装；源码或其他方式安装的副本只下载
   安装包并用默认程序打开，需要自行安装；以 snap 安装的副本会打开应用中心，
   由应用中心更新。
@@ -371,6 +372,12 @@ GUI 冒烟单独跑 `bash ci/gui-smoke.sh`（Xvfb + AT-SPI + 截图），基准�
 
 程序崩溃时会把消息、位置和回溯追加到 `~/.cache/zipbox/crash.log`，
 可用 `ZS_CRASH_LOG` 改路径。
+
+## 反馈 / Feedback
+
+- 问题与建议：<https://gitee.com/syukugai/zipbox/issues>（国内）或 <https://github.com/syukugai/zipbox/issues>（海外）
+- 应用内：`帮助 > 发送反馈...` 会生成一份环境报告（版本/安装方式/架构/系统/桌面/7-Zip/日志路径），可一键复制后粘贴到 issue；窗口里同时提供 Gitee 与 GitHub 两个问题入口。
+- 也可直接邮件联系：<mailto:syukugai@hotmail.com>
 
 ## 许可 / License
 

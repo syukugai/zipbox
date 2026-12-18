@@ -4,6 +4,14 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
+    ("Send Feedback...", "피드백 보내기..."),
+    ("Send Feedback", "피드백 보내기"),
+    ("Report a problem or suggest an improvement.", "문제를 보고하거나 개선을 제안하세요."),
+    ("Include this information when reporting an issue:", "문제를 보고할 때 다음 정보를 포함해 주세요:"),
+    ("Copy Report", "보고서 복사"),
+    ("Open Issue Page", "이슈 페이지 열기"),
+    ("The report was copied to the clipboard.", "보고서가 클립보드에 복사되었습니다."),
+
     ("Ready", "준비 완료"),
     ("Up", "위로"),
     ("Home", "홈"),

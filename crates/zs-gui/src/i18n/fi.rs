@@ -4,6 +4,14 @@
 //! missing falls back to English.
 
 pub static FI: &[(&str, &str)] = &[
+    ("Send Feedback...", "Lähetä palautetta..."),
+    ("Send Feedback", "Lähetä palautetta"),
+    ("Report a problem or suggest an improvement.", "Ilmoita ongelmasta tai ehdota parannusta."),
+    ("Include this information when reporting an issue:", "Liitä nämä tiedot mukaan ongelmailmoitukseen:"),
+    ("Copy Report", "Kopioi raportti"),
+    ("Open Issue Page", "Avaa ongelmasivu"),
+    ("The report was copied to the clipboard.", "Raportti kopioitiin leikepöydälle."),
+
     ("Ready", "Valmis"),
     ("Up", "Ylös"),
     ("Home", "Kotikansio"),

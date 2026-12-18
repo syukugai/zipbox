@@ -76,6 +76,7 @@ pub enum Command {
     // Help
     Help,
     CheckUpdates,
+    Feedback,
     About,
     // Toolbar buttons (7zFM has no menu entries for these).
     Add,
@@ -150,6 +151,7 @@ impl Command {
                 | Command::Quit
                 | Command::Help
                 | Command::CheckUpdates
+                | Command::Feedback
                 | Command::About
                 | Command::Add
                 | Command::Extract
@@ -269,6 +271,7 @@ impl Command {
             Command::TempDir => "temp-dir",
             Command::Help => "help",
             Command::CheckUpdates => "check-updates",
+            Command::Feedback => "feedback",
             Command::About => "about",
             Command::Add => "add",
             Command::Extract => "extract",
@@ -383,6 +386,7 @@ pub const ACTIONS: &[(&str, Command)] = &[
     ("temp-dir", Command::TempDir),
     ("help", Command::Help),
     ("check-updates", Command::CheckUpdates),
+    ("feedback", Command::Feedback),
     ("about", Command::About),
     ("bookmark-0", Command::Bookmark(0)),
     ("bookmark-1", Command::Bookmark(1)),
@@ -875,6 +879,7 @@ pub fn menus() -> Menus {
     let help = gio::Menu::new();
     section(&help, &[item(&t("Contents..."), "help")]);
     section(&help, &[item(&t("Check for Updates..."), "check-updates")]);
+    section(&help, &[item(&t("Send Feedback..."), "feedback")]);
     section(
         &help,
         &[item(&format!("{}...", t("About zipbox")), "about")],

@@ -4,6 +4,14 @@
 //! missing falls back to English.
 
 pub static VI: &[(&str, &str)] = &[
+    ("Send Feedback...", "Gửi phản hồi..."),
+    ("Send Feedback", "Gửi phản hồi"),
+    ("Report a problem or suggest an improvement.", "Báo cáo sự cố hoặc đề xuất cải tiến."),
+    ("Include this information when reporting an issue:", "Hãy đính kèm thông tin này khi báo cáo sự cố:"),
+    ("Copy Report", "Sao chép báo cáo"),
+    ("Open Issue Page", "Mở trang sự cố"),
+    ("The report was copied to the clipboard.", "Báo cáo đã được sao chép vào bộ nhớ tạm."),
+
     ("Ready", "Sẵn sàng"),
     ("Up", "Lên"),
     ("Home", "Thư mục cá nhân"),

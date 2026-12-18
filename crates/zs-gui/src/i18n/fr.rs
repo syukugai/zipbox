@@ -4,6 +4,14 @@
 //! missing falls back to English.
 
 pub static FR: &[(&str, &str)] = &[
+    ("Send Feedback...", "Envoyer un retour…"),
+    ("Send Feedback", "Envoyer un retour"),
+    ("Report a problem or suggest an improvement.", "Signalez un problème ou suggérez une amélioration."),
+    ("Include this information when reporting an issue:", "Incluez ces informations lorsque vous signalez un problème :"),
+    ("Copy Report", "Copier le rapport"),
+    ("Open Issue Page", "Ouvrir la page des problèmes"),
+    ("The report was copied to the clipboard.", "Le rapport a été copié dans le presse-papiers."),
+
     ("Ready", "Prêt"),
     ("Up", "Monter"),
     ("Home", "Dossier personnel"),

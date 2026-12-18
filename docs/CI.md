@@ -128,7 +128,7 @@ bash ci/preflight-release.sh  # 上传前：验签 + 核对每个包的哈希
 ```
 
 把 `SHA256SUMS`、`SHA256SUMS.sig` 和 `.deb` / `.snap` / `.AppImage` /
-`.flatpak` 一起上传到 Gitee 发行版。更新器先验证 `SHA256SUMS` 的 Ed25519 签名，
+`.flatpak` 一起上传到 Gitee 与 GitHub 发行版。更新器同时查询两个镜像，先验证 `SHA256SUMS` 的 Ed25519 签名，
 再按资产名找到对应哈希，下载后比较 SHA-256，不一致就拒绝安装。
 
 私钥默认在 `~/.config/zipbox/release-signing/ed25519.pem`，用
@@ -145,7 +145,7 @@ bash ci/preflight-release.sh  # 上传前：验签 + 核对每个包的哈希
 bash ci/update-e2e.sh
 ```
 
-对线上 Gitee 发行版跑完整链路：读取 API → 下载 `SHA256SUMS` 与
+对线上发行版（Gitee / GitHub 任一镜像）跑完整链路：读取 API → 下载 `SHA256SUMS` 与
 `SHA256SUMS.sig` → 用内嵌公钥验签 → 下载本机 `.deb` 并核对 SHA-256 →
 用 `dpkg-deb` 读包名、版本和架构。需要网络，不进普通 CI，发布前手工跑。
 

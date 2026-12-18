@@ -1,8 +1,9 @@
 //! Checking for, downloading and installing a newer release.
 //!
-//! The releases live on Gitee.  The newest one is read from the public
-//! API with the built-in Rust HTTP client, so a machine without `curl`
-//! or `wget` can still check and download.  When the release publishes a
+//! The releases live on Gitee and GitHub.  The newest one is read from
+//! whichever public API answers first, with the built-in Rust HTTP
+//! client, so a machine without `curl` or `wget` can still check and
+//! download.  When the release publishes a
 //! `SHA256SUMS` asset, the downloaded package is hashed and compared;
 //! it is then checked with `dpkg-deb` and handed to `pkexec apt-get`,
 //! which asks for the administrator password in its own dialog.  Copies
@@ -27,16 +28,39 @@ use sha2::{Digest, Sha256};
 
 use crate::i18n::{current, format as tr_format, t, Language};
 
-/// The public API entry of the newest release.
-pub const API: &str = "https://gitee.com/api/v5/repos/syukugai/zipbox/releases/latest";
+/// One place that publishes the releases: its API, project page and
+/// issue tracker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mirror {
+    pub name: &'static str,
+    pub api: &'static str,
+    pub project: &'static str,
+    pub issues: &'static str,
+}
+
+/// Gitee is fast in China, GitHub almost everywhere else.  The update
+/// check asks both at once and keeps the first answer.  Every package is
+/// checked against the signed `SHA256SUMS`, so either mirror is equally
+/// safe.
+pub const MIRRORS: &[Mirror] = &[
+    Mirror {
+        name: "Gitee",
+        api: "https://gitee.com/api/v5/repos/syukugai/zipbox/releases/latest",
+        project: "https://gitee.com/syukugai/zipbox",
+        issues: "https://gitee.com/syukugai/zipbox/issues",
+    },
+    Mirror {
+        name: "GitHub",
+        api: "https://api.github.com/repos/syukugai/zipbox/releases/latest",
+        project: "https://github.com/syukugai/zipbox",
+        issues: "https://github.com/syukugai/zipbox/issues",
+    },
+];
 
 /// Ed25519 public keys that may sign `SHA256SUMS`.  More than one is
 /// kept so a key can be rotated: the new release is signed with the old
 /// key and carries the next public key in its binary.
 const RELEASE_KEYS: &[&str] = &["7772e5d526098e645a149eabb4559cada33c1f4f8ba52404ad489bbbf5f21aac"];
-
-/// The project page; the releases hang off it.
-pub const PROJECT: &str = "https://gitee.com/syukugai/zipbox";
 
 /// How long an automatic check waits before asking again.
 pub const CHECK_INTERVAL: u64 = 24 * 60 * 60;
@@ -75,11 +99,13 @@ pub struct Release {
     pub name: String,
     pub notes: String,
     pub page: String,
+    /// The project page the release came from.
+    pub project: String,
     pub assets: Vec<Asset>,
 }
 
 impl Release {
-    fn from_json(root: &Json) -> Option<Release> {
+    fn from_json(root: &Json, project: &str) -> Option<Release> {
         let tag = root.field("tag_name")?.text()?.to_string();
         let version = tag.trim_start_matches(['v', 'V']).to_string();
         if version.is_empty() {
@@ -98,7 +124,7 @@ impl Release {
             .unwrap_or_default()
             .replace("\r\n", "\n")
             .replace('\r', "\n");
-        let page = format!("{}/releases/tag/{}", PROJECT, tag);
+        let page = format!("{project}/releases/tag/{tag}");
         let assets = root
             .field("assets")
             .and_then(Json::list)
@@ -120,6 +146,7 @@ impl Release {
             name,
             notes,
             page,
+            project: project.to_string(),
             assets,
         })
     }
@@ -192,19 +219,71 @@ fn version_parts(text: &str) -> (Vec<u64>, bool) {
 // the network
 // ---------------------------------------------------------------------------
 
-/// The API address, with a test hook: `ZIPBOX_UPDATE_API` points the
-/// check at a local server instead.
-fn api_url() -> String {
-    std::env::var("ZIPBOX_UPDATE_API").unwrap_or_else(|_| API.to_string())
+/// The API addresses to ask, with a test hook: `ZIPBOX_UPDATE_API`
+/// points the check at a local server instead of the mirrors.
+fn api_sources() -> Vec<(String, &'static str)> {
+    if let Ok(url) = std::env::var("ZIPBOX_UPDATE_API") {
+        if !url.trim().is_empty() {
+            return vec![(url, default_project())];
+        }
+    }
+    MIRRORS
+        .iter()
+        .map(|mirror| (mirror.api.to_string(), mirror.project))
+        .collect()
 }
 
-/// Reads the newest release from Gitee.
-pub fn fetch_release() -> Result<Release, String> {
-    let body = http_get(&api_url())?;
+/// The project page offered before the check has answered: Gitee for
+/// Chinese interfaces, GitHub for everyone else.
+fn default_project() -> &'static str {
+    if matches!(current(), Language::ZhCn | Language::ZhHk | Language::ZhTw) {
+        MIRRORS[0].project
+    } else {
+        MIRRORS[1].project
+    }
+}
+
+/// Reads the newest release from one mirror.
+fn fetch_from(api: &str, project: &str) -> Result<Release, String> {
+    let body = http_get(api)?;
     let json = parse_json(&body)
         .ok_or_else(|| t("The update server sent an unexpected answer").to_string())?;
-    Release::from_json(&json)
+    Release::from_json(&json, project)
         .ok_or_else(|| t("The update server sent an unexpected answer").to_string())
+}
+
+/// Reads the newest release from whichever mirror answers first.
+pub fn fetch_release() -> Result<Release, String> {
+    ask_mirrors(api_sources(), fetch_from)
+}
+
+/// Asks every mirror at once and keeps the first successful answer.
+fn ask_mirrors<F>(sources: Vec<(String, &'static str)>, fetch: F) -> Result<Release, String>
+where
+    F: Fn(&str, &str) -> Result<Release, String> + Send + Sync + 'static,
+{
+    if sources.len() == 1 {
+        let (api, project) = &sources[0];
+        return fetch(api, project);
+    }
+    let fetch = std::sync::Arc::new(fetch);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    for (api, project) in sources {
+        let sender = sender.clone();
+        let fetch = fetch.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(fetch(&api, project));
+        });
+    }
+    drop(sender);
+    let mut last_error = None;
+    for result in receiver {
+        match result {
+            Ok(release) => return Ok(release),
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| t("The update server sent an unexpected answer").to_string()))
 }
 
 /// The HTTP client used for the API and the package files.
@@ -450,6 +529,12 @@ fn in_appimage() -> bool {
     std::env::var_os("APPIMAGE").is_some()
 }
 
+/// Opens a URL in the default browser.
+fn open_url(url: &str) {
+    let launcher = gtk::UriLauncher::new(url);
+    launcher.launch(None::<&gtk::Window>, None::<&gtk::gio::Cancellable>, |_| {});
+}
+
 /// Opens the page of the snap in the App Center.
 ///
 /// The store handles `snap://<name>`; a machine without it gets the web
@@ -461,8 +546,7 @@ fn open_app_center() {
         None::<&gtk::gio::Cancellable>,
         |result| {
             if result.is_err() {
-                let web = gtk::UriLauncher::new("https://snapcraft.io/zipbox");
-                web.launch(None::<&gtk::Window>, None::<&gtk::gio::Cancellable>, |_| {});
+                open_url("https://snapcraft.io/zipbox");
             }
         },
     );
@@ -480,6 +564,190 @@ fn installed_by_package_manager() -> bool {
         .output()
         .map(|output| output.status.success())
         .unwrap_or(false)
+}
+
+/// How this copy was installed, for bug reports.
+pub(crate) fn install_kind() -> String {
+    if in_snap() {
+        return "snap".to_string();
+    }
+    if in_flatpak() {
+        return "flatpak".to_string();
+    }
+    if in_appimage() {
+        return "AppImage".to_string();
+    }
+    if installed_by_package_manager() {
+        return "deb/package".to_string();
+    }
+    "other".to_string()
+}
+
+fn desktop_name() -> String {
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .or_else(|_| std::env::var("DESKTOP_SESSION"))
+        .unwrap_or_else(|_| "unknown".to_string())
+}
+
+fn distro_name() -> String {
+    if let Ok(text) = std::fs::read_to_string("/etc/os-release") {
+        for line in text.lines() {
+            if let Some(value) = line.strip_prefix("PRETTY_NAME=") {
+                return value.trim_matches('"').to_string();
+            }
+        }
+    }
+    "Linux".to_string()
+}
+
+fn engine_version_line() -> String {
+    match zs_engine::job::Engine::detect() {
+        Ok(engine) => {
+            let version = engine.version().unwrap_or_else(|_| "unknown".to_string());
+            format!("{} ({})", engine.path().display(), version)
+        }
+        Err(_) => "not found".to_string(),
+    }
+}
+
+/// A copy-pasteable report for issue trackers.
+pub(crate) fn feedback_report() -> String {
+    let crash_log = crate::diagnostics::crash_log_path();
+    let menu_log = std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))
+        .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
+        .join("zipbox")
+        .join("menu.log");
+    format!(
+        "zipbox {version}\ninstall: {install}\narch: {arch}\ndistro: {distro}\ndesktop: {desktop}\n7-Zip: {engine}\ncrash log: {crash}\nmenu log: {menu}\n",
+        version = env!("CARGO_PKG_VERSION"),
+        install = install_kind(),
+        arch = std::env::consts::ARCH,
+        distro = distro_name(),
+        desktop = desktop_name(),
+        engine = engine_version_line(),
+        crash = crash_log.display(),
+        menu = menu_log.display(),
+    )
+}
+
+/// Shows the feedback window: environment report + copy + open issue page.
+pub(crate) fn show_feedback(parent: &gtk::ApplicationWindow) {
+    let window = gtk::Window::builder()
+        .transient_for(parent)
+        .title(t("Send Feedback"))
+        .default_width(620)
+        .default_height(360)
+        .modal(true)
+        .build();
+
+    let outer = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let heading = gtk::Label::new(None);
+    heading.set_markup(&format!(
+        "<big><b>{}</b></big>",
+        gtk::glib::markup_escape_text(&t("Send Feedback"))
+    ));
+    heading.set_xalign(0.0);
+    outer.append(&heading);
+
+    let hint = gtk::Label::new(Some(&t("Report a problem or suggest an improvement.")));
+    hint.set_xalign(0.0);
+    hint.set_wrap(true);
+    outer.append(&hint);
+
+    let info_label = gtk::Label::new(Some(&t(
+        "Include this information when reporting an issue:",
+    )));
+    info_label.set_xalign(0.0);
+    info_label.add_css_class("dim-label");
+    outer.append(&info_label);
+
+    let report = feedback_report();
+    let buffer = gtk::TextBuffer::builder().text(&report).build();
+    let view = gtk::TextView::builder()
+        .buffer(&buffer)
+        .editable(false)
+        .monospace(true)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .left_margin(8)
+        .right_margin(8)
+        .top_margin(8)
+        .bottom_margin(8)
+        .build();
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .vexpand(true)
+        .child(&view)
+        .build();
+    outer.append(&scroll);
+
+    let status = gtk::Label::new(None);
+    status.set_xalign(0.0);
+    status.add_css_class("dim-label");
+    outer.append(&status);
+
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    buttons.set_halign(gtk::Align::End);
+    let copy = gtk::Button::with_label(&t("Copy Report"));
+    let gitee = gtk::Button::with_label("Gitee Issues");
+    gitee.set_tooltip_text(Some(&t("Open Issue Page")));
+    let github = gtk::Button::with_label("GitHub Issues");
+    github.set_tooltip_text(Some(&t("Open Issue Page")));
+    let close = gtk::Button::with_label(&t("Close"));
+    close.add_css_class("suggested-action");
+    buttons.append(&copy);
+    buttons.append(&gitee);
+    buttons.append(&github);
+    buttons.append(&close);
+    outer.append(&buttons);
+
+    {
+        let status = status.clone();
+        let report = report.clone();
+        copy.connect_clicked(move |_| {
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(&report);
+                status.set_text(&t("The report was copied to the clipboard."));
+            }
+        });
+    }
+    {
+        gitee.connect_clicked(move |_| {
+            open_url(MIRRORS[0].issues);
+        });
+    }
+    {
+        github.connect_clicked(move |_| {
+            open_url(MIRRORS[1].issues);
+        });
+    }
+    {
+        let window = window.clone();
+        close.connect_clicked(move |_| window.close());
+    }
+
+    window.set_child(Some(&outer));
+    window.set_default_widget(Some(&copy));
+
+    let keys = gtk::EventControllerKey::new();
+    let window_clone = window.clone();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gtk::gdk::Key::Escape {
+            window_clone.close();
+            gtk::glib::Propagation::Stop
+        } else {
+            gtk::glib::Propagation::Proceed
+        }
+    });
+    window.add_controller(keys);
+    window.present();
 }
 
 enum Pkexec {
@@ -907,7 +1175,7 @@ fn show_newest(widgets: &Rc<Widgets>, release: &Release) {
     show_notes(widgets, release);
     widgets
         .release_page
-        .set_uri(&format!("{}/releases", PROJECT));
+        .set_uri(&format!("{}/releases", release.project));
     widgets.install.set_visible(false);
     widgets.open.set_visible(false);
     widgets.restart.set_visible(false);
@@ -1178,8 +1446,10 @@ fn build(parent: &gtk::ApplicationWindow) -> Rc<Widgets> {
 
     let check_again = gtk::Button::with_label(&t("Check Again"));
 
-    let release_page =
-        gtk::LinkButton::with_label(&format!("{}/releases", PROJECT), &t("Release Page"));
+    let release_page = gtk::LinkButton::with_label(
+        &format!("{}/releases", default_project()),
+        &t("Release Page"),
+    );
 
     let close = gtk::Button::with_label(&t("Close"));
 
@@ -1574,7 +1844,7 @@ mod tests {
 
     #[test]
     fn reads_the_release() {
-        let release = Release::from_json(&parse_json(SAMPLE).unwrap()).unwrap();
+        let release = Release::from_json(&parse_json(SAMPLE).unwrap(), MIRRORS[0].project).unwrap();
         assert_eq!(release.version, "2.1.0");
         assert_eq!(release.tag, "v2.1.0");
         assert_eq!(release.name, "zipbox 2.1.0");
@@ -1589,13 +1859,63 @@ mod tests {
     #[test]
     fn notes_use_unix_line_endings() {
         let json = r#"{"tag_name": "v2.2.0", "body": "One\r\nTwo\rThree"}"#;
-        let release = Release::from_json(&parse_json(json).unwrap()).unwrap();
+        let release = Release::from_json(&parse_json(json).unwrap(), MIRRORS[0].project).unwrap();
         assert_eq!(release.notes, "One\nTwo\nThree");
     }
 
     #[test]
+    fn the_page_follows_the_mirror() {
+        let release = Release::from_json(&parse_json(SAMPLE).unwrap(), MIRRORS[1].project).unwrap();
+        assert_eq!(
+            release.page,
+            "https://github.com/syukugai/zipbox/releases/tag/v2.1.0"
+        );
+        assert_eq!(release.project, "https://github.com/syukugai/zipbox");
+    }
+
+    #[test]
+    fn update_check_knows_both_mirrors() {
+        assert_eq!(MIRRORS.len(), 2);
+        assert!(MIRRORS[0].api.contains("gitee.com"));
+        assert!(MIRRORS[1].api.contains("github.com"));
+        for mirror in MIRRORS {
+            assert!(mirror.project.starts_with("https://"));
+            assert_eq!(mirror.issues, format!("{}/issues", mirror.project));
+        }
+    }
+
+    #[test]
+    fn a_failed_mirror_does_not_stop_the_check() {
+        let sources = vec![
+            ("https://example.test/fail".to_string(), MIRRORS[0].project),
+            ("https://example.test/ok".to_string(), MIRRORS[1].project),
+        ];
+        let answer = ask_mirrors(sources, |api, project| {
+            if api.ends_with("/ok") {
+                Release::from_json(&parse_json(SAMPLE).unwrap(), project)
+                    .ok_or_else(|| "unexpected answer".to_string())
+            } else {
+                Err("offline".to_string())
+            }
+        })
+        .unwrap();
+        assert_eq!(answer.version, "2.1.0");
+        assert_eq!(answer.project, "https://github.com/syukugai/zipbox");
+    }
+
+    #[test]
+    fn every_failed_mirror_is_reported() {
+        let sources = vec![
+            ("https://example.test/a".to_string(), MIRRORS[0].project),
+            ("https://example.test/b".to_string(), MIRRORS[1].project),
+        ];
+        let error = ask_mirrors(sources, |_, _| Err("offline".to_string())).unwrap_err();
+        assert!(error.contains("offline"));
+    }
+
+    #[test]
     fn picks_the_package_of_the_machine() {
-        let release = Release::from_json(&parse_json(SAMPLE).unwrap()).unwrap();
+        let release = Release::from_json(&parse_json(SAMPLE).unwrap(), MIRRORS[0].project).unwrap();
         let asset = release.package_for("amd64").unwrap();
         assert_eq!(asset.name, "zipbox_2.1.0-1_amd64.deb");
         assert!(release.package_for("arm64").is_none());
@@ -2043,7 +2363,7 @@ mod tests {
         }
     }
 
-    /// The real chain, against the live Gitee release.  Run with:
+    /// The real chain, against the live release.  Run with:
     ///
     /// ```text
     /// bash ci/update-e2e.sh
@@ -2051,7 +2371,7 @@ mod tests {
     #[test]
     #[ignore = "network: contacts the live Gitee release"]
     fn live_release_chain_verifies() {
-        let release = fetch_release().expect("the Gitee release API must answer");
+        let release = fetch_release().expect("the release API must answer");
         assert!(
             is_newer(&release.version, "0.0.0"),
             "the API returned no usable version: {release:?}"

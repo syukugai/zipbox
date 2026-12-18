@@ -4,6 +4,14 @@
 //! and the terminology of the Taiwanese interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_TW: &[(&str, &str)] = &[
+    ("Send Feedback...", "傳送意見回饋..."),
+    ("Send Feedback", "傳送意見回饋"),
+    ("Report a problem or suggest an improvement.", "回報問題或提出改進建議。"),
+    ("Include this information when reporting an issue:", "回報問題時請附上下列資訊："),
+    ("Copy Report", "複製報告"),
+    ("Open Issue Page", "開啟問題頁面"),
+    ("The report was copied to the clipboard.", "報告已複製到剪貼簿。"),
+
     ("Ready", "就緒"),
     ("Up", "上級"),
     ("Home", "主目錄"),

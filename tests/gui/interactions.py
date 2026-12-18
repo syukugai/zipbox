@@ -630,6 +630,52 @@ def file_manager_case(binary: Path, home: Path, seven: str) -> list[str]:
     return errors
 
 
+def feedback_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Help ▸ Send Feedback shows the report and copies it."""
+    process, log = launch(binary, None, home, seven)
+    errors = []
+    try:
+        if wait_frame("zipbox") is None:
+            return ["feedback: no main window"]
+        time.sleep(1.0)
+        activate(process, "feedback")
+        dialog = wait_frame("Send Feedback", 20)
+        if dialog is None:
+            return ["feedback: Send Feedback did not open"]
+        labels_text = "\n".join(labels(dialog))
+        for needle in [
+            "Report a problem or suggest an improvement.",
+            "Include this information when reporting an issue:",
+        ]:
+            if needle not in labels_text:
+                errors.append(f"feedback: missing text {needle!r}")
+        copy = find_nodes(
+            dialog,
+            lambda node: node.get_role_name() == "push button"
+            and (node.get_name() or "") == "Copy Report",
+        )
+        if not copy:
+            errors.append("feedback: no Copy Report button")
+        else:
+            copy[0].do_action(0)
+            if not wait_label(
+                "Send Feedback",
+                "The report was copied to the clipboard.",
+                10,
+            ):
+                errors.append("feedback: copying the report gave no confirmation")
+        for name in ("Gitee Issues", "GitHub Issues"):
+            if not find_nodes(
+                dialog,
+                lambda node, name=name: node.get_role_name() == "push button"
+                and (node.get_name() or "") == name,
+            ):
+                errors.append(f"feedback: no {name} button")
+    finally:
+        stop(process, log)
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -659,6 +705,7 @@ def main() -> int:
             ("cut", cut_case),
             ("queue", queue_case),
             ("file-manager", file_manager_case),
+            ("feedback", feedback_case),
         ]:
             home = base / f"{name}-home"
             home.mkdir()
@@ -671,7 +718,10 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    print("PASS: password, missing-volume, archive cut, task queue and file manager menus")
+    print(
+        "PASS: password, missing-volume, archive cut, task queue, "
+        "file manager menus and feedback"
+    )
     return 0
 
 

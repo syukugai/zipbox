@@ -549,12 +549,14 @@ pub fn show_about(parent: &gtk::ApplicationWindow) {
         outer.append(&label);
     }
 
-    let home = gtk::LinkButton::with_label(
+    for page in [
         "https://gitee.com/syukugai/zipbox",
-        "https://gitee.com/syukugai/zipbox",
-    );
-    home.set_halign(gtk::Align::Start);
-    outer.append(&home);
+        "https://github.com/syukugai/zipbox",
+    ] {
+        let home = gtk::LinkButton::with_label(page, page);
+        home.set_halign(gtk::Align::Start);
+        outer.append(&home);
+    }
 
     let contact = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let contact_label = gtk::Label::new(Some(&t("Contact:")));

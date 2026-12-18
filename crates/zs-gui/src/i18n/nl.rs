@@ -4,6 +4,14 @@
 //! missing falls back to English.
 
 pub static NL: &[(&str, &str)] = &[
+    ("Send Feedback...", "Feedback verzenden..."),
+    ("Send Feedback", "Feedback verzenden"),
+    ("Report a problem or suggest an improvement.", "Meld een probleem of stel een verbetering voor."),
+    ("Include this information when reporting an issue:", "Voeg deze informatie toe bij het melden van een probleem:"),
+    ("Copy Report", "Rapport kopiëren"),
+    ("Open Issue Page", "Probleempagina openen"),
+    ("The report was copied to the clipboard.", "Het rapport is naar het klembord gekopieerd."),
+
     ("Ready", "Gereed"),
     ("Up", "Omhoog"),
     ("Home", "Thuis"),

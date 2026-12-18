@@ -4,6 +4,14 @@
 //! missing falls back to English.
 
 pub static JA: &[(&str, &str)] = &[
+    ("Send Feedback...", "フィードバックを送信..."),
+    ("Send Feedback", "フィードバックを送信"),
+    ("Report a problem or suggest an improvement.", "問題を報告したり、改善を提案してください。"),
+    ("Include this information when reporting an issue:", "問題を報告する際は次の情報を含めてください："),
+    ("Copy Report", "レポートをコピー"),
+    ("Open Issue Page", "問題ページを開く"),
+    ("The report was copied to the clipboard.", "レポートをクリップボードにコピーしました。"),
+
     ("Ready", "準備完了"),
     ("Up", "上へ"),
     ("Home", "ホーム"),

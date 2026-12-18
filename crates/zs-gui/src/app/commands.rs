@@ -675,6 +675,7 @@ impl Component for AppModel {
                 Command::Theme => sender.input(Msg::ToggleTheme),
                 Command::Help => crate::help::show_help(root),
                 Command::CheckUpdates => crate::update::check(root),
+                Command::Feedback => crate::update::show_feedback(root),
                 Command::About => crate::help::show_about(root),
                 Command::History => {
                     let entries = self.history.clone();

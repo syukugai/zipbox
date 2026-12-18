@@ -4,6 +4,14 @@
 //! missing falls back to English.
 
 pub static SV: &[(&str, &str)] = &[
+    ("Send Feedback...", "Skicka feedback..."),
+    ("Send Feedback", "Skicka feedback"),
+    ("Report a problem or suggest an improvement.", "Rapportera ett problem eller föreslå en förbättring."),
+    ("Include this information when reporting an issue:", "Inkludera denna information när du rapporterar ett problem:"),
+    ("Copy Report", "Kopiera rapport"),
+    ("Open Issue Page", "Öppna ärendesida"),
+    ("The report was copied to the clipboard.", "Rapporten kopierades till urklipp."),
+
     ("Ready", "Klar"),
     ("Up", "Upp"),
     ("Home", "Personlig mapp"),

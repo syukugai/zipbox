@@ -211,6 +211,14 @@ impl Language {
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
+    ("Send Feedback...", "发送反馈..."),
+    ("Send Feedback", "发送反馈"),
+    ("Report a problem or suggest an improvement.", "报告问题或提出改进建议。"),
+    ("Include this information when reporting an issue:", "反馈问题时请附上以下信息："),
+    ("Copy Report", "复制报告"),
+    ("Open Issue Page", "打开问题页面"),
+    ("The report was copied to the clipboard.", "报告已复制到剪贴板。"),
+
     ("Ready", "就绪"),
     ("Up", "上级"),
     ("Home", "主目录"),
