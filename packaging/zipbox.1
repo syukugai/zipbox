@@ -31,8 +31,8 @@ With an action it runs without a window, reports on the terminal and
 sets the exit code, which is what the Nautilus and Dolphin menus use.
 .SH UPDATES
 .I Help > Check for Updates...
-reads the newest release from the project page on Gitee (the public
-API at gitee.com).  When it is newer than the running program, the
+reads the newest release from Gitee and GitHub in parallel and uses
+whichever mirror answers first.  When it is newer than the running program, the
 window shows its release notes and offers the package.  A copy
 installed from the Debian package downloads it, asks for the
 administrator password through

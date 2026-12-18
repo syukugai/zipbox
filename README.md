@@ -15,6 +15,7 @@ compression engine is the official 7-Zip command line tool.
 **文件管理**
 
 - 双面板（`F9` 切换），每面板独立的视图、排序、路径与历史；`Tab` 在面板间切换焦点
+- `File > Open...`（`Ctrl+O`）文件选择器打开压缩包，`File > Recent Archives` 记住最近 10 个压缩包；首次启动显示欢迎引导页
 - 路径栏：前进 / 后退历史、已挂载驱动器下拉、可直接输入路径
 - 视图：大图标 / 小图标 / 列表 / 详细信息，每个面板状态栏右端一键切换
 - 排序：名称 / 类型 / 日期 / 大小 / 不排序，时间戳五档精度并可切换 UTC
@@ -52,8 +53,9 @@ compression engine is the official 7-Zip command line tool.
 - 在压缩包内编辑：删除条目、`F2` 重命名、`F7` 新建文件夹；拖入或复制文件即加入压缩包
 - 测试压缩包；分割文件…（`.001`、`.002`…）与合并文件…（缺卷会提示）
 - 符号链接 / 硬链接创建
-- 拖放：拖出（压缩包内的条目先解到临时目录，再交给目标程序）、拖入（复制到文件夹
-  或加入打开的压缩包）
+- 拖放：拖出（压缩包内的条目先解到临时目录，再交给目标程序）、拖入（复制到文件夹、
+  拖到文件夹图标进入该文件夹、拖到压缩包图标或打开的压缩包面板则加入压缩包）；
+  压缩包内条目可拖到文件夹解压或拖到另一个压缩包追加
 
 **引擎与集成**
 
@@ -75,6 +77,7 @@ compression engine is the official 7-Zip command line tool.
 | 键 | 功能 | 键 | 功能 |
 |---|---|---|---|
 | `Enter` / 双击 | 打开光标项（文件夹 / 压缩包 / 文件） | `F2` | 重命名 |
+| `Ctrl+O` | 打开压缩包... | `Ctrl+W` | 关闭窗口 |
 | `Ctrl+PgDn` | 打开压缩包内的文件夹 | `F3` | 查看 |
 | `退格` / `Ctrl+PgUp` | 上一级 / 退出压缩包 | `F4` | 编辑（`Shift+F4` 新建文件） |
 | `Tab` | 焦点移到另一个面板 | `F5` / `F6` | 复制到… / 移动到… |
@@ -88,9 +91,9 @@ compression engine is the official 7-Zip command line tool.
 | `Ctrl+1`…`Ctrl+4` | 大图标 / 小图标 / 列表 / 详细信息 | `Alt+Num+` / `Alt+Num-` | 按类型选择 / 取消 |
 | `Ctrl+F3`…`Ctrl+F7` | 按名称 / 类型 / 日期 / 大小排序 / 不排序 | `Ctrl+H` | 显示隐藏文件 |
 | `Ctrl+R` | 刷新 | `F1` | 帮助 |
+| `Alt+F` `E` `V` `A` `T` `H` | 打开 文件 / 编辑 / 查看 / 收藏夹 / 工具 / 帮助 菜单 | `Ctrl+W` | 关闭窗口 |
 
 `Shift+Delete` 或 `Shift` + 工具栏删除按钮彻底删除文件，删除前会弹出确认对话框；删除压缩包内的条目同样会先确认。
-| `Alt+F` `E` `V` `A` `T` `H` | 打开 文件 / 编辑 / 查看 / 收藏夹 / 工具 / 帮助 菜单 | `Ctrl+W` | 关闭窗口 |
 
 程序内 `F1` 打开的帮助窗口里有同样的表格和更详细的说明（随界面语言显示）。
 
@@ -216,7 +219,7 @@ snap 版运行在**严格沙箱**里，和 `.deb` 版的差别：
 | 项目 | snap 版 |
 |---|---|
 | 可访问范围 | 家目录；外接盘需 `sudo snap connect zipbox:removable-media`。`/usr`、`/etc` 等系统目录不可读 |
-| 右键菜单 | 用户级 Nautilus / Dolphin 菜单：先 `sudo snap connect zipbox:dot-local-share-file-managers`，再在 设置 ▸ 文件管理器 安装；系统级菜单仍需 `.deb`（设置页也有 Release Page 链接） |
+| 右键菜单 | 用户级 Nautilus / Dolphin 菜单：先 `sudo snap connect zipbox:dot-local-share-file-managers`，再在 设置 ▸ 文件管理器 安装并重启文件管理器；系统级菜单仍需 `.deb`（设置页也有 Release Page 链接） |
 | 命令行 | 内置的 7-Zip 命令也可用 `7zz` 调用（受沙箱限制） |
 | 更新 | 由应用中心安装新版本；更新窗口里是“打开应用中心”按钮 |
 | 设置与收藏 | `~/snap/zipbox/current/.config/zipbox/` |

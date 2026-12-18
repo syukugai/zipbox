@@ -167,6 +167,10 @@ fn quick_start() -> Page {
         "Type a path and press Enter to go there. Ctrl+L puts the cursor into the \
          active path bar, Alt+F1 and Alt+F2 into the left and the right one.",
     );
+    page.bullet(
+        "File > Open... (Ctrl+O) opens an archive with a file dialog; File > Recent \
+         Archives lists the last ten archives you opened.",
+    );
 
     page.heading("Two panels");
     page.bullet(
@@ -177,6 +181,11 @@ fn quick_start() -> Page {
          Alt+Right open the item under the cursor there, a folder or an archive.",
     );
     page.bullet("Tab moves the focus to the other panel.");
+    page.bullet(
+        "Drag files, folders or archive entries onto the other panel or a folder \
+         icon to copy or extract them there; drop them on an archive icon or an \
+         archive panel to add them to that archive.",
+    );
 
     page.heading("Favorites");
     page.bullet(
@@ -263,6 +272,7 @@ fn shortcuts() -> Page {
             "Panels and navigation",
             &[
                 ("Enter", "Open the item under the cursor"),
+                ("Ctrl+O", "Open an archive"),
                 ("Ctrl+PgDn", "Open the folder inside the archive"),
                 ("Backspace / Ctrl+PgUp", "One level up; leave the archive"),
                 ("Tab", "Focus the other panel"),
@@ -466,6 +476,16 @@ fn troubleshooting() -> Page {
          apply the change.",
     );
 
+    page.heading("Snap and Flatpak");
+    page.bullet(
+        "Snap file manager menus need the personal-files interface. Connect it \
+         first: sudo snap connect zipbox:dot-local-share-file-managers",
+    );
+    page.bullet(
+        "External drives in the snap need the removable-media interface: sudo \
+         snap connect zipbox:removable-media",
+    );
+
     page.heading("Updates");
     page.body(
         "Help > Check for Updates... reads the newest release from the project page \
@@ -477,6 +497,7 @@ fn troubleshooting() -> Page {
          asks the server again without closing the window. The start-up check is \
          turned on in Tools > Options > Settings and runs at most once a day.",
     );
+    page.body("The update check queries Gitee and GitHub and uses whichever mirror answers.");
     page
 }
 
