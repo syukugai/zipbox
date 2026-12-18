@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 import time
 from pathlib import Path
 
@@ -157,40 +158,55 @@ def wait_for_text(
     return False
 
 
-def app_bus_name(process, bus) -> str:
+def app_bus_name(process, bus, timeout: float = 5.0) -> str:
     """The unique session-bus name of this instance.
 
     The window allows several instances, so it does not own the
-    well-known name; the PID picks the right unique name out.
+    well-known name; the PID picks the right unique name out.  The bus
+    name appears shortly after the process starts, so wait for it
+    instead of failing on the first look.
     """
-    names = bus.call_sync(
-        "org.freedesktop.DBus",
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "ListNames",
-        None,
-        GLib.VariantType("(as)"),
-        Gio.DBusCallFlags.NONE,
-        -1,
-        None,
-    ).unpack()[0]
-    for name in names:
-        if not name.startswith(":"):
-            continue
-        pid = bus.call_sync(
+    deadline = time.monotonic() + timeout
+    while True:
+        names = bus.call_sync(
             "org.freedesktop.DBus",
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
-            "GetConnectionUnixProcessID",
-            GLib.Variant("(s)", (name,)),
-            GLib.VariantType("(u)"),
+            "ListNames",
+            None,
+            GLib.VariantType("(as)"),
             Gio.DBusCallFlags.NONE,
             -1,
             None,
         ).unpack()[0]
-        if pid == process.pid:
-            return name
-    raise RuntimeError("the window is not on the session bus")
+        for name in names:
+            if not name.startswith(":"):
+                continue
+            try:
+                pid = bus.call_sync(
+                    "org.freedesktop.DBus",
+                    "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus",
+                    "GetConnectionUnixProcessID",
+                    GLib.Variant("(s)", (name,)),
+                    GLib.VariantType("(u)"),
+                    Gio.DBusCallFlags.NONE,
+                    -1,
+                    None,
+                ).unpack()[0]
+            except GLib.Error:
+                # A connection that just vanished is not ours.
+                continue
+            if pid == process.pid:
+                return name
+        return_code = process.poll()
+        if return_code is not None:
+            raise RuntimeError(
+                f"zipbox exited with status {return_code} before answering on the session bus"
+            )
+        if time.monotonic() >= deadline:
+            raise RuntimeError("the window is not on the session bus")
+        time.sleep(0.1)
 
 
 def activate(process, action: str) -> None:
@@ -248,7 +264,8 @@ def launch(
 
 
 def stop(process, log) -> None:
-    process.terminate()
+    if process.poll() is None:
+        process.terminate()
     try:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
@@ -495,6 +512,8 @@ def queue_case(binary: Path, home: Path, seven: str) -> list[str]:
         main_window = wait_frame("zipbox")
         if main_window is None:
             return ["queue: no main window"]
+        if not wait_for_text("zipbox", ["quick.7z", "slow.7z"]):
+            return ["queue: the archives are not listed"]
         time.sleep(1.0)
         # "..", quick.7z, slow.7z: the third row is the slow archive.
         click(300, 306)
@@ -729,7 +748,17 @@ def main() -> int:
         ]:
             home = base / f"{name}-home"
             home.mkdir()
-            errors.extend(run(binary, home, seven))
+            try:
+                case_errors = run(binary, home, seven)
+            except Exception as error:  # noqa: BLE001
+                traceback.print_exc()
+                case_errors = [f"{name}: unexpected failure: {error}"]
+            if case_errors:
+                log = base / f"{home.name}-app.log"
+                if log.is_file():
+                    print(f"--- {name} application log ---", file=sys.stderr)
+                    print(log.read_text(errors="replace")[-4000:], file=sys.stderr)
+            errors.extend(case_errors)
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
