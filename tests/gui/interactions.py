@@ -142,6 +142,21 @@ def wait_label(title_contains: str, text: str, timeout: float = 20.0) -> bool:
     return False
 
 
+def wait_for_text(
+    title_contains: str, texts: list[str], timeout: float = 20.0
+) -> bool:
+    """Wait until every string shows up in the window's accessible tree."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for frame in frames():
+            if title_contains in (frame.get_name() or ""):
+                tree = tree_text(frame)
+                if all(text in tree for text in texts):
+                    return True
+        time.sleep(0.2)
+    return False
+
+
 def app_bus_name(process, bus) -> str:
     """The unique session-bus name of this instance.
 
@@ -248,6 +263,7 @@ def click(x: int, y: int) -> None:
     time.sleep(0.06)
     Atspi.generate_mouse_event(x, y, "b1d")
     Atspi.generate_mouse_event(x, y, "b1u")
+    time.sleep(0.15)
 
 
 def password_case(binary: Path, base: Path, seven: str) -> list[str]:
@@ -388,14 +404,18 @@ def cut_case(binary: Path, home: Path, seven: str) -> list[str]:
             return ["cut: no main window"]
         time.sleep(1.0)
         # The right panel lists the folder: "..", source.7z, target.7z.
-        # The third row opens the target archive.
+        # The third row opens the target archive.  The archive already
+        # holds base.txt on disk, so wait for it to appear in the window
+        # instead of checking the file.
         click(900, 306)
-        if wait_frame("zipbox") is None or not wait_for_entries(
-            seven, target, "base.txt", True
+        if wait_frame("zipbox") is None or not wait_for_text(
+            "zipbox", ["base.txt"]
         ):
             return ["cut: the target archive did not open"]
 
         # The left panel holds the archive: "..", one0, one1, one2.
+        if not wait_for_text("zipbox", ["one0.txt", "one1.txt"]):
+            return ["cut: the source archive is not shown"]
         click(300, 270)
         activate(process, "clip-cut")
         if not wait_label("zipbox", "Cut 1 item(s) to the clipboard."):
