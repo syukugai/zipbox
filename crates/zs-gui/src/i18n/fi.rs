@@ -10,6 +10,8 @@ pub static FI: &[(&str, &str)] = &[
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Avaa arkisto valikosta Tiedosto > Avaa... (Ctrl+O) tai vedä se ikkunaan. F5 kopioi ja F6 siirtää toiseen paneeliin; Ohje (F1) selittää pikakomennot."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap-hiekkalaatikko ei voi lukea tätä polkua. Yhdistä ulkoiset asemat komennolla: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap-hiekkalaatikko sallii vain kotikansion ja yhdistetyt ulkoiset asemat."),
+    ("Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers", "Snap-version tiedostoselaimen valikot tarvitsevat personal-files-rajapinnan. Yhdistä se ensin: sudo snap connect zipbox:dot-local-share-file-managers"),
+    ("The menus are installed for this user. Restart the file manager to load them.", "Valikot on asennettu tälle käyttäjälle. Käynnistä tiedostoselain uudelleen ladataksesi ne."),
     ("Send Feedback", "Lähetä palautetta"),
     ("Report a problem or suggest an improvement.", "Ilmoita ongelmasta tai ehdota parannusta."),
     ("Include this information when reporting an issue:", "Liitä nämä tiedot mukaan ongelmailmoitukseen:"),

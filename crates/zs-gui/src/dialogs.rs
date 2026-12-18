@@ -1328,8 +1328,9 @@ fn file_manager_page(outer: &gtk4::Box) {
     let note = caption("");
     outer.append(&note);
 
-    let sandboxed = crate::fmenus::sandboxed();
-    if sandboxed {
+    let flatpak = crate::fmenus::sandboxed();
+    let snap = crate::fmenus::snap();
+    if flatpak {
         let warning = caption(&t(
             "This copy runs in a sandbox; the file manager of the system cannot be changed from here.",
         ));
@@ -1344,6 +1345,12 @@ fn file_manager_page(outer: &gtk4::Box) {
         release.set_halign(gtk4::Align::Start);
         release.set_tooltip_text(Some(&t("Open the Release Page to check it yourself.")));
         outer.append(&release);
+    } else if snap {
+        let hint = caption(&t(
+            "Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers",
+        ));
+        hint.add_css_class("dim-label");
+        outer.append(&hint);
     }
 
     let selected: Rc<dyn Fn() -> Vec<crate::fmenus::Manager>> = {
@@ -1372,13 +1379,14 @@ fn file_manager_page(outer: &gtk4::Box) {
             }
             let managers = selected();
             let allowed = !crate::fmenus::sandboxed();
+            let snap = crate::fmenus::snap();
             // A user copy underneath a system copy would only be a
             // second menu saying the same thing; leave those out.
             let installable = managers.iter().any(|manager| !status.system(*manager));
             install.set_sensitive(allowed && installable);
             remove_user.set_sensitive(allowed && status.any_user(&managers));
-            remove_system.set_sensitive(allowed && status.any_system(&managers));
-            refresh.set_sensitive(allowed && status.any_selected(&managers));
+            remove_system.set_sensitive(allowed && !snap && status.any_system(&managers));
+            refresh.set_sensitive(allowed && !snap && status.any_selected(&managers));
         })
     };
     reload();
@@ -1408,9 +1416,15 @@ fn file_manager_page(outer: &gtk4::Box) {
             ) {
                 Ok(()) => {
                     crate::fmenus::refresh_in_background();
-                    note.set_text(&t(
-                        "The menus are installed for this user; a running file manager was restarted.",
-                    ));
+                    if crate::fmenus::snap() {
+                        note.set_text(&t(
+                            "The menus are installed for this user. Restart the file manager to load them.",
+                        ));
+                    } else {
+                        note.set_text(&t(
+                            "The menus are installed for this user; a running file manager was restarted.",
+                        ));
+                    }
                 }
                 Err(error) => note.set_text(&error),
             }

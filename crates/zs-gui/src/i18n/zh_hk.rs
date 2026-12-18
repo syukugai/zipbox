@@ -10,6 +10,8 @@ pub static ZH_HK: &[(&str, &str)] = &[
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "以「檔案 > 開啟...」(Ctrl+O) 開啟壓縮檔，或將其拖曳到視窗中。F5 複製、F6 移動到另一個面板；按 F1 查看說明中的快速鍵。"),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap 沙箱無法讀取此路徑。請先連接外接磁碟權限：sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap 沙箱只允許存取主目錄，以及連接 removable-media 後的外接磁碟。"),
+    ("Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers", "Snap 版的檔案管理員選單需要 personal-files 介面。請先連接：sudo snap connect zipbox:dot-local-share-file-managers"),
+    ("The menus are installed for this user. Restart the file manager to load them.", "已為目前使用者安裝選單。請重新啟動檔案管理員以載入選單。"),
     ("Send Feedback", "傳送意見回饋"),
     ("Report a problem or suggest an improvement.", "回報問題或提出改進建議。"),
     ("Include this information when reporting an issue:", "回報問題時請附上以下資訊："),

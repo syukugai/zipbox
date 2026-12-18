@@ -122,9 +122,15 @@ struct Dirs {
 
 impl Dirs {
     fn discover() -> Dirs {
-        let data = match std::env::var_os("XDG_DATA_HOME") {
-            Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-            _ => crate::jobs::home().join(".local/share"),
+        let data = if snap() {
+            // Inside a snap XDG_DATA_HOME points into the snap's private
+            // data folder; the host file managers read the real home.
+            crate::jobs::home().join(".local/share")
+        } else {
+            match std::env::var_os("XDG_DATA_HOME") {
+                Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+                _ => crate::jobs::home().join(".local/share"),
+            }
         };
         let system = std::env::var_os("ZIPBOX_SYSTEM_DATA")
             .filter(|dir| !dir.is_empty())
@@ -165,19 +171,29 @@ impl Status {
     }
 }
 
-/// True inside a snap or Flatpak: the host file manager cannot be
-/// changed from there.
+/// True inside a Flatpak: the host file manager cannot be changed from
+/// there, not even per user.
 pub fn sandboxed() -> bool {
-    std::env::var_os("SNAP").is_some() || Path::new("/.flatpak-info").is_file()
+    Path::new("/.flatpak-info").is_file()
+}
+
+/// True inside a snap, where the user-level menus can be written after
+/// the personal-files interface is connected.
+pub fn snap() -> bool {
+    std::env::var_os("SNAP").is_some()
 }
 
 /// The program the menu starts: the AppImage file itself (the mounted
-/// copy inside it disappears when it exits), otherwise this binary.
+/// copy inside it disappears when it exits), the snap command on the
+/// host, or otherwise this binary.
 pub fn binary_path() -> PathBuf {
     if let Some(appimage) = std::env::var_os("APPIMAGE") {
         if !appimage.is_empty() {
             return PathBuf::from(appimage);
         }
+    }
+    if snap() {
+        return PathBuf::from("/snap/bin/zipbox");
     }
     std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/usr/bin/zipbox"))
 }
@@ -323,6 +339,10 @@ pub fn remove_system(files: &[PathBuf]) -> Result<(), String> {
 
 /// Restarts the running file managers so they read the changed files.
 pub fn refresh_in_background() {
+    // A snap cannot signal the host's file manager processes.
+    if snap() {
+        return;
+    }
     std::thread::spawn(refresh);
 }
 
@@ -369,10 +389,19 @@ fn remove_if_present(path: &Path) -> Result<(), String> {
 }
 
 fn change_error(path: &Path, error: &std::io::Error) -> String {
-    tr_format(
+    let message = tr_format(
         "Could not change %1: %2",
         &[&path.display().to_string(), &error.to_string()],
-    )
+    );
+    if snap() && error.kind() == std::io::ErrorKind::PermissionDenied {
+        format!(
+            "{}\n{}",
+            message,
+            t("Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers")
+        )
+    } else {
+        message
+    }
 }
 
 fn is_root() -> bool {

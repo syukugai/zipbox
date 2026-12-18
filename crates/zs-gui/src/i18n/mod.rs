@@ -217,6 +217,8 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "用「文件 > 打开...」(Ctrl+O) 打开压缩包，或把压缩包拖到窗口中。F5 复制、F6 移到另一面板；F1 帮助里有快捷键说明。"),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap 沙箱无法读取此路径。请先连接外接盘权限：sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap 沙箱只允许访问主目录，以及连接 removable-media 后的外接盘。"),
+    ("Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers", "Snap 版的文件管理器菜单需要 personal-files 接口。请先连接：sudo snap connect zipbox:dot-local-share-file-managers"),
+    ("The menus are installed for this user. Restart the file manager to load them.", "已为当前用户安装菜单。请重新启动文件管理器以加载菜单。"),
     ("Send Feedback", "发送反馈"),
     ("Report a problem or suggest an improvement.", "报告问题或提出改进建议。"),
     ("Include this information when reporting an issue:", "反馈问题时请附上以下信息："),

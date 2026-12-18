@@ -53,11 +53,18 @@ apps:
       - removable-media
       - network
       - network-status
+      - dot-local-share-file-managers
   7zz:
     command: usr/lib/zipbox/7zz
     plugs:
       - home
       - removable-media
+plugs:
+  dot-local-share-file-managers:
+    interface: personal-files
+    write:
+      - $HOME/.local/share/nautilus-python/extensions
+      - $HOME/.local/share/kio/servicemenus
 
 parts:
   # The program, the engine, the desktop entry and the metadata are

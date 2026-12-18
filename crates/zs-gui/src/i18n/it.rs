@@ -10,6 +10,8 @@ pub static IT: &[(&str, &str)] = &[
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Apri un archivio con File > Apri... (Ctrl+O) o trascinalo nella finestra. F5 copia e F6 sposta nell'altro pannello; la Guida (F1) spiega le scorciatoie."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "La sandbox di snap non può leggere questo percorso. Collega le unità esterne con: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "La sandbox di snap consente solo la cartella personale e le unità esterne collegate."),
+    ("Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers", "I menu del gestore di file della versione snap richiedono l'interfaccia personal-files. Collegala prima: sudo snap connect zipbox:dot-local-share-file-managers"),
+    ("The menus are installed for this user. Restart the file manager to load them.", "I menu sono installati per questo utente. Riavvia il gestore di file per caricarli."),
     ("Send Feedback", "Invia feedback"),
     ("Report a problem or suggest an improvement.", "Segnala un problema o suggerisci un miglioramento."),
     ("Include this information when reporting an issue:", "Includi queste informazioni quando segnali un problema:"),

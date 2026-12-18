@@ -10,6 +10,8 @@ pub static VI: &[(&str, &str)] = &[
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Mở tệp lưu trữ bằng Tệp > Mở... (Ctrl+O) hoặc kéo nó vào cửa sổ. F5 sao chép và F6 di chuyển sang bảng khác; Trợ giúp (F1) giải thích các phím tắt."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Hộp cát snap không thể đọc đường dẫn này. Kết nối ổ đĩa ngoài bằng: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Hộp cát snap chỉ cho phép thư mục cá nhân và ổ đĩa ngoài đã kết nối."),
+    ("Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers", "Menu trình quản lý tệp của bản snap cần giao diện personal-files. Hãy kết nối trước: sudo snap connect zipbox:dot-local-share-file-managers"),
+    ("The menus are installed for this user. Restart the file manager to load them.", "Menu đã được cài cho người dùng này. Khởi động lại trình quản lý tệp để tải chúng."),
     ("Send Feedback", "Gửi phản hồi"),
     ("Report a problem or suggest an improvement.", "Báo cáo sự cố hoặc đề xuất cải tiến."),
     ("Include this information when reporting an issue:", "Hãy đính kèm thông tin này khi báo cáo sự cố:"),

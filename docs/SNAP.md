@@ -99,10 +99,14 @@ desktop tools read from the snap itself.
 * The update window shows **Open App Center** rather than downloading a
   .deb: a snap cannot install packages, so the store installs the new
   revision.
-* The Nautilus and Dolphin context menus are not installed; they need
-  files in system folders that a strictly confined snap cannot write.
-  The File manager page of Options says so and links to the Release
-  Page, where the `.deb` package with the menus can be downloaded.
+* File manager context menus: the snap declares the `personal-files`
+  interface for the user-level Nautilus and Dolphin menu folders. After
+  connecting it, Options > File manager can install the menus for the
+  current user:
+  `sudo snap connect zipbox:dot-local-share-file-managers`.
+  The connecting may need Store approval when the snap is uploaded.
+  Without it, the File manager page shows the command and the Release
+  Page still offers the `.deb` package.
 * The bundled engine is also available as the snap command `7zz`
   (`7zz x archive.zip`), confined to the home folder and, after
   `removable-media` is connected, external drives.

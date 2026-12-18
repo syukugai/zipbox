@@ -10,6 +10,8 @@ pub static NL: &[(&str, &str)] = &[
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Open een archief via Bestand > Openen... (Ctrl+O) of sleep het naar het venster. F5 kopieert en F6 verplaatst naar het andere deelvenster; Help (F1) legt de sneltoetsen uit."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "De snap-sandbox kan dit pad niet lezen. Verbind externe schijven met: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "De snap-sandbox staat alleen uw persoonlijke map en aangesloten externe schijven toe."),
+    ("Snap file manager menus need the personal-files interface. Connect it first: sudo snap connect zipbox:dot-local-share-file-managers", "De bestandsbeheerder-menu's van de snap-versie hebben de personal-files-interface nodig. Verbind deze eerst: sudo snap connect zipbox:dot-local-share-file-managers"),
+    ("The menus are installed for this user. Restart the file manager to load them.", "De menu's zijn voor deze gebruiker geïnstalleerd. Herstart de bestandsbeheerder om ze te laden."),
     ("Send Feedback", "Feedback verzenden"),
     ("Report a problem or suggest an improvement.", "Meld een probleem of stel een verbetering voor."),
     ("Include this information when reporting an issue:", "Voeg deze informatie toe bij het melden van een probleem:"),
