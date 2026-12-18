@@ -59,6 +59,8 @@ struct RowDrag {
     /// they are dragged to another program.
     password: std::rc::Rc<std::cell::RefCell<String>>,
     engine: Option<Engine>,
+    side: Side,
+    sender: ComponentSender<AppModel>,
 }
 
 /// One dragged row: a real file, or an entry of an open archive.
@@ -487,10 +489,12 @@ pub enum Msg {
     /// The Options dialog was applied (OK or Apply): the whole settings
     /// draft arrives at once.
     OptionsApplied(Box<dialogs::OptionsState>),
-    /// Rows dropped onto a panel.
+    /// Rows dropped onto a panel; `folder` names a folder row when the
+    /// pointer landed on one.
     Dropped {
         side: Side,
         items: Vec<DropItem>,
+        folder: Option<String>,
     },
     /// The progress window's Cancel button.
     CancelJob,

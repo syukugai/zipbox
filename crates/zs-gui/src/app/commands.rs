@@ -1591,7 +1591,11 @@ impl Component for AppModel {
                 }
                 // Paste without cut is the drop path: it already handles
                 // folders, archives, extraction and the nested refusal.
-                sender.input(Msg::Dropped { side, items });
+                sender.input(Msg::Dropped {
+                    side,
+                    items,
+                    folder: None,
+                });
             }
 
             Msg::EditSaved => {
@@ -1891,7 +1895,11 @@ impl Component for AppModel {
                 }
             }
 
-            Msg::Dropped { side, items } => {
+            Msg::Dropped {
+                side,
+                items,
+                folder,
+            } => {
                 if self.panel(side).is_nested() {
                     self.set_status(t("Nested archives are read-only"));
                     return;
@@ -1989,7 +1997,23 @@ impl Component for AppModel {
                     return;
                 }
 
-                let folder = self.panel(side).folder.clone();
+                let folder = match folder.as_deref() {
+                    Some("..") => self
+                        .panel(side)
+                        .folder
+                        .parent()
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| self.panel(side).folder.clone()),
+                    Some(name) if !self.panel(side).is_archive() => {
+                        let candidate = self.panel(side).folder.join(name);
+                        if candidate.is_dir() {
+                            candidate
+                        } else {
+                            self.panel(side).folder.clone()
+                        }
+                    }
+                    _ => self.panel(side).folder.clone(),
+                };
                 if !files.is_empty() {
                     match ops::copy_items(&files, &folder) {
                         Ok(message) => self.set_status(message),

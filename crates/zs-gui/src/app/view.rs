@@ -110,6 +110,37 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
     });
 
     target.add_controller(source);
+
+    // A folder row is a drop target of its own: dropping a file onto
+    // the folder icon in the other panel copies it into that folder,
+    // not merely into the folder the panel is showing.
+    let drop = gtk::DropTarget::new(
+        gtk4::gdk::FileList::static_type(),
+        gtk4::gdk::DragAction::COPY,
+    );
+    drop.set_types(&[
+        gtk::StringList::static_type(),
+        gtk4::gdk::FileList::static_type(),
+    ]);
+    let row = item.clone();
+    let side = drag.side;
+    let sender = drag.sender.clone();
+    drop.connect_drop(move |_, value, _, _| {
+        let Some(items) = dropped_items(value) else {
+            return false;
+        };
+        let folder = row
+            .item()
+            .and_downcast::<FileItem>()
+            .and_then(|entry| entry.is_dir().then(|| entry.name()));
+        sender.input(Msg::Dropped {
+            side,
+            items,
+            folder,
+        });
+        true
+    });
+    target.add_controller(drop);
 }
 
 /// Notes the row under the pointer and wires its cell (see
@@ -1453,6 +1484,8 @@ pub(super) fn build_panel(
         origin: drag_origin.clone(),
         password: drag_password.clone(),
         engine,
+        side,
+        sender: sender.clone(),
     };
 
     let view = gtk::ColumnView::new(Some(selection.clone()));
@@ -1907,7 +1940,11 @@ pub(super) fn build_panel(
                 let Some(items) = dropped_items(value) else {
                     return false;
                 };
-                sender.input(Msg::Dropped { side, items });
+                sender.input(Msg::Dropped {
+                    side,
+                    items,
+                    folder: None,
+                });
                 true
             });
         }
