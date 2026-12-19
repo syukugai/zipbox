@@ -171,6 +171,7 @@ fn quick_start() -> Page {
         "File > Open... (Ctrl+O) opens an archive with a file dialog; File > Recent \
          Archives lists the last ten archives you opened.",
     );
+    page.bullet("The first start shows a welcome window with the first steps.");
 
     page.heading("Two panels");
     page.bullet(
@@ -228,11 +229,50 @@ fn quick_start() -> Page {
          save the new item under a free name (Rename) or cancel before anything is \
          written.",
     );
+    page.bullet(
+        "View offers large icons, small icons, list and details (Ctrl+1 ... Ctrl+4) plus \
+         Flat View, Show Hidden Files and Auto Refresh; sort by name, type, date, size \
+         or unsorted with Ctrl+F3 ... Ctrl+F7 or the column headers. The date submenu \
+         chooses the timestamp precision and UTC, and the switch at the right end of \
+         each status bar also changes that panel's view.",
+    );
+    page.bullet(
+        "Edit > Cut, Copy and Paste (Ctrl+X/C/V, Ctrl+Insert, Shift+Insert) work between \
+         folders and archives. Cutting between archives copies first and removes the \
+         source only after the copy succeeds; split archives cannot be edited.",
+    );
+    page.bullet(
+        "Extracting and compressing also use the progress window; commands issued while \
+         a job runs wait in its queue, which has Pause, Resume and Cancel.",
+    );
+    page.bullet(
+        "The title-bar button switches between the light and dark theme. Right-click a \
+         row for its context menu, or the toolbar for the toolbar switches.",
+    );
+    page.bullet(
+        "Tools > Options covers the program, file manager menus, 7-Zip engine, work \
+         folder, editor, general settings and language; Settings there also clears \
+         File > Recent Archives and the recent files shown in the Open dialog. Tools > \
+         Benchmark tests the engine, and Tools > Delete Temporary Files removes \
+         zipbox's temporary files.",
+    );
     page
 }
 
 fn archives() -> Page {
     let page = Page::new();
+
+    page.heading("Browsing archives");
+    page.bullet(
+        "7z, zip, tar, rar, iso, cab, wim, gz, bz2 and xz archives open inside the \
+         panel. Any volume of a split set (.001, .z01, .rNN, .partN.rar) can be \
+         opened; a missing volume offers a dialog to pick the first volume.",
+    );
+    page.bullet(
+        "Nested archives open read-only and are extracted to a cache on demand (up to \
+         2 GiB). F4 edits a file inside a writable archive and writes it back with a \
+         check and a .bak copy; split and nested archives are read-only.",
+    );
 
     page.heading("Extracting archives");
     page.bullet(
@@ -281,6 +321,11 @@ fn archives() -> Page {
          them back, naming the volume it misses.",
     );
     page.bullet("Link... creates a symbolic or hard link next to the selected file.");
+    page.bullet(
+        "File > CRC SHA computes CRC32, CRC64, XXH64, MD5, SHA1, SHA256, SHA384, \
+         SHA512, SHA3-256 or BLAKE2sp for the selected local files; archive entries \
+         must be extracted first.",
+    );
     page
 }
 
@@ -325,6 +370,10 @@ fn shortcuts() -> Page {
                 ("Shift+Delete", "Delete permanently (asks for confirmation)"),
                 ("Alt+Enter", "Properties"),
                 ("Ctrl+N", "Create File"),
+                ("Ctrl+C / Ctrl+Insert", "Copy"),
+                ("Ctrl+X", "Cut"),
+                ("Ctrl+V / Shift+Insert", "Paste"),
+                ("Alt+F12", "Folders History..."),
             ],
         ),
         (
@@ -436,6 +485,10 @@ fn command_line() -> Page {
     }
 
     page.bullet(
+        "Put --password PW before an action to supply the archive password without \
+         being asked.",
+    );
+    page.bullet(
         "With --menu, a target file that already exists is listed in a dialog \
          first; every file can be overwritten, renamed or skipped, and the files \
          an answer left alone are listed when the run is over.",
@@ -486,6 +539,20 @@ fn troubleshooting() -> Page {
     page.body(
         "Entries dragged out of an archive are unpacked into a temporary folder under \
          /tmp and removed when the drag ends.",
+    );
+    page.bullet(
+        "Tools > Delete Temporary Files removes temporary files zipbox left under \
+         /tmp, such as extracted viewers, drag staging and update downloads.",
+    );
+
+    page.heading("Options and feedback");
+    page.bullet(
+        "Tools > Options > File manager installs or removes the Nautilus and Dolphin \
+         menus for the current user or all users.",
+    );
+    page.bullet(
+        "Help > Send Feedback opens a copyable report about the program and the \
+         system, with links to the Gitee and GitHub issue pages.",
     );
 
     page.heading("The language");
