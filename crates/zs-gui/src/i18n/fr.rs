@@ -4,6 +4,9 @@
 //! missing falls back to English.
 
 pub static FR: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "Supprime la liste de Fichier > Archives récentes."),
+    ("Clear Recent Archives", "Effacer les archives récentes"),
+    ("Recent archives cleared", "Archives récentes effacées"),
     ("Copy or Move", "Copier ou déplacer"),
     ("Copy or move the dropped items here?", "Copier ou déplacer ici les éléments déposés ?"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Faites glisser des fichiers ou dossiers locaux avec le bouton droit sur un dossier pour choisir Copier ici ou Déplacer ici."),

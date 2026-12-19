@@ -211,6 +211,9 @@ impl Language {
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "清除“文件 > 最近压缩包”中的记录。"),
+    ("Clear Recent Archives", "清除最近压缩包记录"),
+    ("Recent archives cleared", "已清除最近压缩包记录"),
     ("Copy or Move", "复制或移动"),
     ("Copy or move the dropped items here?", "要将拖放的项目复制或移动到这里吗？"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "右键拖拽本地文件或文件夹到文件夹上，可选择“复制到此处”或“移动到此处”。"),

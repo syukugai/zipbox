@@ -529,6 +529,8 @@ pub enum Msg {
     /// The Options dialog was applied (OK or Apply): the whole settings
     /// draft arrives at once.
     OptionsApplied(Box<dialogs::OptionsState>),
+    /// Options ▸ Settings: forget the recent archives list.
+    ClearRecentArchives,
     /// Rows dropped onto a panel; `onto` names the folder or archive
     /// row the pointer landed on, if any.
     Dropped {

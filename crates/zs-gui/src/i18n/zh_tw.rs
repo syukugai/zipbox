@@ -4,6 +4,9 @@
 //! and the terminology of the Taiwanese interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_TW: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "清除「檔案 > 最近開啟的壓縮檔」中的記錄。"),
+    ("Clear Recent Archives", "清除最近開啟的壓縮檔記錄"),
+    ("Recent archives cleared", "已清除最近開啟的壓縮檔記錄"),
     ("Copy or Move", "複製或移動"),
     ("Copy or move the dropped items here?", "要將拖放的項目複製或移動到這裡嗎？"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "以滑鼠右鍵拖曳本機檔案或資料夾到資料夾上，即可選擇「複製到此處」或「移動到此處」。"),

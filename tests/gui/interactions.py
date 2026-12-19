@@ -985,6 +985,62 @@ def wait_files(paths: list[Path], present: bool, timeout: float = 10.0) -> bool:
     return False
 
 
+def clear_recent_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Options ▸ Settings clears File ▸ Recent Archives."""
+    errors = []
+    work = home.parent / "clear-recent"
+    left = work / "left"
+    right = work / "right"
+    scenario_home = work / "home"
+    left.mkdir(parents=True)
+    right.mkdir()
+    scenario_home.mkdir()
+    (left / "a.txt").write_text("new", encoding="utf-8")
+    state = scenario_home.parent / f"{scenario_home.name}-state"
+    recent = state / "config" / "zipbox" / "recent"
+    recent.parent.mkdir(parents=True, exist_ok=True)
+    recent.write_text(str(scenario_home / "old.7z") + "\n", encoding="utf-8")
+    config = (
+        "# zipbox settings\n"
+        f'left_folder = "{left}"\n'
+        f'right_folder = "{right}"\n'
+    )
+    process, log = launch(binary, None, scenario_home, seven, None, config)
+    try:
+        if wait_frame("zipbox", process=process) is None:
+            return ["clear-recent: no main window"]
+        time.sleep(0.5)
+        activate(process, "options")
+        dialog = wait_frame("Options", 20, process=process)
+        if dialog is None:
+            return ["clear-recent: Options did not open"]
+        row = page_row(dialog, "Settings")
+        if row is None:
+            return ["clear-recent: the sidebar has no Settings page"]
+        selection = row.get_parent().get_selection_iface()
+        if selection is None:
+            return ["clear-recent: the sidebar cannot be selected"]
+        selection.select_child(row.get_index_in_parent())
+        if not wait_label("Options", "Removes the list under File > Recent Archives.", 10):
+            errors.append("clear-recent: the Settings page has no recent archives note")
+        buttons = find_nodes(
+            dialog,
+            lambda node: node.get_role_name() == "push button"
+            and (node.get_name() or "") == "Clear Recent Archives",
+        )
+        if not buttons:
+            errors.append("clear-recent: no Clear Recent Archives button")
+        else:
+            buttons[0].do_action(0)
+            if not wait_file_text(recent, "", 10):
+                errors.append("clear-recent: the recent archives file was not cleared")
+            if not wait_label("zipbox", "Recent archives cleared", 10):
+                errors.append("clear-recent: the status does not say the list was cleared")
+    finally:
+        stop(process, log)
+    return errors
+
+
 def file_manager_case(binary: Path, home: Path, seven: str) -> list[str]:
     """Options ▸ File manager installs and removes the user copy."""
     # An empty system folder hides the copy the .deb put into /usr/share
@@ -1142,6 +1198,7 @@ def main() -> int:
             ("queue", queue_case),
             ("conflict", lambda b, h, s: conflict_case(b, h.parent, s)),
             ("drag", drag_case),
+            ("clear-recent", clear_recent_case),
             ("file-manager", file_manager_case),
             ("feedback", feedback_case),
         ]:
@@ -1169,7 +1226,7 @@ def main() -> int:
     print(
         "PASS: password, missing-volume, archive cut, task queue, "
         "local conflicts, drag copy/move (Shift and right button), "
-        "file manager menus and feedback"
+        "clear recent archives, file manager menus and feedback"
     )
     return 0
 

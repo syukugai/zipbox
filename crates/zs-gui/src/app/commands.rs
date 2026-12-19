@@ -1962,6 +1962,12 @@ impl Component for AppModel {
                 dialogs::show_viewer(root, &title, &content);
             }
 
+            Msg::ClearRecentArchives => {
+                self.recent.clear();
+                save_recent(&self.recent);
+                self.set_status(t("Recent archives cleared"));
+            }
+
             Msg::OptionsApplied(state) => {
                 let state = *state;
                 let auto_changed = self.auto_refresh != state.auto_refresh;

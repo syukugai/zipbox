@@ -4,6 +4,9 @@
 //! missing falls back to English.
 
 pub static PL: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "Usuwa listę w Plik > Ostatnie archiwa."),
+    ("Clear Recent Archives", "Wyczyść ostatnie archiwa"),
+    ("Recent archives cleared", "Wyczyszczono ostatnie archiwa"),
     ("Copy or Move", "Kopiuj lub przenieś"),
     ("Copy or move the dropped items here?", "Skopiować lub przenieść tutaj upuszczone elementy?"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Przeciągnij lokalne pliki lub foldery prawym przyciskiem myszy na folder, aby wybrać Kopiuj tutaj lub Przenieś tutaj."),

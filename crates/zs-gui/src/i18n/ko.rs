@@ -4,6 +4,9 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "파일 > 최근 사용한 압축 파일 목록을 삭제합니다."),
+    ("Clear Recent Archives", "최근 사용한 압축 파일 지우기"),
+    ("Recent archives cleared", "최근 사용한 압축 파일을 지웠습니다"),
     ("Copy or Move", "복사 또는 이동"),
     ("Copy or move the dropped items here?", "끌어다 놓은 항목을 여기로 복사하거나 이동할까요?"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "로컬 파일이나 폴더를 마우스 오른쪽 버튼으로 폴더에 끌어다 놓으면 여기에 복사 또는 여기로 이동을 선택할 수 있습니다."),

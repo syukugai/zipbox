@@ -4,6 +4,9 @@
 //! missing falls back to English.
 
 pub static JA: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "「ファイル > 最近使用した書庫」の一覧を削除します。"),
+    ("Clear Recent Archives", "最近使用した書庫をクリア"),
+    ("Recent archives cleared", "最近使用した書庫をクリアしました"),
     ("Copy or Move", "コピーまたは移動"),
     ("Copy or move the dropped items here?", "ドロップした項目をここにコピーまたは移動しますか？"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "ローカルのファイルやフォルダーを右ドラッグしてフォルダーにドロップすると、「ここにコピー」または「ここに移動」を選択できます。"),

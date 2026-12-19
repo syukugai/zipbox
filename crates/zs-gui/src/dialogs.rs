@@ -1023,7 +1023,7 @@ pub fn show_options(
         row.set_child(Some(&text));
         row.set_widget_name(id);
         sidebar.append(&row);
-        pages.add_named(&page_for(id, &draft, &dialog), Some(id));
+        pages.add_named(&page_for(id, &draft, &dialog, &sender), Some(id));
     }
 
     {
@@ -1088,6 +1088,7 @@ fn page_for(
     id: &str,
     draft: &std::rc::Rc<std::cell::RefCell<OptionsState>>,
     dialog: &gtk4::Window,
+    sender: &ComponentSender<AppModel>,
 ) -> gtk4::Widget {
     let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
     outer.set_margin_top(8);
@@ -1218,6 +1219,27 @@ fn page_for(
                 "At most once a day, zipbox asks the project page for a newer release. \
                  Nothing is downloaded or installed without your consent.",
             )));
+
+            outer.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+            let recent_title = gtk4::Label::new(None);
+            recent_title.set_markup(&format!(
+                "<b>{}</b>",
+                gtk4::glib::markup_escape_text(&t("Recent Archives"))
+            ));
+            recent_title.set_xalign(0.0);
+            outer.append(&recent_title);
+            outer.append(&text(&t("Removes the list under File > Recent Archives.")));
+            let clear_recent = gtk4::Button::with_label(&t("Clear Recent Archives"));
+            clear_recent.set_halign(gtk4::Align::Start);
+            {
+                let sender = sender.clone();
+                let button = clear_recent.clone();
+                clear_recent.connect_clicked(move |_| {
+                    sender.input(Msg::ClearRecentArchives);
+                    button.set_sensitive(false);
+                });
+            }
+            outer.append(&clear_recent);
         }
         _ => {
             // Language

@@ -4,6 +4,9 @@
 //! missing falls back to English.
 
 pub static RU: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "Удаляет список в «Файл > Недавние архивы»."),
+    ("Clear Recent Archives", "Очистить недавние архивы"),
+    ("Recent archives cleared", "Недавние архивы очищены"),
     ("Copy or Move", "Копировать или переместить"),
     ("Copy or move the dropped items here?", "Копировать или переместить сюда перетащенные объекты?"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Перетащите локальные файлы или папки правой кнопкой мыши на папку, чтобы выбрать «Копировать сюда» или «Переместить сюда»."),

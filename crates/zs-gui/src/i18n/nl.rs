@@ -4,6 +4,9 @@
 //! missing falls back to English.
 
 pub static NL: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "Verwijdert de lijst onder Bestand > Recente archieven."),
+    ("Clear Recent Archives", "Recente archieven wissen"),
+    ("Recent archives cleared", "Recente archieven gewist"),
     ("Copy or Move", "Kopiëren of verplaatsen"),
     ("Copy or move the dropped items here?", "De neergezette items hierheen kopiëren of verplaatsen?"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Sleep lokale bestanden of mappen met de rechtermuisknop naar een map om Hier kopiëren of Hier verplaatsen te kiezen."),

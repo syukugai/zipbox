@@ -4,6 +4,9 @@
 //! missing falls back to English.
 
 pub static VI: &[(&str, &str)] = &[
+    ("Removes the list under File > Recent Archives.", "Xóa danh sách trong Tệp > Tệp lưu trữ gần đây."),
+    ("Clear Recent Archives", "Xóa tệp lưu trữ gần đây"),
+    ("Recent archives cleared", "Đã xóa tệp lưu trữ gần đây"),
     ("Copy or Move", "Sao chép hoặc di chuyển"),
     ("Copy or move the dropped items here?", "Sao chép hay di chuyển các mục đã thả đến đây?"),
     ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Kéo tệp hoặc thư mục cục bộ bằng nút chuột phải vào thư mục để chọn Sao chép vào đây hoặc Di chuyển vào đây."),
