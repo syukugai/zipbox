@@ -58,6 +58,20 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.7.3" date="2026-12-19">
+      <description>
+        <p>Local copy, move, delete, split, combine and drag-and-drop operations now run in the background with a progress window showing the current file, speed, elapsed and remaining time, Pause, Resume, Cancel and a FIFO waiting queue.</p>
+        <p>Copying, moving or pasting onto an existing item checks the target first and asks Overwrite, Rename (a free name such as "name (1).ext") or Cancel; directory conflicts are asked item by item and Cancel writes nothing.</p>
+        <p>Hold Shift while dragging local files or folders to move them; right-drag onto a folder offers Copy here, Move here or Cancel. Menus hide commands that cannot run without a selection, focused item, clipboard content and in other inapplicable contexts.</p>
+        <p>Options &gt; Settings can clear File &gt; Recent Archives and the recent files shown in the Open dialog. The About window has a centered fixed-width layout, and help and translations were expanded for all features including the file manager context menu.</p>
+        <p>Fixes: internal drag-and-drop no longer races GTK's MOVE cleanup or deletes source files unexpectedly, and context-menu hit tracking is more reliable.</p>
+        <p xml:lang="zh_CN">本地复制、移动、删除（回收站与永久删除）、拆分、合并和拖放改为后台任务，并显示进度窗口：当前文件、速度、已用/预计剩余时间、暂停、继续、取消和 FIFO 等待队列。</p>
+        <p xml:lang="zh_CN">本地复制、移动或粘贴遇到已存在项目时会先检查目标，并提供覆盖、重命名保存（自动选择空闲名称，如“name (1).ext”）或取消；目录冲突逐项询问，取消不会写入任何内容。</p>
+        <p xml:lang="zh_CN">按住 Shift 拖拽本地文件或文件夹改为移动；右键拖拽到文件夹会提示“复制到此处 / 移动到此处 / 取消”。菜单会隐藏没有选中项目、焦点项不适用、剪贴板为空、只读嵌套压缩包等上下文无法执行的命令。</p>
+        <p xml:lang="zh_CN">工具 &gt; 选项 &gt; 设置可清除“文件 &gt; 最近压缩包”记录以及打开对话框中的最近文件；关于窗口改为居中固定宽度布局；帮助、文件管理器右键菜单说明和 16 种语言翻译同步扩展。</p>
+        <p xml:lang="zh_CN">修复内部拖放与 GTK MOVE 清理竞态及源文件意外删除问题，改进右键命中跟踪和菜单触发稳定性。</p>
+      </description>
+    </release>
     <release version="2.7.2" date="2026-12-18">
       <description>
         <p>New File &gt; Open... (Ctrl+O) file dialog and Recent Archives submenu; first start shows a short welcome page.</p>
