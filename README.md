@@ -70,7 +70,9 @@ compression engine is the official 7-Zip command line tool.
   并在结束时列出被跳过的文件
 - Nautilus（GNOME 文件）与 Dolphin（KDE）右键菜单子项 **zipbox**，安装 / 卸载时
   自动重启正在运行的文件管理器，菜单立即生效；也可在「选项 ▸ 文件管理器」中按
-  文件管理器单独为当前用户安装 / 删除，或经 pkexec 删除所有用户的系统副本
+  文件管理器单独为当前用户安装 / 删除，或经 pkexec 删除所有用户的系统副本。
+  子菜单支持打开压缩包、解压到当前文件夹 / 同名文件夹 / 解压文件…、测试压缩包，
+  以及添加到压缩包… / 添加到 .7z / .zip 和 CRC SHA（计算校验值、生成 .sha256、校验文件）
 
 ## 快捷键 / Shortcuts
 

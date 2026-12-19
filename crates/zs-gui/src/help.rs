@@ -326,6 +326,25 @@ fn archives() -> Page {
          SHA512, SHA3-256 or BLAKE2sp for the selected local files; archive entries \
          must be extracted first.",
     );
+
+    page.heading("File manager context menu");
+    page.bullet(
+        "In Nautilus (GNOME Files) and Dolphin the zipbox submenu appears when you \
+         right-click files, folders or archives; install or remove it under Tools > \
+         Options > File manager. Archives get Open archive, Extract Here, Extract to \
+         Folder, Extract files... and Test archive.",
+    );
+    page.bullet(
+        "Any file or folder can be packed with Add to Archive..., Add to \".7z\" or \
+         Add to \".zip\"; the quick entries name the archive after the first selected \
+         item and skip the dialog.",
+    );
+    page.bullet(
+        "For a single file the CRC SHA submenu calculates checksums, writes a SHA-256 \
+         file (file.sha256) or tests a checksum file alongside it. When a menu action \
+         hits an existing target it asks whether to overwrite, rename or skip, and \
+         lists skipped files at the end.",
+    );
     page
 }
 
