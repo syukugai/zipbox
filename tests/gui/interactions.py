@@ -556,6 +556,18 @@ def cut_case(binary: Path, home: Path, seven: str) -> list[str]:
     return errors
 
 
+def wait_file_without(path: Path, text: str, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if text not in path.read_text(encoding="utf-8"):
+                return True
+        except OSError:
+            return True
+        time.sleep(0.15)
+    return False
+
+
 def wait_file_text(path: Path, text: str, timeout: float = 10.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -1000,6 +1012,27 @@ def clear_recent_case(binary: Path, home: Path, seven: str) -> list[str]:
     recent = state / "config" / "zipbox" / "recent"
     recent.parent.mkdir(parents=True, exist_ok=True)
     recent.write_text(str(scenario_home / "old.7z") + "\n", encoding="utf-8")
+    gtk_recent = scenario_home / ".local" / "share" / "recently-used.xbel"
+    gtk_recent.parent.mkdir(parents=True, exist_ok=True)
+    gtk_recent.write_text(
+        """<?xml version="1.0" encoding="UTF-8"?>
+<xbel version="1.0"
+      xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks"
+      xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info">
+  <bookmark href="file:///tmp/old.7z" added="2026-12-19T02:07:48.129217Z" modified="2026-12-19T02:07:48.129223Z" visited="2026-12-19T02:07:48.129218Z">
+    <info>
+      <metadata owner="http://freedesktop.org">
+        <mime:mime-type type="application/x-7z-compressed"/>
+        <bookmark:applications>
+          <bookmark:application name="zipbox" exec="&apos;zipbox %u&apos;" modified="2026-12-19T02:07:48.129220Z" count="1"/>
+        </bookmark:applications>
+      </metadata>
+    </info>
+  </bookmark>
+</xbel>
+""",
+        encoding="utf-8",
+    )
     config = (
         "# zipbox settings\n"
         f'left_folder = "{left}"\n'
@@ -1021,7 +1054,11 @@ def clear_recent_case(binary: Path, home: Path, seven: str) -> list[str]:
         if selection is None:
             return ["clear-recent: the sidebar cannot be selected"]
         selection.select_child(row.get_index_in_parent())
-        if not wait_label("Options", "Removes the list under File > Recent Archives.", 10):
+        if not wait_label(
+            "Options",
+            "Clears File > Recent Archives and the recent files shown in the Open dialog.",
+            10,
+        ):
             errors.append("clear-recent: the Settings page has no recent archives note")
         buttons = find_nodes(
             dialog,
@@ -1034,6 +1071,8 @@ def clear_recent_case(binary: Path, home: Path, seven: str) -> list[str]:
             buttons[0].do_action(0)
             if not wait_file_text(recent, "", 10):
                 errors.append("clear-recent: the recent archives file was not cleared")
+            if not wait_file_without(gtk_recent, "old.7z", 10):
+                errors.append("clear-recent: the file dialog recent list was not cleared")
             if not wait_label("zipbox", "Recent archives cleared", 10):
                 errors.append("clear-recent: the status does not say the list was cleared")
     finally:

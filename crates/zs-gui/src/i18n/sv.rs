@@ -4,7 +4,7 @@
 //! missing falls back to English.
 
 pub static SV: &[(&str, &str)] = &[
-    ("Removes the list under File > Recent Archives.", "Tar bort listan under Arkiv > Senaste arkiven."),
+    ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Rensar Arkiv > Senaste arkiven och de senaste filerna i Öppna-dialogen."),
     ("Clear Recent Archives", "Rensa senaste arkiven"),
     ("Recent archives cleared", "Senaste arkiven rensade"),
     ("Copy or Move", "Kopiera eller flytta"),

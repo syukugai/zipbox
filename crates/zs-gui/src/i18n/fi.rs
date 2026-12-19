@@ -4,7 +4,7 @@
 //! missing falls back to English.
 
 pub static FI: &[(&str, &str)] = &[
-    ("Removes the list under File > Recent Archives.", "Poistaa Tiedosto > Viimeisimmät arkistot -valikon luettelon."),
+    ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Tyhjentää Tiedosto > Viimeisimmät arkistot -luettelon ja Avaa-valintaikkunan viimeisimmät tiedostot."),
     ("Clear Recent Archives", "Tyhjennä viimeisimmät arkistot"),
     ("Recent archives cleared", "Viimeisimmät arkistot tyhjennetty"),
     ("Copy or Move", "Kopioi tai siirrä"),

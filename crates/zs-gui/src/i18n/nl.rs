@@ -4,7 +4,7 @@
 //! missing falls back to English.
 
 pub static NL: &[(&str, &str)] = &[
-    ("Removes the list under File > Recent Archives.", "Verwijdert de lijst onder Bestand > Recente archieven."),
+    ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Wist Bestand > Recente archieven en de recente bestanden in de Openen-dialoog."),
     ("Clear Recent Archives", "Recente archieven wissen"),
     ("Recent archives cleared", "Recente archieven gewist"),
     ("Copy or Move", "Kopiëren of verplaatsen"),

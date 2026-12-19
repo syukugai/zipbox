@@ -211,7 +211,7 @@ impl Language {
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
-    ("Removes the list under File > Recent Archives.", "清除“文件 > 最近压缩包”中的记录。"),
+    ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "清除“文件 > 最近压缩包”记录以及打开对话框中的最近文件。"),
     ("Clear Recent Archives", "清除最近压缩包记录"),
     ("Recent archives cleared", "已清除最近压缩包记录"),
     ("Copy or Move", "复制或移动"),

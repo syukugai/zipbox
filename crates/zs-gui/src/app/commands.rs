@@ -1965,6 +1965,9 @@ impl Component for AppModel {
             Msg::ClearRecentArchives => {
                 self.recent.clear();
                 save_recent(&self.recent);
+                // The Open dialog shows GTK's recent-files list, which is
+                // separate from File > Recent Archives.
+                let _ = gtk4::RecentManager::default().purge_items();
                 self.set_status(t("Recent archives cleared"));
             }
 

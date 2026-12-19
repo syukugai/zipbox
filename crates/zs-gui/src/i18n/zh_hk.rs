@@ -4,7 +4,7 @@
 //! and the terminology of the Hong Kong interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_HK: &[(&str, &str)] = &[
-    ("Removes the list under File > Recent Archives.", "清除「檔案 > 最近開啟的壓縮檔」中的記錄。"),
+    ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "清除「檔案 > 最近開啟的壓縮檔」記錄以及開啟對話框中的最近檔案。"),
     ("Clear Recent Archives", "清除最近開啟的壓縮檔記錄"),
     ("Recent archives cleared", "已清除最近開啟的壓縮檔記錄"),
     ("Copy or Move", "複製或移動"),

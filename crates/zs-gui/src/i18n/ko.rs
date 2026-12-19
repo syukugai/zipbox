@@ -4,7 +4,7 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
-    ("Removes the list under File > Recent Archives.", "파일 > 최근 사용한 압축 파일 목록을 삭제합니다."),
+    ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "파일 > 최근 사용한 압축 파일과 열기 대화상자의 최근 파일을 지웁니다."),
     ("Clear Recent Archives", "최근 사용한 압축 파일 지우기"),
     ("Recent archives cleared", "최근 사용한 압축 파일을 지웠습니다"),
     ("Copy or Move", "복사 또는 이동"),

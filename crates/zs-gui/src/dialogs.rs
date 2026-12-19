@@ -1228,7 +1228,9 @@ fn page_for(
             ));
             recent_title.set_xalign(0.0);
             outer.append(&recent_title);
-            outer.append(&text(&t("Removes the list under File > Recent Archives.")));
+            outer.append(&text(&t(
+                "Clears File > Recent Archives and the recent files shown in the Open dialog.",
+            )));
             let clear_recent = gtk4::Button::with_label(&t("Clear Recent Archives"));
             clear_recent.set_halign(gtk4::Align::Start);
             {
