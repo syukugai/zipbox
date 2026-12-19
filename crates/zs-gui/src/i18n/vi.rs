@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static VI: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "Menu chỉ hiển thị các lệnh có thể thực hiện ngay: các mục cần lựa chọn, mục đang được chọn phù hợp hoặc nội dung bộ nhớ tạm sẽ bị ẩn cho đến khi phù hợp."),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Xóa Tệp > Tệp lưu trữ gần đây và các tệp gần đây trong hộp thoại Mở."),
     ("Clear Recent Archives", "Xóa tệp lưu trữ gần đây"),
     ("Recent archives cleared", "Đã xóa tệp lưu trữ gần đây"),

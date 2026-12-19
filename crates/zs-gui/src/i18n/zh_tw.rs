@@ -4,6 +4,7 @@
 //! and the terminology of the Taiwanese interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_TW: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "選單只顯示目前可執行的命令：需要選取項目、合適的焦點項目或剪貼簿內容的項目，會在有作用前隱藏。"),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "清除「檔案 > 最近開啟的壓縮檔」記錄以及開啟對話框中的最近檔案。"),
     ("Clear Recent Archives", "清除最近開啟的壓縮檔記錄"),
     ("Recent archives cleared", "已清除最近開啟的壓縮檔記錄"),

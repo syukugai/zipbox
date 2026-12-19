@@ -211,6 +211,7 @@ impl Language {
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "菜单只显示当前可执行的命令：需要选中项目、合适的焦点项或剪贴板内容的条目在条件满足前会隐藏。"),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "清除“文件 > 最近压缩包”记录以及打开对话框中的最近文件。"),
     ("Clear Recent Archives", "清除最近压缩包记录"),
     ("Recent archives cleared", "已清除最近压缩包记录"),

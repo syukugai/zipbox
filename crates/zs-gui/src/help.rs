@@ -206,6 +206,11 @@ fn quick_start() -> Page {
          Alt+V View, Alt+A Favorites, Alt+T Tools and Alt+H Help.",
     );
     page.bullet(
+        "The menus only show commands that work right now: entries that need a \
+         selection, a suitable focused item or clipboard contents stay hidden until \
+         they apply.",
+    );
+    page.bullet(
         "The toolbar has Add, Extract and Test as well as Copy, Move, Delete and \
          Info; View > Toolbars decides which buttons appear.",
     );

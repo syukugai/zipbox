@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static JA: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "メニューには現在実行できるコマンドだけが表示されます。選択項目、適切なフォーカス項目、またはクリップボードの内容が必要な項目は、条件を満たすまで表示されません。"),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "「ファイル > 最近使用した書庫」と「開く」ダイアログの最近使ったファイルを消去します。"),
     ("Clear Recent Archives", "最近使用した書庫をクリア"),
     ("Recent archives cleared", "最近使用した書庫をクリアしました"),

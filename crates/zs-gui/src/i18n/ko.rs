@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "메뉴에는 지금 실행할 수 있는 명령만 표시됩니다. 선택 항목, 적절한 포커스 항목 또는 클립보드 내용이 필요한 항목은 조건이 충족될 때까지 숨겨집니다."),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "파일 > 최근 사용한 압축 파일과 열기 대화상자의 최근 파일을 지웁니다."),
     ("Clear Recent Archives", "최근 사용한 압축 파일 지우기"),
     ("Recent archives cleared", "최근 사용한 압축 파일을 지웠습니다"),

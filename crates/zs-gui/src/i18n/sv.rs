@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static SV: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "Menyerna visar bara kommandon som fungerar just nu: poster som behöver en markering, ett lämpligt fokuserat objekt eller innehåll i urklipp stannar dolda tills de kan användas."),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Rensar Arkiv > Senaste arkiven och de senaste filerna i Öppna-dialogen."),
     ("Clear Recent Archives", "Rensa senaste arkiven"),
     ("Recent archives cleared", "Senaste arkiven rensade"),

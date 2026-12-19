@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static NL: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "De menu's tonen alleen opdrachten die nu werken: items die een selectie, een geschikt gefocust item of inhoud op het klembord nodig hebben, blijven verborgen tot ze van toepassing zijn."),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Wist Bestand > Recente archieven en de recente bestanden in de Openen-dialoog."),
     ("Clear Recent Archives", "Recente archieven wissen"),
     ("Recent archives cleared", "Recente archieven gewist"),

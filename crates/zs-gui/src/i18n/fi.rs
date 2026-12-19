@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static FI: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "Valikot näyttävät vain juuri nyt toimivat komennot: valintaa, sopivaa kohdistettua kohdetta tai leikepöydän sisältöä tarvitsevat kohdat piilotetaan, kunnes ne ovat käytettävissä."),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Tyhjentää Tiedosto > Viimeisimmät arkistot -luettelon ja Avaa-valintaikkunan viimeisimmät tiedostot."),
     ("Clear Recent Archives", "Tyhjennä viimeisimmät arkistot"),
     ("Recent archives cleared", "Viimeisimmät arkistot tyhjennetty"),

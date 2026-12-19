@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static RU: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "В меню показываются только доступные сейчас команды: пункты, которым нужны выделение, подходящий элемент в фокусе или содержимое буфера обмена, скрыты, пока они не применимы."),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Очищает «Файл > Недавние архивы» и недавние файлы в диалоге «Открыть»."),
     ("Clear Recent Archives", "Очистить недавние архивы"),
     ("Recent archives cleared", "Недавние архивы очищены"),

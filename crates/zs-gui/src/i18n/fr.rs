@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static FR: &[(&str, &str)] = &[
+    ("The menus only show commands that work right now: entries that need a selection, a suitable focused item or clipboard contents stay hidden until they apply.", "Les menus n'affichent que les commandes utilisables maintenant : les entrées qui demandent une sélection, un élément ciblé adapté ou un presse-papiers non vide restent masquées tant qu'elles ne s'appliquent pas."),
     ("Clears File > Recent Archives and the recent files shown in the Open dialog.", "Efface Fichier > Archives récentes et les fichiers récents de la boîte de dialogue Ouvrir."),
     ("Clear Recent Archives", "Effacer les archives récentes"),
     ("Recent archives cleared", "Archives récentes effacées"),
