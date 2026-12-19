@@ -9,17 +9,6 @@ use gtk4 as gtk;
 
 use crate::i18n::t;
 
-const SHOT_MAIN_EN: &[u8] = include_bytes!("../assets/help/main-en.png");
-const SHOT_MAIN_ZH: &[u8] = include_bytes!("../assets/help/main-zh_cn.png");
-const SHOT_ARCHIVE_EN: &[u8] = include_bytes!("../assets/help/archive-en.png");
-const SHOT_ARCHIVE_ZH: &[u8] = include_bytes!("../assets/help/archive-zh_cn.png");
-const SHOT_DRAG_EN: &[u8] = include_bytes!("../assets/help/drag-en.png");
-const SHOT_DRAG_ZH: &[u8] = include_bytes!("../assets/help/drag-zh_cn.png");
-const SHOT_CONFLICT_EN: &[u8] = include_bytes!("../assets/help/conflict-en.png");
-const SHOT_CONFLICT_ZH: &[u8] = include_bytes!("../assets/help/conflict-zh_cn.png");
-const SHOT_OPTIONS_EN: &[u8] = include_bytes!("../assets/help/options-en.png");
-const SHOT_OPTIONS_ZH: &[u8] = include_bytes!("../assets/help/options-zh_cn.png");
-
 /// One page of the help window: a scrolling column of headings,
 /// paragraphs and commands.
 struct Page {
@@ -92,35 +81,6 @@ impl Page {
         self.command(&format!("{command:<28}{}", t(text)));
     }
 
-    /// A screenshot from the embedded help assets with a wrapped caption.
-    fn figure(&self, png: &'static [u8], caption: &str) {
-        let picture = gtk::Picture::new();
-        if let Ok(texture) = gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(png)) {
-            let width = texture.width().max(1);
-            let height = texture.height().max(1);
-            let shown_width = width.min(760);
-            let shown_height = ((height as f64 * shown_width as f64 / width as f64).round()) as i32;
-            picture.set_paintable(Some(&texture));
-            picture.set_size_request(shown_width, shown_height.max(1));
-        }
-        picture.set_can_shrink(true);
-        picture.set_content_fit(gtk::ContentFit::Contain);
-        picture.set_halign(gtk::Align::Center);
-        picture.set_margin_top(8);
-        picture.set_margin_bottom(2);
-        picture.set_margin_end(10);
-        self.column.append(&picture);
-
-        let label = gtk::Label::new(Some(&t(caption)));
-        label.set_xalign(0.0);
-        label.set_wrap(true);
-        label.set_margin_start(12);
-        label.set_margin_end(10);
-        label.set_margin_bottom(14);
-        label.add_css_class("dim-label");
-        self.column.append(&label);
-    }
-
     fn widget(&self) -> &gtk::ScrolledWindow {
         &self.scroll
     }
@@ -159,7 +119,6 @@ pub fn show_help(parent: &gtk::ApplicationWindow) {
     tabs.set_vexpand(true);
     for (name, page) in [
         (t("Quick Start"), quick_start()),
-        (t("Interface Tour"), interface_tour()),
         (t("Archives"), archives()),
         (t("Shortcuts"), shortcuts()),
         (t("Command Line"), command_line()),
@@ -296,37 +255,6 @@ fn quick_start() -> Page {
          File > Recent Archives and the recent files shown in the Open dialog. Tools > \
          Benchmark tests the engine, and Tools > Delete Temporary Files removes \
          zipbox's temporary files.",
-    );
-    page
-}
-
-fn interface_tour() -> Page {
-    let page = Page::new();
-    let zh = matches!(
-        crate::i18n::current(),
-        crate::i18n::Language::ZhCn | crate::i18n::Language::ZhHk | crate::i18n::Language::ZhTw
-    );
-    let shot = |en: &'static [u8], chinese: &'static [u8]| if zh { chinese } else { en };
-
-    page.figure(
-        shot(SHOT_MAIN_EN, SHOT_MAIN_ZH),
-        "Main window: two panels, path bars, menus, toolbars and status bars.",
-    );
-    page.figure(
-        shot(SHOT_DRAG_EN, SHOT_DRAG_ZH),
-        "Drag and drop: right-drag local files or folders to choose Copy here or Move here; Shift-drag moves them.",
-    );
-    page.figure(
-        shot(SHOT_ARCHIVE_EN, SHOT_ARCHIVE_ZH),
-        "Archives: open and browse an archive inside a panel; extract, test or edit its entries.",
-    );
-    page.figure(
-        shot(SHOT_CONFLICT_EN, SHOT_CONFLICT_ZH),
-        "File operations: copying onto an existing file asks Overwrite, Rename or Cancel before writing.",
-    );
-    page.figure(
-        shot(SHOT_OPTIONS_EN, SHOT_OPTIONS_ZH),
-        "Options: file manager menus, 7-Zip engine, folders, editor, settings and language; Settings clears the recent archives list.",
     );
     page
 }
@@ -828,28 +756,4 @@ fn escape_closes(window: &gtk::Window) {
         }
     });
     window.add_controller(keys);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn embedded_help_screenshots_are_png() {
-        for png in [
-            SHOT_MAIN_EN,
-            SHOT_MAIN_ZH,
-            SHOT_ARCHIVE_EN,
-            SHOT_ARCHIVE_ZH,
-            SHOT_DRAG_EN,
-            SHOT_DRAG_ZH,
-            SHOT_CONFLICT_EN,
-            SHOT_CONFLICT_ZH,
-            SHOT_OPTIONS_EN,
-            SHOT_OPTIONS_ZH,
-        ] {
-            assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-            assert!(png.len() > 1_000);
-        }
-    }
 }

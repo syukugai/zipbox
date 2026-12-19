@@ -211,12 +211,6 @@ impl Language {
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
-    ("Interface Tour", "界面导览"),
-    ("Main window: two panels, path bars, menus, toolbars and status bars.", "主窗口：双面板、路径栏、菜单、工具栏和状态栏。"),
-    ("Drag and drop: right-drag local files or folders to choose Copy here or Move here; Shift-drag moves them.", "拖放：右键拖拽本地文件或文件夹可选择“复制到此处”或“移动到此处”；按住 Shift 拖拽则移动。"),
-    ("Archives: open and browse an archive inside a panel; extract, test or edit its entries.", "压缩包：在面板中打开并浏览压缩包，可解压、测试或编辑其中的条目。"),
-    ("File operations: copying onto an existing file asks Overwrite, Rename or Cancel before writing.", "文件操作：复制到已存在的文件时会先询问覆盖、重命名或取消，然后再写入。"),
-    ("Options: file manager menus, 7-Zip engine, folders, editor, settings and language; Settings clears the recent archives list.", "选项：文件管理器菜单、7-Zip 引擎、目录、编辑器、设置和语言；其中的设置可清除最近压缩包记录。"),
     ("In Nautilus (GNOME Files) and Dolphin the zipbox submenu appears when you right-click files, folders or archives; install or remove it under Tools > Options > File manager. Archives get Open archive, Extract Here, Extract to Folder, Extract files... and Test archive.", "在 Nautilus（GNOME 文件）和 Dolphin 中右键单击文件、文件夹或压缩包会出现 zipbox 子菜单；可在 工具 > 选项 > 文件管理器 安装或移除。压缩包会显示打开压缩包、解压到当前文件夹、解压到同名文件夹、解压文件... 和测试压缩包。"),
     ("Any file or folder can be packed with Add to Archive..., Add to \".7z\" or Add to \".zip\"; the quick entries name the archive after the first selected item and skip the dialog.", "任意文件或文件夹都可以用 添加到压缩包...、添加到“.7z”或添加到“.zip”压缩；快速条目会以第一个选中项命名压缩包并跳过对话框。"),
     ("For a single file the CRC SHA submenu calculates checksums, writes a SHA-256 file (file.sha256) or tests a checksum file alongside it. When a menu action hits an existing target it asks whether to overwrite, rename or skip, and lists skipped files at the end.", "对单个文件，CRC SHA 子菜单可计算校验值、写入 SHA-256 文件（file.sha256）或校验旁边的校验文件。菜单操作遇到已存在目标时会询问覆盖、重命名或跳过，并在最后列出跳过的文件。"),
