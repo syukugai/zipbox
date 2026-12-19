@@ -4,6 +4,10 @@
 //! missing falls back to English.
 
 pub static PT: &[(&str, &str)] = &[
+    ("Copy or Move", "Copiar ou mover"),
+    ("Copy or move the dropped items here?", "Copiar ou mover os itens largados para aqui?"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Arraste ficheiros ou pastas locais com o botão direito para uma pasta para escolher Copiar aqui ou Mover aqui."),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "Mantenha Shift premido ao arrastar ficheiros ou pastas locais para os mover em vez de os copiar."),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Copiar, mover ou colar sobre um item que já existe pergunta se deve substituí-lo, guardar o novo item com um nome livre (Renomear) ou cancelar antes de escrever seja o que for."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Copiar, mover, excluir, dividir e combinar mostram uma janela de progresso com o arquivo atual, a velocidade, Pausar e Cancelar."),
     ("Send Feedback...", "Enviar feedback..."),

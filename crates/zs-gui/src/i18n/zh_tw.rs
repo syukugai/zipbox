@@ -4,6 +4,10 @@
 //! and the terminology of the Taiwanese interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_TW: &[(&str, &str)] = &[
+    ("Copy or Move", "複製或移動"),
+    ("Copy or move the dropped items here?", "要將拖放的項目複製或移動到這裡嗎？"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "以滑鼠右鍵拖曳本機檔案或資料夾到資料夾上，即可選擇「複製到此處」或「移動到此處」。"),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "拖曳本機檔案或資料夾時按住 Shift，即可移動而非複製。"),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "複製、移動或貼上時若目標已存在，會先詢問要覆寫、以閒置名稱儲存新項目（重新命名）還是取消；取消時不會寫入任何內容。"),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "複製、移動、刪除、分割與合併會顯示進度視窗，包含目前檔案、速度、暫停與取消。"),
     ("Send Feedback...", "傳送意見回饋..."),

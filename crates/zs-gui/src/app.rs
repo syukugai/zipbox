@@ -71,6 +71,15 @@ pub enum DropOnto {
     Archive(PathBuf),
 }
 
+/// What a drop should do: copy, move, or ask Copy here / Move here
+/// (a right-button drag inside the program).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropMode {
+    Copy,
+    Move,
+    Ask,
+}
+
 /// One dragged row: a real file, or an entry of an open archive.
 #[derive(Debug, Clone)]
 pub enum DropItem {
@@ -526,6 +535,12 @@ pub enum Msg {
         side: Side,
         items: Vec<DropItem>,
         onto: Option<DropOnto>,
+        /// Copy by default, move with Shift, or ask after a right drag.
+        mode: DropMode,
+    },
+    /// The right-drag Copy here / Move here dialog was answered.
+    DropChoice {
+        moving: bool,
     },
     /// The conflict dialog was accepted: what to do with each existing
     /// target of a local copy or move.
@@ -2531,6 +2546,7 @@ fn drag_payload(
     fallback: Option<u32>,
     engine: Option<&Engine>,
     password: &str,
+    local_paths: &mut Vec<PathBuf>,
 ) -> Option<gtk4::gdk::ContentProvider> {
     let bitset = selection.selection();
     let mut positions: Vec<u32> = Vec::new();
@@ -2562,6 +2578,7 @@ fn drag_payload(
             }
             None => {
                 encoded.push(format!("file\n{path}"));
+                local_paths.push(PathBuf::from(&path));
                 files.push(gio::File::for_path(&path));
             }
         }

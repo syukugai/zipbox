@@ -75,11 +75,22 @@ def frames():
                 yield node
 
 
-def wait_frame(title_contains: str, timeout: float = 20.0):
+def frame_is_ours(frame, process) -> bool:
+    if process is None:
+        return True
+    try:
+        return frame.get_process_id() == process.pid
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def wait_frame(title_contains: str, timeout: float = 20.0, process=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         for frame in frames():
-            if title_contains in (frame.get_name() or ""):
+            if title_contains in (frame.get_name() or "") and frame_is_ours(
+                frame, process
+            ):
                 return frame
         time.sleep(0.25)
     return None
@@ -144,13 +155,15 @@ def wait_label(title_contains: str, text: str, timeout: float = 20.0) -> bool:
 
 
 def wait_for_text(
-    title_contains: str, texts: list[str], timeout: float = 20.0
+    title_contains: str, texts: list[str], timeout: float = 20.0, process=None
 ) -> bool:
     """Wait until every string shows up in the window's accessible tree."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         for frame in frames():
-            if title_contains in (frame.get_name() or ""):
+            if title_contains in (frame.get_name() or "") and frame_is_ours(
+                frame, process
+            ):
                 tree = tree_text(frame)
                 if all(text in tree for text in texts):
                     return True
@@ -286,6 +299,89 @@ def click(x: int, y: int) -> None:
     Atspi.generate_mouse_event(x, y, "b1d")
     Atspi.generate_mouse_event(x, y, "b1u")
     time.sleep(0.15)
+
+
+def drag(
+    source: tuple[int, int],
+    dest: tuple[int, int],
+    shift: bool = False,
+    button: int = 1,
+) -> None:
+    """Press at source, move to dest in small steps, then release.
+
+    XTest drives the pointer directly because the AT-SPI mouse helper
+    only sends clicks, and a drag needs a held button across motion.
+    """
+    import ctypes
+    import ctypes.util
+
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11"))
+    xtst = ctypes.CDLL(ctypes.util.find_library("Xtst"))
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XStringToKeysym.restype = ctypes.c_ulong
+    x11.XStringToKeysym.argtypes = [ctypes.c_char_p]
+    x11.XKeysymToKeycode.restype = ctypes.c_uint
+    x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x11.XFlush.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xtst.XTestFakeMotionEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    xtst.XTestFakeButtonEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    xtst.XTestFakeKeyEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("cannot open the X display for a drag")
+
+    def motion(x: int, y: int) -> None:
+        xtst.XTestFakeMotionEvent(display, -1, x, y, 0)
+        x11.XFlush(display)
+
+    try:
+        shift_code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(b"Shift_L"))
+        # AT-SPI clicks in the earlier cases can leave the synthetic
+        # button pressed; clear it before pressing for our own drag.
+        for stale in (1, 2, 3):
+            xtst.XTestFakeButtonEvent(display, stale, 0, 0)
+        x11.XFlush(display)
+        motion(*source)
+        time.sleep(0.2)
+        if shift and shift_code:
+            xtst.XTestFakeKeyEvent(display, shift_code, 1, 0)
+            x11.XFlush(display)
+            time.sleep(0.1)
+        xtst.XTestFakeButtonEvent(display, button, 1, 0)
+        x11.XFlush(display)
+        time.sleep(0.1)
+        for index in range(1, 21):
+            x = int(source[0] + (dest[0] - source[0]) * index / 20)
+            y = int(source[1] + (dest[1] - source[1]) * index / 20)
+            motion(x, y)
+            time.sleep(0.02)
+        time.sleep(0.25)
+        xtst.XTestFakeButtonEvent(display, button, 0, 0)
+        x11.XFlush(display)
+        time.sleep(0.1)
+        if shift and shift_code:
+            xtst.XTestFakeKeyEvent(display, shift_code, 0, 0)
+            x11.XFlush(display)
+    finally:
+        x11.XCloseDisplay(display)
 
 
 def password_case(binary: Path, base: Path, seven: str) -> list[str]:
@@ -609,6 +705,146 @@ def conflict_case(binary: Path, base: Path, seven: str) -> list[str]:
     return errors
 
 
+def drag_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Dragging local files copies them; Shift and the right-button menu
+    move them instead; the right-button menu also offers Cancel."""
+    errors = []
+    scenarios = [
+        # name, shift, right_button, answer, conflict
+        ("copy", False, False, "", False),
+        ("shift-move", True, False, "", False),
+        ("shift-move-conflict", True, False, "", True),
+        ("right-copy", False, True, "Copy here", False),
+        ("right-move", False, True, "Move here", False),
+        ("right-cancel", False, True, "Cancel", False),
+        ("right-move-conflict", False, True, "Move here", True),
+    ]
+    for name, shift, right_button, answer, conflict in scenarios:
+        work = home.parent / f"drag-{name}"
+        left = work / "left"
+        right = work / "right"
+        scenario_home = work / "home"
+        left.mkdir(parents=True)
+        right.mkdir()
+        scenario_home.mkdir()
+        (left / "a.txt").write_text("new", encoding="utf-8")
+        if conflict:
+            (right / "a.txt").write_text("old", encoding="utf-8")
+        config = (
+            "# zipbox settings\n"
+            f'left_folder = "{left}"\n'
+            f'right_folder = "{right}"\n'
+        )
+        process, log = launch(binary, None, scenario_home, seven, None, config)
+        try:
+            if wait_frame("zipbox", process=process) is None:
+                errors.append(f"drag/{name}: no main window")
+                continue
+            if not wait_for_text("zipbox", ["a.txt"], process=process):
+                errors.append(f"drag/{name}: the file is not listed")
+                continue
+            time.sleep(1.0)
+            # First row is "..", the file is the second row of each panel;
+            # the point in the right panel is below its rows.
+            drag(
+                (300, 270),
+                (900, 420),
+                shift=shift,
+                button=3 if right_button else 1,
+            )
+            moving = shift
+            if right_button:
+                dialog = wait_frame("Copy or Move", 10, process=process)
+                if dialog is None:
+                    errors.append(f"drag/{name}: the copy/move dialog did not appear")
+                    continue
+                tree = tree_text(dialog)
+                for button in ("Copy here", "Move here", "Cancel"):
+                    if button not in tree:
+                        errors.append(
+                            f"drag/{name}: the dialog has no {button} button"
+                        )
+                buttons = find_nodes(
+                    dialog,
+                    lambda node, answer=answer: node.get_role_name()
+                    == "push button"
+                    and (node.get_name() or "") == answer,
+                )
+                if not buttons:
+                    errors.append(f"drag/{name}: cannot press {answer}")
+                    continue
+                buttons[0].do_action(0)
+                if answer == "Cancel":
+                    time.sleep(0.5)
+                    if not wait_file_text(left / "a.txt", "new"):
+                        errors.append(f"drag/{name}: Cancel removed the source")
+                    if (right / "a.txt").exists() or (right / "a (1).txt").exists():
+                        errors.append(f"drag/{name}: Cancel wrote into the target")
+                    continue
+                moving = answer == "Move here"
+                if conflict:
+                    conflict_dialog = wait_frame(
+                        "Confirm file replace", 10, process=process
+                    )
+                    if conflict_dialog is None:
+                        errors.append(
+                            f"drag/{name}: the conflict dialog did not appear"
+                        )
+                        continue
+                    buttons = find_nodes(
+                        conflict_dialog,
+                        lambda node: node.get_role_name() == "push button"
+                        and (node.get_name() or "") == "Rename",
+                    )
+                    if not buttons:
+                        errors.append(f"drag/{name}: cannot press Rename")
+                        continue
+                    buttons[0].do_action(0)
+                    if not wait_file_text(right / "a (1).txt", "new"):
+                        errors.append(f"drag/{name}: the renamed copy did not appear")
+                    if not wait_file_text(right / "a.txt", "old"):
+                        errors.append(f"drag/{name}: the old target changed")
+                    if not wait_file_missing(left / "a.txt"):
+                        errors.append(f"drag/{name}: the source was not moved")
+                    continue
+            if conflict:
+                # Shift-move onto an existing target asks Rename.
+                conflict_dialog = wait_frame(
+                    "Confirm file replace", 10, process=process
+                )
+                if conflict_dialog is None:
+                    errors.append(f"drag/{name}: the conflict dialog did not appear")
+                    continue
+                buttons = find_nodes(
+                    conflict_dialog,
+                    lambda node: node.get_role_name() == "push button"
+                    and (node.get_name() or "") == "Rename",
+                )
+                if not buttons:
+                    errors.append(f"drag/{name}: cannot press Rename")
+                    continue
+                buttons[0].do_action(0)
+                if not wait_file_text(right / "a (1).txt", "new"):
+                    errors.append(f"drag/{name}: the renamed copy did not appear")
+                if not wait_file_text(right / "a.txt", "old"):
+                    errors.append(f"drag/{name}: the old target changed")
+                if not wait_file_missing(left / "a.txt"):
+                    errors.append(f"drag/{name}: the source was not moved")
+            elif moving:
+                if not wait_file_text(right / "a.txt", "new"):
+                    errors.append(f"drag/{name}: the moved file did not arrive")
+                if not wait_file_missing(left / "a.txt"):
+                    errors.append(f"drag/{name}: the source was not moved")
+            else:
+                if not wait_file_text(right / "a.txt", "new"):
+                    errors.append(f"drag/{name}: the copied file did not arrive")
+                if not wait_file_text(left / "a.txt", "new"):
+                    errors.append(f"drag/{name}: the source disappeared on a copy")
+        finally:
+            stop(process, log)
+    return errors
+
+
 def queue_case(binary: Path, home: Path, seven: str) -> list[str]:
     """A job starts, a second waits, Cancel drops the waiting one."""
     work = home.parent / "queue"
@@ -898,6 +1134,7 @@ def main() -> int:
             ("cut", cut_case),
             ("queue", queue_case),
             ("conflict", lambda b, h, s: conflict_case(b, h.parent, s)),
+            ("drag", drag_case),
             ("file-manager", file_manager_case),
             ("feedback", feedback_case),
         ]:
@@ -924,7 +1161,8 @@ def main() -> int:
         return 1
     print(
         "PASS: password, missing-volume, archive cut, task queue, "
-        "local conflicts, file manager menus and feedback"
+        "local conflicts, drag copy/move (Shift and right button), "
+        "file manager menus and feedback"
     )
     return 0
 

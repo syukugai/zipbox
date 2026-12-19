@@ -4,6 +4,10 @@
 //! missing falls back to English.
 
 pub static VI: &[(&str, &str)] = &[
+    ("Copy or Move", "Sao chép hoặc di chuyển"),
+    ("Copy or move the dropped items here?", "Sao chép hay di chuyển các mục đã thả đến đây?"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Kéo tệp hoặc thư mục cục bộ bằng nút chuột phải vào thư mục để chọn Sao chép vào đây hoặc Di chuyển vào đây."),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "Giữ Shift trong khi kéo tệp hoặc thư mục cục bộ để di chuyển thay vì sao chép."),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Khi sao chép, di chuyển hoặc dán lên một mục đã tồn tại, hộp thoại sẽ hỏi bạn muốn ghi đè, lưu mục mới dưới một tên trống (Đổi tên) hay hủy trước khi ghi bất cứ thứ gì."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Sao chép, di chuyển, xóa, tách và gộp hiển thị cửa sổ tiến trình với tệp hiện tại, tốc độ, Tạm dừng và Hủy."),
     ("Send Feedback...", "Gửi phản hồi..."),

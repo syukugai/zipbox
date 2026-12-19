@@ -186,6 +186,13 @@ fn quick_start() -> Page {
          icon to copy or extract them there; drop them on an archive icon or an \
          archive panel to add them to that archive.",
     );
+    page.bullet(
+        "Hold Shift while dragging local files or folders to move them instead of \
+         copying them.",
+    );
+    page.bullet(
+        "Right-drag local files or folders onto a folder to choose Copy here or Move here.",
+    );
 
     page.heading("Favorites");
     page.bullet(

@@ -1641,6 +1641,86 @@ pub fn show_conflict_dialog_ui<W, F, C>(
     );
 }
 
+/// The right-drag prompt: copy the dropped files into the target folder,
+/// move them there, or cancel before anything is touched.
+pub fn show_drop_choice_dialog(
+    parent: &gtk4::ApplicationWindow,
+    sender: ComponentSender<AppModel>,
+) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let dialog = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(t("Copy or Move"))
+        .default_width(460)
+        .resizable(false)
+        .build();
+
+    let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    outer.set_margin_top(16);
+    outer.set_margin_bottom(16);
+    outer.set_margin_start(16);
+    outer.set_margin_end(16);
+
+    let message = gtk4::Label::new(Some(&t("Copy or move the dropped items here?")));
+    message.set_xalign(0.0);
+    message.set_wrap(true);
+    outer.append(&message);
+
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    buttons.set_halign(gtk4::Align::End);
+    let copy = gtk4::Button::with_label(&t("Copy here"));
+    let moving = gtk4::Button::with_label(&t("Move here"));
+    let cancel = gtk4::Button::with_label(&t("Cancel"));
+    buttons.append(&copy);
+    buttons.append(&moving);
+    buttons.append(&cancel);
+    outer.append(&buttons);
+    dialog.set_child(Some(&outer));
+
+    let answered = Rc::new(Cell::new(false));
+    {
+        let dialog = dialog.clone();
+        let sender = sender.clone();
+        let answered = answered.clone();
+        copy.connect_clicked(move |_| {
+            answered.set(true);
+            sender.input(Msg::DropChoice { moving: false });
+            dialog.close();
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        let sender = sender.clone();
+        let answered = answered.clone();
+        moving.connect_clicked(move |_| {
+            answered.set(true);
+            sender.input(Msg::DropChoice { moving: true });
+            dialog.close();
+        });
+    }
+    {
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| dialog.close());
+    }
+    dialog.set_default_widget(Some(&copy));
+    {
+        let sender = sender.clone();
+        let answered = answered.clone();
+        dialog.connect_close_request(move |_| {
+            if !answered.get() {
+                sender.input(Msg::LocalCancelled);
+            }
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+    escape_closes(&dialog);
+    dialog.present();
+    copy.grab_focus();
+}
+
 /// The conflict dialog for a local copy or move: Overwrite, Rename or
 /// Cancel.  The same file is kept on a rename; the new copy gets a free
 /// name next to it.

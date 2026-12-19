@@ -254,6 +254,20 @@ fn exists(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
 
+/// Drops the paths that already sit in `target` or are `target` itself
+/// before a move starts: moving them would only collide with themselves.
+pub fn move_sources(paths: Vec<PathBuf>, target: &Path) -> Vec<PathBuf> {
+    let target_path = normalized(target);
+    paths
+        .into_iter()
+        .filter(|path| {
+            let path_in_target =
+                path.parent().map(normalized).as_deref() == Some(target_path.as_path());
+            !path_in_target && normalized(path) != target_path
+        })
+        .collect()
+}
+
 /// Lists the items that already exist in `target`, named relative to
 /// it.  Folders that only merge into existing folders are not conflicts
 /// themselves; the files that collide inside them are.
@@ -1143,6 +1157,20 @@ mod tests {
             &mut |_| {},
         );
         assert!(moved.is_err());
+    }
+
+    #[test]
+    fn move_sources_skips_items_already_in_the_target_folder() {
+        let dir = scratch("move-sources");
+        let source = dir.join("source");
+        let target = dir.join("target");
+        std::fs::create_dir_all(source.join("folder")).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        let same = target.join("already.txt");
+        std::fs::write(&same, b"old").unwrap();
+        let other = source.join("folder");
+        let kept = move_sources(vec![same.clone(), target.clone(), other.clone()], &target);
+        assert_eq!(kept, vec![other]);
     }
 
     #[test]

@@ -4,6 +4,10 @@
 //! missing falls back to English.
 
 pub static SV: &[(&str, &str)] = &[
+    ("Copy or Move", "Kopiera eller flytta"),
+    ("Copy or move the dropped items here?", "Kopiera eller flytta de släppta objekten hit?"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Högerdra lokala filer eller mappar till en mapp och välj Kopiera hit eller Flytta hit."),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "Håll ned Shift när du drar lokala filer eller mappar för att flytta dem i stället för att kopiera dem."),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Att kopiera, flytta eller klistra in på ett objekt som redan finns frågar om det ska skrivas över, spara det nya objektet under ett ledigt namn (Byt namn) eller avbryta innan något skrivs."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Kopiering, flytt, radering, delning och sammanslagning visar ett förloppsfönster med aktuell fil, hastighet, Pausa och Avbryt."),
     ("Send Feedback...", "Skicka feedback..."),

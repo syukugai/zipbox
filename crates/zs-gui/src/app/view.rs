@@ -1,5 +1,17 @@
 use super::*;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Whether the current drag was dropped inside this program.  GTK marks
+/// a drop that negotiated the MOVE action for source deletion; our own
+/// drop handler already moves the files as a job, so `drag-end` must
+/// leave them alone (including drops that only add to an archive).
+static DROPPED_INTERNALLY: AtomicBool = AtomicBool::new(false);
+
+/// Whether the running drag was started with the right mouse button.
+/// Windows Explorer asks Copy here / Move here after such a drop.
+static RIGHT_DRAG: AtomicBool = AtomicBool::new(false);
+
 // ---------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------
@@ -12,11 +24,14 @@ use super::*;
 /// the row under the pointer is dragged even before the list has
 /// selected it.
 pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDrag) {
+    // Remember the row under the pointer for the context menu.  A
+    // button-3 click gesture here would claim the right press before
+    // the drag source below could see a right drag, so follow motion
+    // into and out of the cell instead.
     let row = item.clone();
     let hit = drag.hit.clone();
-    let click = gtk::GestureClick::new();
-    click.set_button(3);
-    click.connect_pressed(move |_, _, _, _| {
+    let motion = gtk::EventControllerMotion::new();
+    motion.connect_enter(move |_, _, _| {
         let position = row.position();
         hit.set(if position == u32::MAX {
             None
@@ -24,99 +39,150 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
             Some(position)
         });
     });
-    target.add_controller(click);
+    let hit = drag.hit.clone();
+    motion.connect_leave(move |_| hit.set(None));
+    target.add_controller(motion);
 
-    let row = item.clone();
-    let selection = drag.selection.clone();
-    let origin = drag.origin.clone();
-    let password = drag.password.clone();
-    let engine = drag.engine.clone();
-    let source = gtk::DragSource::new();
-    source.set_actions(gtk4::gdk::DragAction::COPY);
-    source.connect_prepare(move |_, _, _| {
-        let position = row.position();
-        let known = (position != u32::MAX).then_some(position);
-        if let Some(position) = known {
-            // A drag of one row that is not part of the selection acts
-            // on that row.
-            if !selection.is_selected(position) {
-                // The row under the pointer becomes the selection: the
-                // rows selected before are not dragged along.
-                selection.unselect_all();
-                selection.select_item(position, false);
-            }
-        }
-        drag_payload(
-            &selection,
-            &origin.borrow(),
-            known,
-            engine.as_ref(),
-            &password.borrow(),
-        )
-    });
-
-    // Without an icon of its own a drag is only a bare cursor: the
-    // snapshot GTK falls back on is a tiny unreadable cell.  This one
-    // shows what is being dragged - the name, or the number of rows.
-    let row = item.clone();
-    let selection = drag.selection.clone();
-    source.connect_drag_begin(move |_, drag_object| {
-        let position = row.position();
-        let mut positions: Vec<u32> = Vec::new();
-        let bitset = selection.selection();
-        if let Some((mut iter, first)) = gtk::BitsetIter::init_first(&bitset) {
-            positions.push(first);
-            positions.extend(iter.by_ref());
-        }
-        if positions.is_empty() && position != u32::MAX {
-            positions.push(position);
-        }
-        let mut caption = String::new();
-        let mut icon = "text-x-generic-symbolic";
-        let mut count = 0usize;
-        for position in positions {
-            let Some(entry) = selection.item(position).and_downcast::<FileItem>() else {
-                continue;
-            };
-            if entry.is_parent() {
-                continue;
-            }
-            count += 1;
-            if count == 1 {
-                caption = entry.name();
-                if let Some(name) = crate::file_item::icon_name(&caption, entry.is_dir(), false) {
-                    icon = name;
+    // Left drag copies, and moves when Shift is held at the drop.  A
+    // right drag answers the same question when it lands: the drop target
+    // then asks Copy here / Move here before anything is written.
+    for (button, right_drag) in [(1u32, false), (3u32, true)] {
+        let row = item.clone();
+        let selection = drag.selection.clone();
+        let origin = drag.origin.clone();
+        let password = drag.password.clone();
+        let engine = drag.engine.clone();
+        let dragged_paths: std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>> =
+            std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let paths_for_prepare = dragged_paths.clone();
+        let source = gtk::DragSource::new();
+        source.set_button(button);
+        source.set_actions(gtk4::gdk::DragAction::COPY);
+        source.connect_prepare(move |source, _, _| {
+            DROPPED_INTERNALLY.store(false, Ordering::SeqCst);
+            RIGHT_DRAG.store(right_drag, Ordering::SeqCst);
+            let position = row.position();
+            let known = (position != u32::MAX).then_some(position);
+            if let Some(position) = known {
+                // A drag of one row that is not part of the selection acts
+                // on that row.
+                if !selection.is_selected(position) {
+                    // The row under the pointer becomes the selection: the
+                    // rows selected before are not dragged along.
+                    selection.unselect_all();
+                    selection.select_item(position, false);
                 }
             }
-        }
-        if count == 0 {
-            return;
-        }
-        if count > 1 {
-            caption = tr_format("%1 item(s)", &[&count.to_string()]);
-        }
+            // Real local paths can be moved as well as copied; an entry of
+            // an archive is unpacked, so offering a move would be a lie.
+            source.set_actions(if origin.borrow().is_some() {
+                gtk4::gdk::DragAction::COPY
+            } else {
+                gtk4::gdk::DragAction::COPY | gtk4::gdk::DragAction::MOVE
+            });
+            let mut local_paths = Vec::new();
+            let payload = drag_payload(
+                &selection,
+                &origin.borrow(),
+                known,
+                engine.as_ref(),
+                &password.borrow(),
+                &mut local_paths,
+            );
+            *paths_for_prepare.borrow_mut() = local_paths;
+            payload
+        });
 
-        let content = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
-        content.set_margin_top(4);
-        content.set_margin_bottom(4);
-        content.set_margin_start(8);
-        content.set_margin_end(8);
-        let image = gtk::Image::from_icon_name(icon);
-        image.set_pixel_size(32);
-        let label = gtk::Label::new(Some(&caption));
-        content.append(&image);
-        content.append(&label);
-        gtk::DragIcon::for_drag(drag_object).set_child(Some(&content));
-    });
+        // Without an icon of its own a drag is only a bare cursor: the
+        // snapshot GTK falls back on is a tiny unreadable cell.  This one
+        // shows what is being dragged - the name, or the number of rows.
+        let row = item.clone();
+        let selection = drag.selection.clone();
+        source.connect_drag_begin(move |_, drag_object| {
+            let position = row.position();
+            let mut positions: Vec<u32> = Vec::new();
+            let bitset = selection.selection();
+            if let Some((mut iter, first)) = gtk::BitsetIter::init_first(&bitset) {
+                positions.push(first);
+                positions.extend(iter.by_ref());
+            }
+            if positions.is_empty() && position != u32::MAX {
+                positions.push(position);
+            }
+            let mut caption = String::new();
+            let mut icon = "text-x-generic-symbolic";
+            let mut count = 0usize;
+            for position in positions {
+                let Some(entry) = selection.item(position).and_downcast::<FileItem>() else {
+                    continue;
+                };
+                if entry.is_parent() {
+                    continue;
+                }
+                count += 1;
+                if count == 1 {
+                    caption = entry.name();
+                    if let Some(name) = crate::file_item::icon_name(&caption, entry.is_dir(), false)
+                    {
+                        icon = name;
+                    }
+                }
+            }
+            if count == 0 {
+                return;
+            }
+            if count > 1 {
+                caption = tr_format("%1 item(s)", &[&count.to_string()]);
+            }
 
-    target.add_controller(source);
+            let content = gtk::Box::new(gtk4::Orientation::Horizontal, 8);
+            content.set_margin_top(4);
+            content.set_margin_bottom(4);
+            content.set_margin_start(8);
+            content.set_margin_end(8);
+            let image = gtk::Image::from_icon_name(icon);
+            image.set_pixel_size(32);
+            let label = gtk::Label::new(Some(&caption));
+            content.append(&image);
+            content.append(&label);
+            gtk::DragIcon::for_drag(drag_object).set_child(Some(&content));
+        });
+
+        // A target outside this program accepted the drag as a move: it has
+        // its own copies now, so the originals leave the folder.  A drop
+        // inside this program is moved by its own job; deleting the source
+        // here would race that job and lose the file.
+        let sender_after_drag = drag.sender.clone();
+        let side_after_drag = drag.side;
+        source.connect_drag_end(move |_, _drag, delete_data| {
+            let dropped_here = DROPPED_INTERNALLY.swap(false, Ordering::SeqCst);
+            RIGHT_DRAG.store(false, Ordering::SeqCst);
+            if !delete_data || dropped_here {
+                return;
+            }
+            let paths = std::mem::take(&mut *dragged_paths.borrow_mut());
+            if paths.is_empty() {
+                return;
+            }
+            for path in paths {
+                let result = match std::fs::symlink_metadata(&path) {
+                    Ok(meta) if meta.file_type().is_dir() => std::fs::remove_dir_all(&path),
+                    _ => std::fs::remove_file(&path),
+                };
+                let _ = result;
+            }
+            sender_after_drag.input(Msg::Refresh(side_after_drag));
+        });
+
+        target.add_controller(source);
+    }
 
     // A folder row is a drop target of its own: dropping a file onto
     // the folder icon in the other panel copies it into that folder,
     // not merely into the folder the panel is showing.
     let drop = gtk::DropTarget::new(
         gtk4::gdk::FileList::static_type(),
-        gtk4::gdk::DragAction::COPY,
+        gtk4::gdk::DragAction::COPY | gtk4::gdk::DragAction::MOVE,
     );
     drop.set_types(&[
         gtk::StringList::static_type(),
@@ -125,7 +191,7 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
     let row = item.clone();
     let side = drag.side;
     let sender = drag.sender.clone();
-    drop.connect_drop(move |_, value, _, _| {
+    drop.connect_drop(move |target, value, _, _| {
         let Some(items) = dropped_items(value) else {
             return false;
         };
@@ -139,10 +205,48 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
                 None
             }
         });
-        sender.input(Msg::Dropped { side, items, onto });
+        DROPPED_INTERNALLY.store(true, Ordering::SeqCst);
+        sender.input(Msg::Dropped {
+            side,
+            items,
+            onto,
+            mode: drop_mode(target),
+        });
         true
     });
     target.add_controller(drop);
+}
+
+/// The action a drop asks for: a right-button drag asks the user, Shift
+/// (or a move-only source) moves, everything else copies.
+fn drop_mode(target: &gtk::DropTarget) -> DropMode {
+    if RIGHT_DRAG.load(Ordering::SeqCst) {
+        return DropMode::Ask;
+    }
+    if drop_moves(target) {
+        DropMode::Move
+    } else {
+        DropMode::Copy
+    }
+}
+
+/// Whether a drop should move rather than copy: Shift is held, or the
+/// source only offers a move (another file manager's move drag).
+fn drop_moves(target: &gtk::DropTarget) -> bool {
+    let moving = target
+        .current_drop()
+        .map(|drop| {
+            let actions = drop.actions();
+            let move_only = actions.contains(gtk4::gdk::DragAction::MOVE)
+                && !actions.contains(gtk4::gdk::DragAction::COPY);
+            move_only
+                || drop
+                    .device()
+                    .modifier_state()
+                    .contains(gtk4::gdk::ModifierType::SHIFT_MASK)
+        })
+        .unwrap_or(false);
+    moving || shift_held()
 }
 
 /// Notes the row under the pointer and wires its cell (see
@@ -1938,7 +2042,7 @@ pub(super) fn build_panel(
         let sender = sender.clone();
         let drop = gtk::DropTarget::new(
             gtk4::gdk::FileList::static_type(),
-            gtk4::gdk::DragAction::COPY,
+            gtk4::gdk::DragAction::COPY | gtk4::gdk::DragAction::MOVE,
         );
         if capture {
             drop.set_propagation_phase(gtk4::PropagationPhase::Capture);
@@ -1947,14 +2051,16 @@ pub(super) fn build_panel(
             gtk::StringList::static_type(),
             gtk4::gdk::FileList::static_type(),
         ]);
-        drop.connect_drop(move |_, value, _, _| {
+        drop.connect_drop(move |target, value, _, _| {
             let Some(items) = dropped_items(value) else {
                 return false;
             };
+            DROPPED_INTERNALLY.store(true, Ordering::SeqCst);
             sender.input(Msg::Dropped {
                 side,
                 items,
                 onto: None,
+                mode: drop_mode(target),
             });
             true
         });
@@ -1969,7 +2075,7 @@ pub(super) fn build_panel(
     ] {
         let drop = gtk::DropTarget::new(
             gtk4::gdk::FileList::static_type(),
-            gtk4::gdk::DragAction::COPY,
+            gtk4::gdk::DragAction::COPY | gtk4::gdk::DragAction::MOVE,
         );
         // The rows of this program come first: a drag between the panels
         // keeps its meaning as rows, while a drag from another program
@@ -1980,14 +2086,16 @@ pub(super) fn build_panel(
         ]);
         {
             let sender = sender.clone();
-            drop.connect_drop(move |_, value, _, _| {
+            drop.connect_drop(move |target, value, _, _| {
                 let Some(items) = dropped_items(value) else {
                     return false;
                 };
+                DROPPED_INTERNALLY.store(true, Ordering::SeqCst);
                 sender.input(Msg::Dropped {
                     side,
                     items,
                     onto: None,
+                    mode: drop_mode(target),
                 });
                 true
             });
@@ -2034,7 +2142,9 @@ pub(super) fn build_panel(
         let for_parent = container.clone();
         let right = gtk::GestureClick::new();
         right.set_button(3);
-        right.connect_pressed(move |_, _, x, y| {
+        // Open on release: a right drag claims the sequence first and
+        // turns the release into a Copy here / Move here prompt.
+        right.connect_released(move |_, _, x, y| {
             let Some(context) = context.upgrade() else {
                 return;
             };

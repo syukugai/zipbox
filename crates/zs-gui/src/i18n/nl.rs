@@ -4,6 +4,10 @@
 //! missing falls back to English.
 
 pub static NL: &[(&str, &str)] = &[
+    ("Copy or Move", "Kopiëren of verplaatsen"),
+    ("Copy or move the dropped items here?", "De neergezette items hierheen kopiëren of verplaatsen?"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Sleep lokale bestanden of mappen met de rechtermuisknop naar een map om Hier kopiëren of Hier verplaatsen te kiezen."),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "Houd Shift ingedrukt terwijl je lokale bestanden of mappen sleept om ze te verplaatsen in plaats van te kopiëren."),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Kopiëren, verplaatsen of plakken op een bestaand item vraagt of het overschreven moet worden, het nieuwe item onder een vrije naam opgeslagen moet worden (Naam wijzigen) of geannuleerd moet worden voordat er iets geschreven wordt."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Kopiëren, verplaatsen, verwijderen, splitsen en samenvoegen tonen een voortgangsvenster met het huidige bestand, de snelheid, Pauzeren en Annuleren."),
     ("Send Feedback...", "Feedback verzenden..."),

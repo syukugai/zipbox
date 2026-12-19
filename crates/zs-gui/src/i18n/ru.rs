@@ -4,6 +4,10 @@
 //! missing falls back to English.
 
 pub static RU: &[(&str, &str)] = &[
+    ("Copy or Move", "Копировать или переместить"),
+    ("Copy or move the dropped items here?", "Копировать или переместить сюда перетащенные объекты?"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "Перетащите локальные файлы или папки правой кнопкой мыши на папку, чтобы выбрать «Копировать сюда» или «Переместить сюда»."),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "Удерживайте Shift при перетаскивании локальных файлов или папок, чтобы переместить их вместо копирования."),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "При копировании, перемещении или вставке на существующий элемент программа спрашивает, перезаписать его, сохранить новый элемент под свободным именем (Переименовать) или отменить действие до записи данных."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Копирование, перемещение, удаление, разделение и объединение показывают окно прогресса с текущим файлом, скоростью, Пауза и Отмена."),
     ("Send Feedback...", "Отправить отзыв..."),

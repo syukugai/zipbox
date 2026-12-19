@@ -1190,6 +1190,32 @@ impl Component for AppModel {
                 self.drain_queue(&sender);
             }
 
+            Msg::DropChoice { moving } => {
+                let Pending::Local { mut op } =
+                    std::mem::replace(&mut self.pending, Pending::Nothing)
+                else {
+                    return;
+                };
+                if moving {
+                    op.paths = ops::move_sources(op.paths, &op.target);
+                    op.verb = t("Move");
+                    op.status = t("Moving...");
+                } else {
+                    op.verb = t("Copy");
+                    op.status = t("Copying...");
+                }
+                op.moving = moving;
+                if op.paths.is_empty() {
+                    if let Some(entries) = op.extract_after {
+                        self.extract_dropped_entries(entries, op.target, &sender);
+                    } else {
+                        self.set_status(t("Ready"));
+                    }
+                    return;
+                }
+                self.begin_local_op(op, &sender);
+            }
+
             Msg::LocalPlan { actions } => {
                 let Pending::Local { op } = std::mem::replace(&mut self.pending, Pending::Nothing)
                 else {
@@ -1675,6 +1701,7 @@ impl Component for AppModel {
                     side,
                     items,
                     onto: None,
+                    mode: DropMode::Copy,
                 });
             }
 
@@ -1975,7 +2002,12 @@ impl Component for AppModel {
                 }
             }
 
-            Msg::Dropped { side, items, onto } => {
+            Msg::Dropped {
+                side,
+                items,
+                onto,
+                mode,
+            } => {
                 if self.panel(side).is_nested() {
                     self.set_status(t("Nested archives are read-only"));
                     return;
@@ -2107,6 +2139,12 @@ impl Component for AppModel {
                     }
                     _ => self.panel(side).folder.clone(),
                 };
+                let moving = mode == DropMode::Move;
+                let files = if moving {
+                    ops::move_sources(files, &folder)
+                } else {
+                    files
+                };
                 if !files.is_empty() {
                     let extract_after = if entries.is_empty() {
                         None
@@ -2116,21 +2154,22 @@ impl Component for AppModel {
                     let panel_folder = self.panel(side).folder.clone();
                     let mut changed = vec![panel_folder, folder.clone()];
                     changed.dedup();
-                    let verb = t("Copy");
-                    let status = t("Copying...");
-                    self.begin_local_op(
-                        LocalOp {
-                            moving: false,
-                            paths: files,
-                            target: folder,
-                            changed,
-                            verb,
-                            status,
-                            clear_clipboard: false,
-                            extract_after,
-                        },
-                        &sender,
-                    );
+                    let op = LocalOp {
+                        moving,
+                        paths: files,
+                        target: folder,
+                        changed,
+                        verb: t("Copy"),
+                        status: t("Copying..."),
+                        clear_clipboard: false,
+                        extract_after,
+                    };
+                    if mode == DropMode::Ask {
+                        self.pending = Pending::Local { op };
+                        dialogs::show_drop_choice_dialog(root, sender.clone());
+                        return;
+                    }
+                    self.begin_local_op(op, &sender);
                     return;
                 }
                 if !entries.is_empty() {

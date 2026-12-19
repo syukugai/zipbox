@@ -4,6 +4,10 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
+    ("Copy or Move", "복사 또는 이동"),
+    ("Copy or move the dropped items here?", "끌어다 놓은 항목을 여기로 복사하거나 이동할까요?"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "로컬 파일이나 폴더를 마우스 오른쪽 버튼으로 폴더에 끌어다 놓으면 여기에 복사 또는 여기로 이동을 선택할 수 있습니다."),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "로컬 파일이나 폴더를 드래그할 때 Shift를 누르고 있으면 복사 대신 이동합니다."),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "이미 있는 항목에 복사, 이동 또는 붙여넣기하면 덮어쓸지, 새 항목을 빈 이름으로 저장할지(이름 바꾸기), 아무것도 쓰지 않고 취소할지 묻습니다."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "복사, 이동, 삭제, 분할 및 결합 작업은 현재 파일, 속도, 일시 중지 및 취소가 포함된 진행 창을 표시합니다."),
     ("Send Feedback...", "피드백 보내기..."),

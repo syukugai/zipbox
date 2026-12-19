@@ -4,6 +4,10 @@
 //! missing falls back to English.
 
 pub static JA: &[(&str, &str)] = &[
+    ("Copy or Move", "コピーまたは移動"),
+    ("Copy or move the dropped items here?", "ドロップした項目をここにコピーまたは移動しますか？"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "ローカルのファイルやフォルダーを右ドラッグしてフォルダーにドロップすると、「ここにコピー」または「ここに移動」を選択できます。"),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "ローカルのファイルやフォルダーをドラッグするときに Shift を押したままにすると、コピーではなく移動します。"),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "既存の項目にコピー、移動、貼り付けを行うと、上書きするか、空いている名前で新しい項目を保存するか（名前変更）、何も書き込まずにキャンセルするかを確認します。"),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "コピー、移動、削除、分割、結合では、現在のファイル、速度、一時停止、キャンセルを含む進行状況ウィンドウが表示されます。"),
     ("Send Feedback...", "フィードバックを送信..."),

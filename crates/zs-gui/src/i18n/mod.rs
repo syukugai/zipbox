@@ -211,6 +211,10 @@ impl Language {
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
+    ("Copy or Move", "复制或移动"),
+    ("Copy or move the dropped items here?", "要将拖放的项目复制或移动到这里吗？"),
+    ("Right-drag local files or folders onto a folder to choose Copy here or Move here.", "右键拖拽本地文件或文件夹到文件夹上，可选择“复制到此处”或“移动到此处”。"),
+    ("Hold Shift while dragging local files or folders to move them instead of copying them.", "拖拽本地文件或文件夹时按住 Shift，即可移动而不是复制。"),
     ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "复制、移动或粘贴时若目标已存在，会先询问是覆盖、以空闲名称保存新项目（重命名）还是取消；取消时不会写入任何内容。"),
     ("Send Feedback...", "发送反馈..."),
     ("Recent Archives", "最近压缩包"),
