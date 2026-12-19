@@ -716,6 +716,7 @@ def drag_case(binary: Path, home: Path, seven: str) -> list[str]:
         ("shift-move-conflict", True, False, "", True),
         ("right-copy", False, True, "Copy here", False),
         ("right-move", False, True, "Move here", False),
+        ("right-move-into-folder", False, True, "Move here", False),
         ("right-cancel", False, True, "Cancel", False),
         ("right-move-conflict", False, True, "Move here", True),
     ]
@@ -728,6 +729,9 @@ def drag_case(binary: Path, home: Path, seven: str) -> list[str]:
         right.mkdir()
         scenario_home.mkdir()
         (left / "a.txt").write_text("new", encoding="utf-8")
+        into_folder = name == "right-move-into-folder"
+        if into_folder:
+            (right / "dest").mkdir()
         if conflict:
             (right / "a.txt").write_text("old", encoding="utf-8")
         config = (
@@ -740,15 +744,17 @@ def drag_case(binary: Path, home: Path, seven: str) -> list[str]:
             if wait_frame("zipbox", process=process) is None:
                 errors.append(f"drag/{name}: no main window")
                 continue
-            if not wait_for_text("zipbox", ["a.txt"], process=process):
-                errors.append(f"drag/{name}: the file is not listed")
+            wanted = ["a.txt", "dest/"] if into_folder else ["a.txt"]
+            if not wait_for_text("zipbox", wanted, process=process):
+                errors.append(f"drag/{name}: the file or folder is not listed")
                 continue
             time.sleep(1.0)
-            # First row is "..", the file is the second row of each panel;
-            # the point in the right panel is below its rows.
+            # First row is "..", the next row is the second row of each
+            # panel; the blank point in the right panel is below its rows.
+            dest = (900, 270) if into_folder else (900, 420)
             drag(
                 (300, 270),
-                (900, 420),
+                dest,
                 shift=shift,
                 button=3 if right_button else 1,
             )
@@ -831,7 +837,8 @@ def drag_case(binary: Path, home: Path, seven: str) -> list[str]:
                 if not wait_file_missing(left / "a.txt"):
                     errors.append(f"drag/{name}: the source was not moved")
             elif moving:
-                if not wait_file_text(right / "a.txt", "new"):
+                moved_to = right / "dest" / "a.txt" if into_folder else right / "a.txt"
+                if not wait_file_text(moved_to, "new"):
                     errors.append(f"drag/{name}: the moved file did not arrive")
                 if not wait_file_missing(left / "a.txt"):
                     errors.append(f"drag/{name}: the source was not moved")

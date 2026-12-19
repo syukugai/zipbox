@@ -2,12 +2,6 @@ use super::*;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Whether the current drag was dropped inside this program.  GTK marks
-/// a drop that negotiated the MOVE action for source deletion; our own
-/// drop handler already moves the files as a job, so `drag-end` must
-/// leave them alone (including drops that only add to an archive).
-static DROPPED_INTERNALLY: AtomicBool = AtomicBool::new(false);
-
 /// Whether the running drag was started with the right mouse button.
 /// Windows Explorer asks Copy here / Move here after such a drop.
 static RIGHT_DRAG: AtomicBool = AtomicBool::new(false);
@@ -24,14 +18,12 @@ static RIGHT_DRAG: AtomicBool = AtomicBool::new(false);
 /// the row under the pointer is dragged even before the list has
 /// selected it.
 pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDrag) {
-    // Remember the row under the pointer for the context menu.  A
-    // button-3 click gesture here would claim the right press before
-    // the drag source below could see a right drag, so follow motion
-    // into and out of the cell instead.
+    // Remember the row under the pointer for the context menu.
     let row = item.clone();
     let hit = drag.hit.clone();
-    let motion = gtk::EventControllerMotion::new();
-    motion.connect_enter(move |_, _, _| {
+    let click = gtk::GestureClick::new();
+    click.set_button(3);
+    click.connect_pressed(move |_, _, _, _| {
         let position = row.position();
         hit.set(if position == u32::MAX {
             None
@@ -39,9 +31,7 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
             Some(position)
         });
     });
-    let hit = drag.hit.clone();
-    motion.connect_leave(move |_| hit.set(None));
-    target.add_controller(motion);
+    target.add_controller(click);
 
     // Left drag copies, and moves when Shift is held at the drop.  A
     // right drag answers the same question when it lands: the drop target
@@ -52,14 +42,10 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
         let origin = drag.origin.clone();
         let password = drag.password.clone();
         let engine = drag.engine.clone();
-        let dragged_paths: std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>> =
-            std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        let paths_for_prepare = dragged_paths.clone();
         let source = gtk::DragSource::new();
         source.set_button(button);
         source.set_actions(gtk4::gdk::DragAction::COPY);
         source.connect_prepare(move |source, _, _| {
-            DROPPED_INTERNALLY.store(false, Ordering::SeqCst);
             RIGHT_DRAG.store(right_drag, Ordering::SeqCst);
             let position = row.position();
             let known = (position != u32::MAX).then_some(position);
@@ -80,16 +66,18 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
             } else {
                 gtk4::gdk::DragAction::COPY | gtk4::gdk::DragAction::MOVE
             });
-            let mut local_paths = Vec::new();
             let payload = drag_payload(
                 &selection,
                 &origin.borrow(),
                 known,
                 engine.as_ref(),
                 &password.borrow(),
-                &mut local_paths,
             );
-            *paths_for_prepare.borrow_mut() = local_paths;
+            if payload.is_none() {
+                // No drag starts (for example the ".." row has nothing to
+                // carry), so no drag-end will clear the flag below.
+                RIGHT_DRAG.store(false, Ordering::SeqCst);
+            }
             payload
         });
 
@@ -148,30 +136,13 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
             gtk::DragIcon::for_drag(drag_object).set_child(Some(&content));
         });
 
-        // A target outside this program accepted the drag as a move: it has
-        // its own copies now, so the originals leave the folder.  A drop
-        // inside this program is moved by its own job; deleting the source
-        // here would race that job and lose the file.
-        let sender_after_drag = drag.sender.clone();
-        let side_after_drag = drag.side;
-        source.connect_drag_end(move |_, _drag, delete_data| {
-            let dropped_here = DROPPED_INTERNALLY.swap(false, Ordering::SeqCst);
+        // The drop target performs copies and moves itself, including a
+        // drop into another zipbox window.  Do not delete the source here:
+        // GTK asks for that whenever the negotiated action is MOVE, and
+        // deleting before the target's background job runs would race it
+        // (or race another instance's job of the same program).
+        source.connect_drag_end(move |_, _drag, _delete_data| {
             RIGHT_DRAG.store(false, Ordering::SeqCst);
-            if !delete_data || dropped_here {
-                return;
-            }
-            let paths = std::mem::take(&mut *dragged_paths.borrow_mut());
-            if paths.is_empty() {
-                return;
-            }
-            for path in paths {
-                let result = match std::fs::symlink_metadata(&path) {
-                    Ok(meta) if meta.file_type().is_dir() => std::fs::remove_dir_all(&path),
-                    _ => std::fs::remove_file(&path),
-                };
-                let _ = result;
-            }
-            sender_after_drag.input(Msg::Refresh(side_after_drag));
         });
 
         target.add_controller(source);
@@ -192,6 +163,7 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
     let side = drag.side;
     let sender = drag.sender.clone();
     drop.connect_drop(move |target, value, _, _| {
+        let internal = value.get::<gtk::StringList>().is_ok();
         let Some(items) = dropped_items(value) else {
             return false;
         };
@@ -205,22 +177,21 @@ pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDra
                 None
             }
         });
-        DROPPED_INTERNALLY.store(true, Ordering::SeqCst);
         sender.input(Msg::Dropped {
             side,
             items,
             onto,
-            mode: drop_mode(target),
+            mode: drop_mode(target, internal),
         });
         true
     });
     target.add_controller(drop);
 }
 
-/// The action a drop asks for: a right-button drag asks the user, Shift
-/// (or a move-only source) moves, everything else copies.
-fn drop_mode(target: &gtk::DropTarget) -> DropMode {
-    if RIGHT_DRAG.load(Ordering::SeqCst) {
+/// The action a drop asks for: a right-button drag inside this program
+/// asks the user, Shift moves, everything else copies.
+fn drop_mode(target: &gtk::DropTarget, internal: bool) -> DropMode {
+    if internal && RIGHT_DRAG.load(Ordering::SeqCst) {
         return DropMode::Ask;
     }
     if drop_moves(target) {
@@ -230,23 +201,19 @@ fn drop_mode(target: &gtk::DropTarget) -> DropMode {
     }
 }
 
-/// Whether a drop should move rather than copy: Shift is held, or the
-/// source only offers a move (another file manager's move drag).
+/// Whether a drop should move rather than copy: Shift is held at the
+/// drop.  The move itself is always performed by the drop handler, never
+/// by GTK's DELETE request to the source window.
 fn drop_moves(target: &gtk::DropTarget) -> bool {
-    let moving = target
+    let held = target
         .current_drop()
         .map(|drop| {
-            let actions = drop.actions();
-            let move_only = actions.contains(gtk4::gdk::DragAction::MOVE)
-                && !actions.contains(gtk4::gdk::DragAction::COPY);
-            move_only
-                || drop
-                    .device()
-                    .modifier_state()
-                    .contains(gtk4::gdk::ModifierType::SHIFT_MASK)
+            drop.device()
+                .modifier_state()
+                .contains(gtk4::gdk::ModifierType::SHIFT_MASK)
         })
         .unwrap_or(false);
-    moving || shift_held()
+    held || shift_held()
 }
 
 /// Notes the row under the pointer and wires its cell (see
@@ -2052,15 +2019,15 @@ pub(super) fn build_panel(
             gtk4::gdk::FileList::static_type(),
         ]);
         drop.connect_drop(move |target, value, _, _| {
+            let internal = value.get::<gtk::StringList>().is_ok();
             let Some(items) = dropped_items(value) else {
                 return false;
             };
-            DROPPED_INTERNALLY.store(true, Ordering::SeqCst);
             sender.input(Msg::Dropped {
                 side,
                 items,
                 onto: None,
-                mode: drop_mode(target),
+                mode: drop_mode(target, internal),
             });
             true
         });
@@ -2087,15 +2054,15 @@ pub(super) fn build_panel(
         {
             let sender = sender.clone();
             drop.connect_drop(move |target, value, _, _| {
+                let internal = value.get::<gtk::StringList>().is_ok();
                 let Some(items) = dropped_items(value) else {
                     return false;
                 };
-                DROPPED_INTERNALLY.store(true, Ordering::SeqCst);
                 sender.input(Msg::Dropped {
                     side,
                     items,
                     onto: None,
-                    mode: drop_mode(target),
+                    mode: drop_mode(target, internal),
                 });
                 true
             });

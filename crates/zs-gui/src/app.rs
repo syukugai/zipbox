@@ -2546,7 +2546,6 @@ fn drag_payload(
     fallback: Option<u32>,
     engine: Option<&Engine>,
     password: &str,
-    local_paths: &mut Vec<PathBuf>,
 ) -> Option<gtk4::gdk::ContentProvider> {
     let bitset = selection.selection();
     let mut positions: Vec<u32> = Vec::new();
@@ -2578,7 +2577,6 @@ fn drag_payload(
             }
             None => {
                 encoded.push(format!("file\n{path}"));
-                local_paths.push(PathBuf::from(&path));
                 files.push(gio::File::for_path(&path));
             }
         }
