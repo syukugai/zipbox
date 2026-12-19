@@ -1260,15 +1260,6 @@ impl AppModel {
         }
     }
 
-    /// Whether the active panel can go to its parent.
-    fn can_go_up(&self) -> bool {
-        let panel = self.active();
-        match &panel.archive {
-            Some(_) => true,
-            None => panel.folder.parent().is_some(),
-        }
-    }
-
     /// Copy To / Move To (F5 / F6).  In a folder the files move or copy
     /// on disk; in an archive the entries are extracted to the target,
     /// and a move removes them afterwards.
@@ -2261,64 +2252,107 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
 
 impl AppModel {
     fn command_enabled(&self, command: Command) -> bool {
-        let panel = self.active();
-        // The focused row, looked up in the real entries: the ".." row is
-        // a navigation shortcut, not a file, and may never be renamed,
-        // copied or moved.
-        let focused = panel
-            .focused
-            .as_deref()
-            .and_then(|name| panel.rows.iter().find(|row| row.name == name));
-        // Exactly one selected entry, and a file: Split / Combine / Link.
-        let single_file = {
-            let selected: Vec<&LocalEntry> = panel
-                .rows
-                .iter()
-                .filter(|row| panel.selected.iter().any(|name| name == &row.name))
-                .collect();
-            selected.len() == 1 && !selected[0].is_dir
-        };
         match command {
-            Command::Add | Command::AddSevenZip | Command::AddZip => {
-                !panel.is_archive() && !panel.selected.is_empty()
-            }
-            Command::Extract | Command::ExtractHere | Command::ExtractToName => {
-                panel.is_archive() || panel.selected.iter().any(|name| is_archive_name(name))
-            }
-            Command::Test => {
-                panel.is_archive() || panel.selected.iter().any(|name| is_archive_name(name))
-            }
-            Command::Delete => !panel.selected.is_empty(),
-            Command::Rename | Command::Properties => focused.is_some(),
-            // A directory has nothing to show in the viewer or the editor.
-            Command::View | Command::Edit => focused.is_some_and(|row| !row.is_dir),
-            Command::CopyTo | Command::MoveTo => !panel.selected.is_empty() || focused.is_some(),
-            Command::Split | Command::Combine => !panel.is_archive() && single_file,
-            Command::CreateFile => !panel.is_archive(),
-            Command::Link => !panel.is_archive() && single_file,
-            // A slot stores a filesystem path; an archive's inner path
-            // would not be usable again.
-            Command::SetBookmark(_) => !panel.is_archive(),
             Command::Bookmark(slot) => self
                 .bookmarks
                 .get(slot as usize)
-                .is_some_and(|bookmark| bookmark.is_some()),
+                .and_then(|bookmark| bookmark.as_deref())
+                .is_some_and(|path| Path::new(path).exists()),
             Command::Recent(slot) => self
                 .recent
                 .get(slot as usize)
                 .is_some_and(|path| Path::new(path).exists()),
-            Command::Crc(_) => {
-                !panel.is_archive()
-                    && panel.rows.iter().any(|row| {
-                        !row.is_dir
-                            && row.name != ".."
-                            && (panel.focused.as_deref() == Some(row.name.as_str())
-                                || panel.selected.iter().any(|name| name == &row.name))
-                    })
+            _ => {
+                let clipboard_has_items = self
+                    .clipboard
+                    .as_ref()
+                    .is_some_and(|(items, _)| !items.is_empty());
+                panel_command_enabled(
+                    self.active(),
+                    command,
+                    clipboard_has_items,
+                    !self.history.is_empty(),
+                    self.engine.is_some(),
+                )
             }
-            Command::Up => self.can_go_up(),
-            _ => true,
         }
+    }
+}
+
+/// What the active panel can do right now.  The menus hide entries whose
+/// action is disabled, so an entry that would do nothing is never shown.
+fn panel_command_enabled(
+    panel: &Panel,
+    command: Command,
+    clipboard_has_items: bool,
+    history_has_entries: bool,
+    engine_available: bool,
+) -> bool {
+    // The focused row, looked up in the real entries: the ".." row is
+    // a navigation shortcut, not a file, and may never be renamed,
+    // copied or moved.
+    let focused = panel
+        .focused
+        .as_deref()
+        .and_then(|name| panel.rows.iter().find(|row| row.name == name));
+    let selected_rows: Vec<&LocalEntry> = panel
+        .rows
+        .iter()
+        .filter(|row| panel.selected.iter().any(|name| name == &row.name))
+        .collect();
+    let has_selection = !selected_rows.is_empty();
+    // Exactly one selected entry, and a file: Split / Combine / Link.
+    let single_file = selected_rows.len() == 1 && !selected_rows[0].is_dir;
+    let selected_archive = selected_rows
+        .iter()
+        .any(|row| !row.is_dir && is_archive_name(&row.name));
+    match command {
+        Command::Open => has_selection,
+        Command::OpenInside => {
+            !panel.is_archive()
+                && focused.is_some_and(|row| !row.is_dir && is_archive_name(&row.name))
+        }
+        Command::OpenOutside => !panel.is_archive() && focused.is_some(),
+        Command::Comment => focused.is_some_and(|row| !row.comment.is_empty()),
+        Command::Add | Command::AddSevenZip | Command::AddZip => {
+            !panel.is_archive() && has_selection
+        }
+        Command::Extract | Command::ExtractHere | Command::ExtractToName | Command::Test => {
+            panel.is_archive() || selected_archive
+        }
+        Command::Delete => !panel.is_nested() && has_selection,
+        Command::Rename => !panel.is_nested() && focused.is_some(),
+        Command::Properties => focused.is_some(),
+        // A directory has nothing to show in the viewer or the editor.
+        Command::View => focused.is_some_and(|row| !row.is_dir),
+        Command::Edit => !panel.is_nested() && focused.is_some_and(|row| !row.is_dir),
+        Command::CopyTo | Command::MoveTo => has_selection || focused.is_some(),
+        Command::Split | Command::Combine => !panel.is_archive() && single_file,
+        Command::CreateFolder => !panel.is_nested(),
+        Command::CreateFile => !panel.is_archive(),
+        Command::Link => !panel.is_archive() && single_file,
+        Command::ClipCopy | Command::ClipCut => !panel.is_nested() && has_selection,
+        Command::ClipPaste => clipboard_has_items && !panel.is_nested(),
+        Command::SelectAll | Command::Invert | Command::SelectMask => !panel.rows.is_empty(),
+        Command::SelectNone | Command::DeselectMask => has_selection,
+        Command::SelectByType | Command::DeselectByType => focused.is_some(),
+        Command::OpenRoot => panel.is_archive() || panel.folder.as_path() != Path::new("/"),
+        Command::History => history_has_entries,
+        Command::Benchmark => engine_available,
+        // A slot stores a filesystem path; an archive's inner path
+        // would not be usable again.
+        Command::SetBookmark(_) => !panel.is_archive(),
+        Command::Up => panel.archive.is_some() || panel.folder.parent().is_some(),
+        Command::Crc(_) => {
+            !panel.is_archive()
+                && panel.rows.iter().any(|row| {
+                    !row.is_dir
+                        && row.name != ".."
+                        && (panel.focused.as_deref() == Some(row.name.as_str())
+                            || panel.selected.iter().any(|name| name == &row.name))
+                })
+        }
+        _ => true,
     }
 }
 
@@ -3066,5 +3100,223 @@ mod tests {
             Some(SelectRows::Names(vec![PathBuf::from("loose.7z")])),
         );
         assert_eq!(panel.selected, names(&["loose.7z"]));
+    }
+
+    #[test]
+    fn menu_commands_hide_when_nothing_is_selected() {
+        let panel = Panel {
+            folder: PathBuf::from("/tmp"),
+            rows: vec![row("a.txt"), row("archive.7z")],
+            ..Panel::default()
+        };
+        for command in [
+            Command::Open,
+            Command::OpenInside,
+            Command::OpenOutside,
+            Command::Comment,
+            Command::View,
+            Command::Edit,
+            Command::Rename,
+            Command::Properties,
+            Command::CopyTo,
+            Command::MoveTo,
+            Command::Delete,
+            Command::Add,
+            Command::AddSevenZip,
+            Command::AddZip,
+            Command::Extract,
+            Command::ExtractHere,
+            Command::ExtractToName,
+            Command::Test,
+            Command::Split,
+            Command::Combine,
+            Command::Link,
+            Command::ClipCopy,
+            Command::ClipCut,
+            Command::SelectNone,
+            Command::DeselectMask,
+            Command::SelectByType,
+            Command::DeselectByType,
+            Command::Crc("SHA256"),
+        ] {
+            assert!(
+                !panel_command_enabled(&panel, command, false, false, false),
+                "{} should be hidden without a selection",
+                command.name()
+            );
+        }
+        assert!(!panel_command_enabled(
+            &panel,
+            Command::ClipPaste,
+            false,
+            false,
+            false
+        ));
+        // These work on the folder even with no selection.
+        for command in [
+            Command::OpenDialog,
+            Command::CreateFolder,
+            Command::CreateFile,
+            Command::SelectAll,
+            Command::Invert,
+            Command::SelectMask,
+            Command::Up,
+            Command::Refresh,
+        ] {
+            assert!(
+                panel_command_enabled(&panel, command, false, false, false),
+                "{} should remain available",
+                command.name()
+            );
+        }
+    }
+
+    #[test]
+    fn menu_commands_follow_the_focused_entry_kind() {
+        let mut archive_row = row("bundle.7z");
+        let mut selected = Panel {
+            folder: PathBuf::from("/tmp"),
+            rows: vec![archive_row.clone(), row("a.txt")],
+            selected: names(&["bundle.7z"]),
+            focused: Some("bundle.7z".to_string()),
+            ..Panel::default()
+        };
+        assert!(panel_command_enabled(
+            &selected,
+            Command::OpenInside,
+            false,
+            false,
+            true
+        ));
+        assert!(panel_command_enabled(
+            &selected,
+            Command::OpenOutside,
+            false,
+            false,
+            true
+        ));
+        assert!(panel_command_enabled(
+            &selected,
+            Command::Extract,
+            false,
+            false,
+            true
+        ));
+        assert!(!panel_command_enabled(
+            &selected,
+            Command::Comment,
+            false,
+            false,
+            true
+        ));
+
+        archive_row.comment = "release notes".to_string();
+        selected.rows[0] = archive_row;
+        assert!(panel_command_enabled(
+            &selected,
+            Command::Comment,
+            false,
+            false,
+            true
+        ));
+
+        let text = Panel {
+            folder: PathBuf::from("/tmp"),
+            rows: vec![row("a.txt")],
+            selected: names(&["a.txt"]),
+            focused: Some("a.txt".to_string()),
+            ..Panel::default()
+        };
+        assert!(!panel_command_enabled(
+            &text,
+            Command::OpenInside,
+            false,
+            false,
+            true
+        ));
+        assert!(!panel_command_enabled(
+            &text,
+            Command::Extract,
+            false,
+            false,
+            true
+        ));
+        assert!(panel_command_enabled(
+            &text,
+            Command::OpenOutside,
+            false,
+            false,
+            true
+        ));
+        assert!(panel_command_enabled(
+            &text,
+            Command::Split,
+            false,
+            false,
+            true
+        ));
+    }
+
+    #[test]
+    fn archive_and_empty_panels_hide_unavailable_commands() {
+        let archive = Panel {
+            folder: PathBuf::from("/tmp"),
+            archive: Some(PathBuf::from("/tmp/a.7z")),
+            rows: vec![row("inside.txt")],
+            ..Panel::default()
+        };
+        assert!(panel_command_enabled(
+            &archive,
+            Command::Extract,
+            false,
+            false,
+            true
+        ));
+        assert!(panel_command_enabled(
+            &archive,
+            Command::Test,
+            false,
+            false,
+            true
+        ));
+        assert!(!panel_command_enabled(
+            &archive,
+            Command::OpenOutside,
+            false,
+            false,
+            true
+        ));
+        assert!(!panel_command_enabled(
+            &archive,
+            Command::CreateFile,
+            false,
+            false,
+            true
+        ));
+        assert!(!panel_command_enabled(
+            &archive,
+            Command::Add,
+            false,
+            false,
+            true
+        ));
+
+        let empty = Panel {
+            folder: PathBuf::from("/tmp"),
+            ..Panel::default()
+        };
+        for command in [
+            Command::SelectAll,
+            Command::Invert,
+            Command::SelectMask,
+            Command::SelectNone,
+            Command::DeselectMask,
+        ] {
+            assert!(
+                !panel_command_enabled(&empty, command, false, false, false),
+                "{} should be hidden in an empty folder",
+                command.name()
+            );
+        }
     }
 }
