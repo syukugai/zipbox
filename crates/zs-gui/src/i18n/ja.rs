@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static JA: &[(&str, &str)] = &[
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "コピー、移動、削除、分割、結合では、現在のファイル、速度、一時停止、キャンセルを含む進行状況ウィンドウが表示されます。"),
     ("Send Feedback...", "フィードバックを送信..."),
     ("Recent Archives", "最近使用した書庫"),
     ("Welcome to zipbox", "zipbox へようこそ"),

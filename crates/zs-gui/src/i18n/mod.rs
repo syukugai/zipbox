@@ -224,6 +224,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Snap and Flatpak", "Snap 与 Flatpak"),
     ("External drives in the snap need the removable-media interface: sudo snap connect zipbox:removable-media", "Snap 版的外接盘需要 removable-media 接口：sudo snap connect zipbox:removable-media"),
     ("The update check queries Gitee and GitHub and uses whichever mirror answers.", "更新检查同时查询 Gitee 与 GitHub，并使用先应答的镜像。"),
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "复制、移动、删除、拆分与合并会显示进度窗口，包含当前文件、速度、暂停与取消。"),
     ("Send Feedback", "发送反馈"),
     ("Report a problem or suggest an improvement.", "报告问题或提出改进建议。"),
     ("Include this information when reporting an issue:", "反馈问题时请附上以下信息："),

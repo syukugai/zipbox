@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static PT: &[(&str, &str)] = &[
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Copiar, mover, excluir, dividir e combinar mostram uma janela de progresso com o arquivo atual, a velocidade, Pausar e Cancelar."),
     ("Send Feedback...", "Enviar feedback..."),
     ("Recent Archives", "Arquivos recentes"),
     ("Welcome to zipbox", "Bem-vindo ao zipbox"),

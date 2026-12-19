@@ -1352,15 +1352,48 @@ where
     F: Fn(JobResult) + Send + Clone + 'static,
     R: FnOnce() -> Result<String, EngineError> + Send + 'static,
 {
+    local_with_progress(notify, verb, changed, move |_emit, _cancel| work())
+}
+
+/// Runs a local file operation that reports progress and can be paused
+/// or cancelled.  `work` receives a sink for [`crate::ops::OpUpdate`]
+/// updates and the running job's cancel token.
+pub fn local_with_progress<F, R>(
+    notify: F,
+    verb: &str,
+    changed: Vec<PathBuf>,
+    work: R,
+) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+    R: FnOnce(&mut dyn FnMut(crate::ops::OpUpdate), &CancelToken) -> Result<String, EngineError>
+        + Send
+        + 'static,
+{
     let verb = verb.to_string();
-    spawn(notify, move |_progress, _cancel| match work() {
-        Ok(message) => JobResult::Done { message, changed },
-        Err(error) => JobResult::Failed {
-            error,
-            context: verb,
-            extract: false,
-        },
-    })
+    let token = CancelToken::new();
+    let running = token.clone();
+    std::thread::spawn(move || {
+        let progress_notify = notify.clone();
+        let mut emit = move |update: crate::ops::OpUpdate| match update {
+            crate::ops::OpUpdate::Total(bytes) => {
+                progress_notify(JobResult::Total { bytes });
+            }
+            crate::ops::OpUpdate::Progress { percent, file } => {
+                progress_notify(JobResult::Progress { percent, file });
+            }
+        };
+        let result = work(&mut emit, &running);
+        notify(match result {
+            Ok(message) => JobResult::Done { message, changed },
+            Err(error) => JobResult::Failed {
+                error,
+                context: verb,
+                extract: false,
+            },
+        });
+    });
+    token
 }
 
 /// Like [`run`], but the closure only needs the progress callback.

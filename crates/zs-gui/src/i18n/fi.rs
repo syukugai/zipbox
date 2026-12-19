@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static FI: &[(&str, &str)] = &[
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Kopiointi, siirto, poisto, jakaminen ja yhdistäminen näyttävät edistymisikkunan, jossa on nykyinen tiedosto, nopeus, Tauko ja Peruuta."),
     ("Send Feedback...", "Lähetä palautetta..."),
     ("Recent Archives", "Viimeisimmät arkistot"),
     ("Welcome to zipbox", "Tervetuloa zipboxiin"),

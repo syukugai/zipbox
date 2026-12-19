@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "복사, 이동, 삭제, 분할 및 결합 작업은 현재 파일, 속도, 일시 중지 및 취소가 포함된 진행 창을 표시합니다."),
     ("Send Feedback...", "피드백 보내기..."),
     ("Recent Archives", "최근 사용한 압축 파일"),
     ("Welcome to zipbox", "zipbox에 오신 것을 환영합니다"),

@@ -4,6 +4,7 @@
 //! and the terminology of the Taiwanese interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_TW: &[(&str, &str)] = &[
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "複製、移動、刪除、分割與合併會顯示進度視窗，包含目前檔案、速度、暫停與取消。"),
     ("Send Feedback...", "傳送意見回饋..."),
     ("Recent Archives", "最近開啟的壓縮檔"),
     ("Welcome to zipbox", "歡迎使用 zipbox"),

@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static VI: &[(&str, &str)] = &[
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Sao chép, di chuyển, xóa, tách và gộp hiển thị cửa sổ tiến trình với tệp hiện tại, tốc độ, Tạm dừng và Hủy."),
     ("Send Feedback...", "Gửi phản hồi..."),
     ("Recent Archives", "Tệp lưu trữ gần đây"),
     ("Welcome to zipbox", "Chào mừng bạn đến với zipbox"),

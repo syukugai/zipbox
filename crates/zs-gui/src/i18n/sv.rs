@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static SV: &[(&str, &str)] = &[
+    ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Kopiering, flytt, radering, delning och sammanslagning visar ett förloppsfönster med aktuell fil, hastighet, Pausa och Avbryt."),
     ("Send Feedback...", "Skicka feedback..."),
     ("Recent Archives", "Senaste arkiven"),
     ("Welcome to zipbox", "Välkommen till zipbox"),

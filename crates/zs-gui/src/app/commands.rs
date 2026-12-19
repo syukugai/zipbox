@@ -1305,9 +1305,14 @@ impl Component for AppModel {
                     // To the trash can: recoverable, so no question.
                     let paths: Vec<PathBuf> = items.iter().map(|name| folder.join(name)).collect();
                     let verb = t("Delete");
-                    jobs::local(notifier(&sender), &verb, vec![folder], move || {
-                        ops::remove_items(&paths, false)
-                    });
+                    self.cancel = Some(jobs::local_with_progress(
+                        notifier(&sender),
+                        &verb,
+                        vec![folder],
+                        move |emit, cancel| {
+                            ops::remove_items_with_progress(&paths, false, cancel, emit)
+                        },
+                    ));
                     self.set_status(t("Deleting..."));
                     return;
                 }
@@ -1359,9 +1364,14 @@ impl Component for AppModel {
                         let paths: Vec<PathBuf> =
                             items.iter().map(|name| folder.join(name)).collect();
                         let verb = t("Delete");
-                        jobs::local(notifier(&sender), &verb, vec![folder], move || {
-                            ops::remove_items(&paths, true)
-                        });
+                        self.cancel = Some(jobs::local_with_progress(
+                            notifier(&sender),
+                            &verb,
+                            vec![folder],
+                            move |emit, cancel| {
+                                ops::remove_items_with_progress(&paths, true, cancel, emit)
+                            },
+                        ));
                     }
                 }
                 self.set_status(t("Deleting..."));
@@ -1448,9 +1458,14 @@ impl Component for AppModel {
                 let folder = panel.folder.clone();
                 let path = folder.join(name);
                 let verb = t("Split file...");
-                jobs::local(notifier(&sender), &verb, vec![folder], move || {
-                    ops::split_file(&path, volume_size)
-                });
+                self.cancel = Some(jobs::local_with_progress(
+                    notifier(&sender),
+                    &verb,
+                    vec![folder],
+                    move |emit, cancel| {
+                        ops::split_file_with_progress(&path, volume_size, cancel, emit)
+                    },
+                ));
                 self.set_status(t("Splitting..."));
             }
 
@@ -1467,9 +1482,12 @@ impl Component for AppModel {
                 if let Some(parent) = output.parent() {
                     changed.push(parent.to_path_buf());
                 }
-                jobs::local(notifier(&sender), &verb, changed, move || {
-                    ops::combine(&first, &output)
-                });
+                self.cancel = Some(jobs::local_with_progress(
+                    notifier(&sender),
+                    &verb,
+                    changed,
+                    move |emit, cancel| ops::combine_with_progress(&first, &output, cancel, emit),
+                ));
                 self.set_status(t("Combining..."));
             }
 
@@ -1605,11 +1623,13 @@ impl Component for AppModel {
                     let folder = panel.folder.clone();
                     let changed = vec![folder.clone()];
                     self.set_status(t("Moving..."));
-                    self.cancel = Some(jobs::local(
+                    self.cancel = Some(jobs::local_with_progress(
                         notifier(&sender),
                         &t("Moving..."),
                         changed,
-                        move || ops::move_items(&files, &folder),
+                        move |emit, cancel| {
+                            ops::move_items_with_progress(&files, &folder, cancel, emit)
+                        },
                     ));
                     self.clipboard = None;
                     return;
@@ -2053,43 +2073,38 @@ impl Component for AppModel {
                     _ => self.panel(side).folder.clone(),
                 };
                 if !files.is_empty() {
-                    match ops::copy_items(&files, &folder) {
-                        Ok(message) => self.set_status(message),
-                        Err(error) => self.set_status(error.to_string()),
+                    if !entries.is_empty() {
+                        // The entries wait behind the copy; CancelJob
+                        // drops the queue together with the copy.
+                        self.queued.push_back(Msg::ExtractDroppedEntries {
+                            entries,
+                            folder: folder.clone(),
+                        });
                     }
+                    let panel_folder = self.panel(side).folder.clone();
+                    let mut changed = vec![panel_folder, folder.clone()];
+                    changed.dedup();
+                    let verb = t("Copy");
+                    self.cancel = Some(jobs::local_with_progress(
+                        notifier(&sender),
+                        &verb,
+                        changed,
+                        move |emit, cancel| {
+                            ops::copy_items_with_progress(&files, &folder, cancel, emit)
+                        },
+                    ));
+                    self.set_status(t("Copying..."));
+                    return;
                 }
                 if !entries.is_empty() {
-                    let Some(engine) = self.engine.clone() else {
-                        self.set_status(t("7-Zip engine not found"));
-                        return;
-                    };
-                    let work_dir = self.work_dir_path();
-                    let queue = entries
-                        .into_iter()
-                        .map(|(archive, list)| {
-                            let mut request = ExtractRequest::new(&archive, &folder);
-                            request.items = list;
-                            request.restore_paths = true;
-                            request.overwrite = OverwriteMode::Overwrite;
-                            request.work_dir = work_dir.clone();
-                            // The entries come from an archive a panel is
-                            // showing: unpack them with its password.
-                            request.password =
-                                if self.left.archive.as_deref() == Some(archive.as_path()) {
-                                    self.left.password.clone()
-                                } else if self.right.archive.as_deref() == Some(archive.as_path()) {
-                                    self.right.password.clone()
-                                } else {
-                                    String::new()
-                                };
-                            (request, folder.clone())
-                        })
-                        .collect();
-                    self.extract_failures.clear();
-                    self.extract_next_in_batch(queue, engine, &sender);
+                    self.extract_dropped_entries(entries, folder, &sender);
                     return;
                 }
                 sender.input(Msg::Refresh(side));
+            }
+
+            Msg::ExtractDroppedEntries { entries, folder } => {
+                self.extract_dropped_entries(entries, folder, &sender);
             }
 
             Msg::SaveConfig => self.save_config(),
@@ -2868,6 +2883,8 @@ fn is_queued_operation(msg: &Msg) -> bool {
             | Msg::MakeLink { .. }
             | Msg::SplitFile(_)
             | Msg::CombineTo(_)
+            | Msg::Dropped { .. }
+            | Msg::ExtractDroppedEntries { .. }
     )
 }
 
@@ -2958,6 +2975,7 @@ fn task_label(msg: &Msg) -> String {
         Msg::MakeLink { .. } => t("Link"),
         Msg::SplitFile(_) => t("Split File"),
         Msg::CombineTo(_) => t("Combine Files"),
+        Msg::Dropped { .. } | Msg::ExtractDroppedEntries { .. } => t("Extract files..."),
         _ => t("Ready"),
     }
 }

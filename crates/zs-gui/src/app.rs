@@ -504,6 +504,12 @@ pub enum Msg {
         items: Vec<DropItem>,
         onto: Option<DropOnto>,
     },
+    /// Archive entries dropped on a folder, waiting for a copy of plain
+    /// files from the same drop to finish.
+    ExtractDroppedEntries {
+        entries: Vec<(PathBuf, Vec<String>)>,
+        folder: PathBuf,
+    },
     /// The progress window's Cancel button.
     CancelJob,
     /// Write the settings file.
@@ -1248,7 +1254,7 @@ impl AppModel {
                 let password = panel.password.clone();
                 let work_dir = self.work_dir_path();
                 let delete_work_dir = work_dir.clone();
-                self.cancel = Some(jobs::spawn(notifier(sender), move |_progress, cancel| {
+                self.cancel = Some(jobs::spawn(notifier(sender), move |progress, cancel| {
                     let request = zs_engine::ExtractRequest {
                         archive: archive.clone(),
                         items: names.clone(),
@@ -1259,7 +1265,9 @@ impl AppModel {
                         work_dir: work_dir.clone(),
                         ..Default::default()
                     };
-                    if let Err(error) = engine.extract(&request, &mut |_| {}, cancel) {
+                    if let Err(error) =
+                        engine.extract(&request, &mut |update| progress(update.clone()), cancel)
+                    {
                         return JobResult::Failed {
                             error,
                             context: t("Copy"),
@@ -1308,13 +1316,18 @@ impl AppModel {
                 } else {
                     vec![target.clone()]
                 };
-                jobs::local(notifier(sender), &verb, changed, move || {
-                    if moving {
-                        ops::move_items(&paths, &target)
-                    } else {
-                        ops::copy_items(&paths, &target)
-                    }
-                });
+                self.cancel = Some(jobs::local_with_progress(
+                    notifier(sender),
+                    &verb,
+                    changed,
+                    move |emit, cancel| {
+                        if moving {
+                            ops::move_items_with_progress(&paths, &target, cancel, emit)
+                        } else {
+                            ops::copy_items_with_progress(&paths, &target, cancel, emit)
+                        }
+                    },
+                ));
                 self.set_status(if moving {
                     t("Moving...")
                 } else {
@@ -1322,6 +1335,41 @@ impl AppModel {
                 });
             }
         }
+    }
+
+    /// Extracts archive entries dropped on a folder, using the password
+    /// of the archive panel they came from.
+    fn extract_dropped_entries(
+        &mut self,
+        entries: Vec<(PathBuf, Vec<String>)>,
+        folder: PathBuf,
+        sender: &ComponentSender<Self>,
+    ) {
+        let Some(engine) = self.engine.clone() else {
+            self.set_status(t("7-Zip engine not found"));
+            return;
+        };
+        let work_dir = self.work_dir_path();
+        let queue = entries
+            .into_iter()
+            .map(|(archive, list)| {
+                let mut request = zs_engine::ExtractRequest::new(&archive, &folder);
+                request.items = list;
+                request.restore_paths = true;
+                request.overwrite = zs_engine::OverwriteMode::Overwrite;
+                request.work_dir = work_dir.clone();
+                request.password = if self.left.archive.as_deref() == Some(archive.as_path()) {
+                    self.left.password.clone()
+                } else if self.right.archive.as_deref() == Some(archive.as_path()) {
+                    self.right.password.clone()
+                } else {
+                    String::new()
+                };
+                (request, folder.clone())
+            })
+            .collect();
+        self.extract_failures.clear();
+        self.extract_next_in_batch(queue, engine, sender);
     }
 
     /// The rows of the Properties dialog for the focused item.

@@ -207,6 +207,10 @@ fn quick_start() -> Page {
          pointer.",
     );
     page.bullet("The right end of each status bar switches that panel between large icons, small icons, a list and details.");
+    page.bullet(
+        "Copy, move, delete, split and combine show a progress window with the current \
+         file, speed, Pause and Cancel.",
+    );
     page
 }
 
