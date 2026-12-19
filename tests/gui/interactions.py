@@ -231,12 +231,13 @@ def launch(
     home: Path,
     seven: str | None,
     extra: dict[str, str] | None = None,
+    config_text: str = "# zipbox settings\n",
 ):
     state = home.parent / f"{home.name}-state"
     state.mkdir(exist_ok=True)
     (state / "config" / "zipbox").mkdir(parents=True, exist_ok=True)
     (state / "config" / "zipbox" / "config.toml").write_text(
-        "# zipbox settings\n", encoding="utf-8"
+        config_text, encoding="utf-8"
     )
     env = os.environ.copy()
     env.update(
@@ -454,6 +455,155 @@ def cut_case(binary: Path, home: Path, seven: str) -> list[str]:
             errors.append("cut: the target lost the file it already had")
         if not wait_for_entries(seven, source, "one1.txt", True):
             errors.append("cut: the source lost the entries it kept")
+    finally:
+        stop(process, log)
+    return errors
+
+
+def wait_file_text(path: Path, text: str, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if path.read_text(encoding="utf-8") == text:
+                return True
+        except OSError:
+            pass
+        time.sleep(0.15)
+    return False
+
+
+def wait_file_missing(path: Path, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not path.exists():
+            return True
+        time.sleep(0.15)
+    return False
+
+
+def conflict_case(binary: Path, base: Path, seven: str) -> list[str]:
+    """Pasting onto an existing file asks Overwrite / Rename / Cancel."""
+    errors = []
+    for choice in ("Overwrite", "Rename", "Cancel"):
+        work = base / f"conflict-{choice.lower()}"
+        left = work / "left"
+        right = work / "right"
+        home = work / "home"
+        left.mkdir(parents=True)
+        right.mkdir()
+        home.mkdir()
+        (left / "a.txt").write_text("new", encoding="utf-8")
+        (right / "a.txt").write_text("old", encoding="utf-8")
+        config = (
+            "# zipbox settings\n"
+            f'left_folder = "{left}"\n'
+            f'right_folder = "{right}"\n'
+        )
+        process, log = launch(binary, None, home, seven, None, config)
+        try:
+            if wait_frame("zipbox") is None:
+                errors.append(f"conflict/{choice}: no main window")
+                continue
+            if not wait_for_text("zipbox", ["a.txt"]):
+                errors.append(f"conflict/{choice}: the file is not listed")
+                continue
+            time.sleep(0.5)
+            # First row is "..", the file is the second row of each panel.
+            click(300, 270)
+            activate(process, "clip-copy")
+            if not wait_label("zipbox", "Copied 1 item(s) to the clipboard."):
+                errors.append(f"conflict/{choice}: copy did not reach the clipboard")
+            click(900, 270)
+            activate(process, "clip-paste")
+            dialog = wait_frame("Confirm file replace", 10)
+            if dialog is None:
+                errors.append(f"conflict/{choice}: the conflict dialog did not appear")
+                continue
+            tree = tree_text(dialog)
+            for button in ("Overwrite", "Rename", "Cancel"):
+                if button not in tree:
+                    errors.append(f"conflict/{choice}: the dialog has no {button} button")
+            if "Skip" in tree:
+                errors.append(f"conflict/{choice}: the local dialog offers Skip")
+            buttons = find_nodes(
+                dialog,
+                lambda node: node.get_role_name() == "push button"
+                and (node.get_name() or "") == choice,
+            )
+            if not buttons:
+                errors.append(f"conflict/{choice}: cannot press {choice}")
+                continue
+            buttons[0].do_action(0)
+            if choice == "Overwrite":
+                if not wait_file_text(right / "a.txt", "new"):
+                    errors.append("conflict/Overwrite: the target was not replaced")
+                if (right / "a (1).txt").exists():
+                    errors.append("conflict/Overwrite: a renamed copy appeared")
+            elif choice == "Rename":
+                if not wait_file_text(right / "a (1).txt", "new"):
+                    errors.append("conflict/Rename: the renamed copy did not appear")
+                if not wait_file_text(right / "a.txt", "old"):
+                    errors.append("conflict/Rename: the old target changed")
+            else:
+                if not wait_label("zipbox", "Cancelled", 10):
+                    errors.append("conflict/Cancel: the status does not say Cancelled")
+                time.sleep(0.5)
+                if (right / "a.txt").read_text(encoding="utf-8") != "old":
+                    errors.append("conflict/Cancel: the target changed")
+                if (right / "a (1).txt").exists():
+                    errors.append("conflict/Cancel: a copy was written")
+        finally:
+            stop(process, log)
+
+    # Cutting and pasting is a move: Rename must keep the old target and
+    # move the source to a free name, leaving the source folder empty.
+    work = base / "conflict-move-rename"
+    left = work / "left"
+    right = work / "right"
+    home = work / "home"
+    left.mkdir(parents=True)
+    right.mkdir()
+    home.mkdir()
+    (left / "a.txt").write_text("new", encoding="utf-8")
+    (right / "a.txt").write_text("old", encoding="utf-8")
+    config = (
+        "# zipbox settings\n"
+        f'left_folder = "{left}"\n'
+        f'right_folder = "{right}"\n'
+    )
+    process, log = launch(binary, None, home, seven, None, config)
+    try:
+        if wait_frame("zipbox") is None:
+            errors.append("conflict/move: no main window")
+        elif not wait_for_text("zipbox", ["a.txt"]):
+            errors.append("conflict/move: the file is not listed")
+        else:
+            time.sleep(0.5)
+            click(300, 270)
+            activate(process, "clip-cut")
+            if not wait_label("zipbox", "Cut 1 item(s) to the clipboard."):
+                errors.append("conflict/move: cut did not reach the clipboard")
+            click(900, 270)
+            activate(process, "clip-paste")
+            dialog = wait_frame("Confirm file replace", 10)
+            if dialog is None:
+                errors.append("conflict/move: the conflict dialog did not appear")
+            else:
+                buttons = find_nodes(
+                    dialog,
+                    lambda node: node.get_role_name() == "push button"
+                    and (node.get_name() or "") == "Rename",
+                )
+                if not buttons:
+                    errors.append("conflict/move: cannot press Rename")
+                else:
+                    buttons[0].do_action(0)
+                    if not wait_file_text(right / "a (1).txt", "new"):
+                        errors.append("conflict/move: the renamed copy did not appear")
+                    if not wait_file_text(right / "a.txt", "old"):
+                        errors.append("conflict/move: the old target changed")
+                    if not wait_file_missing(left / "a.txt"):
+                        errors.append("conflict/move: the source was not moved")
     finally:
         stop(process, log)
     return errors
@@ -747,6 +897,7 @@ def main() -> int:
             ("volume", volume_case),
             ("cut", cut_case),
             ("queue", queue_case),
+            ("conflict", lambda b, h, s: conflict_case(b, h.parent, s)),
             ("file-manager", file_manager_case),
             ("feedback", feedback_case),
         ]:
@@ -773,7 +924,7 @@ def main() -> int:
         return 1
     print(
         "PASS: password, missing-volume, archive cut, task queue, "
-        "file manager menus and feedback"
+        "local conflicts, file manager menus and feedback"
     )
     return 0
 

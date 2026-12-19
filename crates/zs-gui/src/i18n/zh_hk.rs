@@ -4,6 +4,7 @@
 //! and the terminology of the Hong Kong interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_HK: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "複製、移動或貼上時若目標已存在，會先詢問要覆寫、以閒置名稱儲存新項目（重命名）還是取消；取消時不會寫入任何內容。"),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "複製、移動、刪除、分割與合併會顯示進度視窗，包含目前檔案、速度、暫停與取消。"),
     ("Send Feedback...", "傳送意見回饋..."),
     ("Recent Archives", "最近開啟的壓縮檔"),

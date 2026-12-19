@@ -95,6 +95,23 @@ struct EditWatch {
     dirty: bool,
 }
 
+/// A local copy or move, before and while it runs.  The conflict check
+/// and the dialog work on the same description.
+#[derive(Debug, Clone)]
+struct LocalOp {
+    moving: bool,
+    paths: Vec<PathBuf>,
+    target: PathBuf,
+    changed: Vec<PathBuf>,
+    verb: String,
+    status: String,
+    /// Cut-and-paste drops the clipboard only once the move starts,
+    /// not when the user cancels the conflict dialog.
+    clear_clipboard: bool,
+    /// Archive entries dropped together with files wait for the copy.
+    extract_after: Option<Vec<(PathBuf, Vec<String>)>>,
+}
+
 /// What an operation is waiting for when a password is asked.
 #[derive(Debug, Clone)]
 enum Pending {
@@ -104,6 +121,12 @@ enum Pending {
         side: Side,
         path: PathBuf,
         request: ListRequest,
+    },
+    /// A local copy or move waiting for the conflict check or dialog,
+    /// and staying set while the job runs so a combined drop knows to
+    /// extract its archive entries next.
+    Local {
+        op: LocalOp,
     },
     Extract {
         request: ExtractRequest,
@@ -504,12 +527,13 @@ pub enum Msg {
         items: Vec<DropItem>,
         onto: Option<DropOnto>,
     },
-    /// Archive entries dropped on a folder, waiting for a copy of plain
-    /// files from the same drop to finish.
-    ExtractDroppedEntries {
-        entries: Vec<(PathBuf, Vec<String>)>,
-        folder: PathBuf,
+    /// The conflict dialog was accepted: what to do with each existing
+    /// target of a local copy or move.
+    LocalPlan {
+        actions: Vec<(String, jobs::ConflictAction)>,
     },
+    /// The local conflict dialog was closed without an answer.
+    LocalCancelled,
     /// The progress window's Cancel button.
     CancelJob,
     /// Write the settings file.
@@ -1316,25 +1340,82 @@ impl AppModel {
                 } else {
                     vec![target.clone()]
                 };
-                self.cancel = Some(jobs::local_with_progress(
-                    notifier(sender),
-                    &verb,
-                    changed,
-                    move |emit, cancel| {
-                        if moving {
-                            ops::move_items_with_progress(&paths, &target, cancel, emit)
-                        } else {
-                            ops::copy_items_with_progress(&paths, &target, cancel, emit)
-                        }
-                    },
-                ));
-                self.set_status(if moving {
+                let status = if moving {
                     t("Moving...")
                 } else {
                     t("Copying...")
-                });
+                };
+                self.begin_local_op(
+                    LocalOp {
+                        moving,
+                        paths,
+                        target,
+                        changed,
+                        verb,
+                        status,
+                        clear_clipboard: false,
+                        extract_after: None,
+                    },
+                    sender,
+                );
             }
         }
+    }
+
+    /// Starts the conflict check of a local copy or move; the answer
+    /// either starts the job or opens the conflict dialog.
+    fn begin_local_op(&mut self, op: LocalOp, sender: &ComponentSender<Self>) {
+        self.progress = None;
+        self.progress_files.clear();
+        self.started = None;
+        self.speed.reset();
+        let paths = op.paths.clone();
+        let target = op.target.clone();
+        self.pending = Pending::Local { op };
+        self.cancel = Some(jobs::check_local_conflicts(notifier(sender), paths, target));
+        self.set_status(t("Checking the target folder..."));
+    }
+
+    /// Starts a local copy or move with the answers of the conflict
+    /// dialog (empty means nothing existed in the way).
+    fn launch_local_op(
+        &mut self,
+        op: LocalOp,
+        actions: Vec<(String, jobs::ConflictAction)>,
+        sender: &ComponentSender<Self>,
+    ) {
+        if op.clear_clipboard {
+            self.clipboard = None;
+        }
+        let plan = ops::ConflictPlan::from_answers(&actions);
+        let run = op.clone();
+        self.pending = Pending::Local { op };
+        self.progress = None;
+        self.progress_files.clear();
+        self.started = None;
+        self.speed.reset();
+        let LocalOp {
+            moving,
+            paths,
+            target,
+            changed,
+            verb,
+            status,
+            ..
+        } = run;
+        self.cancel = Some(jobs::local_with_progress(
+            notifier(sender),
+            &verb,
+            changed,
+            move |emit, cancel| {
+                if moving {
+                    ops::move_items_with_plan(&paths, &target, cancel, &plan, emit)
+                } else {
+                    ops::copy_items_with_plan(&paths, &target, cancel, &plan, emit)
+                }
+            },
+        ));
+        self.set_status(status);
     }
 
     /// Extracts archive entries dropped on a folder, using the password
@@ -1461,6 +1542,7 @@ impl AppModel {
                 | JobResult::Folder { .. }
                 | JobResult::ArchiveChunk { .. }
                 | JobResult::ArchiveDone { .. }
+                | JobResult::LocalChecked { .. }
         );
         // A handler may start the next phase of the same operation (the
         // target-folder check hands over to the extraction, a test batch
@@ -1482,6 +1564,9 @@ impl AppModel {
             self.started = None;
             self.cancel = None;
             self.speed.reset();
+            if matches!(self.pending, Pending::Local { .. }) {
+                self.pending = Pending::Nothing;
+            }
             self.drain_queue(sender);
         }
     }
@@ -1668,6 +1753,29 @@ impl AppModel {
                 self.reload(side, sender);
             }
 
+            JobResult::LocalChecked { conflicts } => {
+                let Pending::Local { op } = std::mem::replace(&mut self.pending, Pending::Nothing)
+                else {
+                    return;
+                };
+                if self
+                    .cancel
+                    .as_ref()
+                    .is_none_or(|token| token.is_cancelled())
+                {
+                    self.cancel = None;
+                    self.set_status(t("Cancelled"));
+                    self.drain_queue(sender);
+                    return;
+                }
+                if conflicts.is_empty() {
+                    self.launch_local_op(op, Vec::new(), sender);
+                    return;
+                }
+                self.pending = Pending::Local { op };
+                dialogs::show_local_conflict_dialog(root, conflicts, sender.clone());
+            }
+
             JobResult::CheckedExtract {
                 request,
                 target,
@@ -1834,6 +1942,13 @@ impl AppModel {
                 }
                 self.set_status(message);
                 self.refresh_changed(&changed, None, sender);
+                if let Pending::Local { op } =
+                    std::mem::replace(&mut self.pending, Pending::Nothing)
+                {
+                    if let Some(entries) = op.extract_after {
+                        self.extract_dropped_entries(entries, op.target, sender);
+                    }
+                }
             }
 
             JobResult::Viewed { title, content } => {
@@ -2019,6 +2134,10 @@ impl AppModel {
                                 step,
                             };
                             PasswordRequest::Nested { entry }
+                        }
+                        Pending::Local { op } => {
+                            self.pending = Pending::Local { op };
+                            return;
                         }
                         Pending::Nothing => return,
                     };

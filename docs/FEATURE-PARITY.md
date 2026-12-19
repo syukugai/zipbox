@@ -66,8 +66,8 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | View | F3 | 内置文本查看器（>256KB 截断并提示；归档内先解到临时目录） | ◐ 无十六进制 |
 | Edit | F4 | 本地用编辑器/默认程序；归档内解出到临时目录，保存后写回（临时归档 + `7z t` 校验 + `.bak` + 原子替换） | ✅ |
 | Rename | F2 | 本地 fs::rename；归档 `7z rn`（按最后一段替换） | ✅ |
-| Copy To | F5 | 本地递归复制（进度窗口、速度、暂停/取消）；归档内解出选中项到目标 | ✅ |
-| Move To | F6 | 本地移动（跨卷回退复制+删除）；归档内解出后从归档删除 | ◐ 归档内是「解出+删」不是「解出+更新」 |
+| Copy To | F5 | 本地递归复制（进度窗口、速度、暂停/取消；目标冲突时覆盖/重命名/取消）；归档内解出选中项到目标 | ✅ |
+| Move To | F6 | 本地移动（跨卷回退复制+删除；目标冲突时覆盖/重命名/取消）；归档内解出后从归档删除 | ◐ 归档内是「解出+删」不是「解出+更新」 |
 | Delete | Del | 本地进回收站（gio trash）；归档内 `7z d` | ✅ |
 | Delete 永久 | Shift+Del / Shift+工具栏删除 | 本地直接删除（先确认） | ✅ |
 | Split / Combine | — | 本地 `.001` 拆分与合并（流式） | ✅ |
@@ -121,7 +121,7 @@ Edit / Split / Combine / Create File / Link，F2–F6 与 Del 绑定）已完成
 | Delete / Shift+Delete | 删除 / 永久删除 | 本地进回收站 / 直接删；归档内 `7z d` | ✅ |
 | Insert / Ctrl+Insert / Shift+Insert | 切换选择 / 复制 / 粘贴 | Ctrl+Insert、Shift+Insert 已绑；单独 Insert 未绑 | ◐ |
 | Ctrl+A | 全选 | 有 | ✅ |
-| Ctrl+X / C / V | 归档内剪切复制粘贴 | 本地↔本地、归档→本地、本地→归档、归档↔归档复制与剪切；分卷归档拒绝编辑 | ◐ |
+| Ctrl+X / C / V | 归档内剪切复制粘贴 | 本地↔本地、归档→本地、本地→归档、归档↔归档复制与剪切；本地粘贴目标冲突时询问覆盖/重命名/取消；分卷归档拒绝编辑 | ◐ |
 | Ctrl+N | 新建文件 | 有 | ✅ |
 | Ctrl+R / Ctrl+W | 刷新 / 关闭 | 有 | ✅ |
 | Ctrl+1..4 / Ctrl+F3..F7 | 视图/排序 | 有（`menu.rs` 的 ACCELS 与 KEY_ACTIONS） | ✅ |

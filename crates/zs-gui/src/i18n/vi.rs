@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static VI: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Khi sao chép, di chuyển hoặc dán lên một mục đã tồn tại, hộp thoại sẽ hỏi bạn muốn ghi đè, lưu mục mới dưới một tên trống (Đổi tên) hay hủy trước khi ghi bất cứ thứ gì."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Sao chép, di chuyển, xóa, tách và gộp hiển thị cửa sổ tiến trình với tệp hiện tại, tốc độ, Tạm dừng và Hủy."),
     ("Send Feedback...", "Gửi phản hồi..."),
     ("Recent Archives", "Tệp lưu trữ gần đây"),

@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static JA: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "既存の項目にコピー、移動、貼り付けを行うと、上書きするか、空いている名前で新しい項目を保存するか（名前変更）、何も書き込まずにキャンセルするかを確認します。"),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "コピー、移動、削除、分割、結合では、現在のファイル、速度、一時停止、キャンセルを含む進行状況ウィンドウが表示されます。"),
     ("Send Feedback...", "フィードバックを送信..."),
     ("Recent Archives", "最近使用した書庫"),

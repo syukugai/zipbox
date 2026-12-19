@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static SV: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Att kopiera, flytta eller klistra in på ett objekt som redan finns frågar om det ska skrivas över, spara det nya objektet under ett ledigt namn (Byt namn) eller avbryta innan något skrivs."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Kopiering, flytt, radering, delning och sammanslagning visar ett förloppsfönster med aktuell fil, hastighet, Pausa och Avbryt."),
     ("Send Feedback...", "Skicka feedback..."),
     ("Recent Archives", "Senaste arkiven"),

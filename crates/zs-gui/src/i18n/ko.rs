@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "이미 있는 항목에 복사, 이동 또는 붙여넣기하면 덮어쓸지, 새 항목을 빈 이름으로 저장할지(이름 바꾸기), 아무것도 쓰지 않고 취소할지 묻습니다."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "복사, 이동, 삭제, 분할 및 결합 작업은 현재 파일, 속도, 일시 중지 및 취소가 포함된 진행 창을 표시합니다."),
     ("Send Feedback...", "피드백 보내기..."),
     ("Recent Archives", "최근 사용한 압축 파일"),

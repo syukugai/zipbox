@@ -1631,6 +1631,48 @@ pub fn show_conflict_dialog_ui<W, F, C>(
     F: Fn(Vec<(String, crate::jobs::ConflictAction)>) + 'static,
     C: Fn() + 'static,
 {
+    show_conflict_dialog_inner(
+        parent,
+        conflicts,
+        &t("Auto rename"),
+        true,
+        on_answer,
+        on_cancel,
+    );
+}
+
+/// The conflict dialog for a local copy or move: Overwrite, Rename or
+/// Cancel.  The same file is kept on a rename; the new copy gets a free
+/// name next to it.
+pub fn show_local_conflict_dialog(
+    parent: &gtk4::ApplicationWindow,
+    conflicts: Vec<String>,
+    sender: ComponentSender<AppModel>,
+) {
+    let plan_sender = sender.clone();
+    let cancel_sender = sender;
+    show_conflict_dialog_inner(
+        parent,
+        conflicts,
+        &t("Rename"),
+        false,
+        move |actions| plan_sender.input(Msg::LocalPlan { actions }),
+        move || cancel_sender.input(Msg::LocalCancelled),
+    );
+}
+
+fn show_conflict_dialog_inner<W, F, C>(
+    parent: &W,
+    conflicts: Vec<String>,
+    rename_label: &str,
+    show_skip: bool,
+    on_answer: F,
+    on_cancel: C,
+) where
+    W: IsA<gtk4::Window>,
+    F: Fn(Vec<(String, crate::jobs::ConflictAction)>) + 'static,
+    C: Fn() + 'static,
+{
     use crate::jobs::ConflictAction;
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
@@ -1746,8 +1788,14 @@ pub fn show_conflict_dialog_ui<W, F, C>(
     };
     let overwrite = add(t("Overwrite"), ConflictAction::Overwrite, true);
     buttons.append(&overwrite);
-    buttons.append(&add(t("Auto rename"), ConflictAction::Rename, false));
-    buttons.append(&add(t("Skip"), ConflictAction::Skip, false));
+    buttons.append(&add(
+        rename_label.to_string(),
+        ConflictAction::Rename,
+        false,
+    ));
+    if show_skip {
+        buttons.append(&add(t("Skip"), ConflictAction::Skip, false));
+    }
     let cancel = gtk4::Button::with_label(&t("Cancel"));
     {
         let dialog = dialog.clone();

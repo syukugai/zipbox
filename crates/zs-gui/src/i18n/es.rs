@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static ES: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Al copiar, mover o pegar sobre un elemento que ya existe se pregunta si se sobrescribe, se guarda el nuevo elemento con un nombre libre (Cambiar nombre) o se cancela antes de escribir nada."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Copiar, mover, eliminar, dividir y combinar muestran una ventana de progreso con el archivo actual, la velocidad, Pausa y Cancelar."),
     ("Send Feedback...", "Enviar comentarios..."),
     ("Recent Archives", "Archivos recientes"),

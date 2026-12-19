@@ -211,6 +211,11 @@ fn quick_start() -> Page {
         "Copy, move, delete, split and combine show a progress window with the current \
          file, speed, Pause and Cancel.",
     );
+    page.bullet(
+        "Copying, moving or pasting onto an existing item asks whether to overwrite it, \
+         save the new item under a free name (Rename) or cancel before anything is \
+         written.",
+    );
     page
 }
 

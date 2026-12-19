@@ -4,6 +4,7 @@
 //! missing falls back to English.
 
 pub static FI: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "Kopiointi, siirto tai liittäminen jo olemassa olevan kohteen päälle kysyy, korvataanko se, tallennetaanko uusi kohde vapaalla nimellä (Nimeä uudelleen) vai perutaanko ennen kuin mitään kirjoitetaan."),
     ("Copy, move, delete, split and combine show a progress window with the current file, speed, Pause and Cancel.", "Kopiointi, siirto, poisto, jakaminen ja yhdistäminen näyttävät edistymisikkunan, jossa on nykyinen tiedosto, nopeus, Tauko ja Peruuta."),
     ("Send Feedback...", "Lähetä palautetta..."),
     ("Recent Archives", "Viimeisimmät arkistot"),

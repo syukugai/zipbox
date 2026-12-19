@@ -80,6 +80,9 @@ pub enum JobResult {
         count: usize,
         skipped: Vec<PathBuf>,
     },
+    /// Local copy/move looked at its target first: the relative names
+    /// of the items that already exist there.
+    LocalChecked { conflicts: Vec<String> },
     /// The archive was read before extracting: what it would write, and
     /// which of those files already exist in the target folder.
     CheckedExtract {
@@ -1342,6 +1345,26 @@ where
             },
         }
     })
+}
+
+/// Looks for target files that already exist before a local copy or
+/// move starts, so the conflict dialog can ask first.
+pub fn check_local_conflicts<F>(notify: F, paths: Vec<PathBuf>, target: PathBuf) -> CancelToken
+where
+    F: Fn(JobResult) + Send + Clone + 'static,
+{
+    spawn(
+        notify,
+        move |_progress, cancel| match crate::ops::conflicts(&paths, &target, cancel) {
+            Ok(conflicts) => JobResult::LocalChecked { conflicts },
+            Err(EngineError::Cancelled) => cancelled(),
+            Err(error) => JobResult::Failed {
+                error,
+                context: String::new(),
+                extract: false,
+            },
+        },
+    )
 }
 
 /// Runs a local file operation on a worker thread and delivers the

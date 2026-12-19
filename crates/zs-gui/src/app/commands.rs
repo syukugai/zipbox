@@ -1190,6 +1190,30 @@ impl Component for AppModel {
                 self.drain_queue(&sender);
             }
 
+            Msg::LocalPlan { actions } => {
+                let Pending::Local { op } = std::mem::replace(&mut self.pending, Pending::Nothing)
+                else {
+                    return;
+                };
+                self.launch_local_op(op, actions, &sender);
+            }
+
+            Msg::LocalCancelled => {
+                let was_local = matches!(
+                    std::mem::replace(&mut self.pending, Pending::Nothing),
+                    Pending::Local { .. }
+                );
+                if was_local {
+                    self.progress = None;
+                    self.progress_files.clear();
+                    self.started = None;
+                    self.cancel = None;
+                    self.speed.reset();
+                    self.set_status(t("Cancelled"));
+                    self.drain_queue(&sender);
+                }
+            }
+
             Msg::CompressSelected => {
                 if self.active().is_nested() {
                     self.set_status(t("Nested archives are read-only"));
@@ -1621,17 +1645,28 @@ impl Component for AppModel {
                         return;
                     }
                     let folder = panel.folder.clone();
-                    let changed = vec![folder.clone()];
-                    self.set_status(t("Moving..."));
-                    self.cancel = Some(jobs::local_with_progress(
-                        notifier(&sender),
-                        &t("Moving..."),
-                        changed,
-                        move |emit, cancel| {
-                            ops::move_items_with_progress(&files, &folder, cancel, emit)
+                    let mut changed = vec![folder.clone()];
+                    for file in &files {
+                        if let Some(parent) = file.parent() {
+                            changed.push(parent.to_path_buf());
+                        }
+                    }
+                    changed.sort();
+                    changed.dedup();
+                    let status = t("Moving...");
+                    self.begin_local_op(
+                        LocalOp {
+                            moving: true,
+                            paths: files,
+                            target: folder,
+                            changed,
+                            verb: status.clone(),
+                            status,
+                            clear_clipboard: true,
+                            extract_after: None,
                         },
-                    ));
-                    self.clipboard = None;
+                        &sender,
+                    );
                     return;
                 }
                 // Paste without cut is the drop path: it already handles
@@ -2073,27 +2108,29 @@ impl Component for AppModel {
                     _ => self.panel(side).folder.clone(),
                 };
                 if !files.is_empty() {
-                    if !entries.is_empty() {
-                        // The entries wait behind the copy; CancelJob
-                        // drops the queue together with the copy.
-                        self.queued.push_back(Msg::ExtractDroppedEntries {
-                            entries,
-                            folder: folder.clone(),
-                        });
-                    }
+                    let extract_after = if entries.is_empty() {
+                        None
+                    } else {
+                        Some(entries)
+                    };
                     let panel_folder = self.panel(side).folder.clone();
                     let mut changed = vec![panel_folder, folder.clone()];
                     changed.dedup();
                     let verb = t("Copy");
-                    self.cancel = Some(jobs::local_with_progress(
-                        notifier(&sender),
-                        &verb,
-                        changed,
-                        move |emit, cancel| {
-                            ops::copy_items_with_progress(&files, &folder, cancel, emit)
+                    let status = t("Copying...");
+                    self.begin_local_op(
+                        LocalOp {
+                            moving: false,
+                            paths: files,
+                            target: folder,
+                            changed,
+                            verb,
+                            status,
+                            clear_clipboard: false,
+                            extract_after,
                         },
-                    ));
-                    self.set_status(t("Copying..."));
+                        &sender,
+                    );
                     return;
                 }
                 if !entries.is_empty() {
@@ -2101,10 +2138,6 @@ impl Component for AppModel {
                     return;
                 }
                 sender.input(Msg::Refresh(side));
-            }
-
-            Msg::ExtractDroppedEntries { entries, folder } => {
-                self.extract_dropped_entries(entries, folder, &sender);
             }
 
             Msg::SaveConfig => self.save_config(),
@@ -2515,6 +2548,9 @@ impl Component for AppModel {
                         }
                         self.set_status(t("Extracting..."));
                     }
+                    Pending::Local { op } => {
+                        self.pending = Pending::Local { op };
+                    }
                     Pending::Nothing => {}
                 }
             }
@@ -2884,7 +2920,6 @@ fn is_queued_operation(msg: &Msg) -> bool {
             | Msg::SplitFile(_)
             | Msg::CombineTo(_)
             | Msg::Dropped { .. }
-            | Msg::ExtractDroppedEntries { .. }
     )
 }
 
@@ -2975,7 +3010,7 @@ fn task_label(msg: &Msg) -> String {
         Msg::MakeLink { .. } => t("Link"),
         Msg::SplitFile(_) => t("Split File"),
         Msg::CombineTo(_) => t("Combine Files"),
-        Msg::Dropped { .. } | Msg::ExtractDroppedEntries { .. } => t("Extract files..."),
+        Msg::Dropped { .. } => t("Extract files..."),
         _ => t("Ready"),
     }
 }

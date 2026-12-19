@@ -211,6 +211,7 @@ impl Language {
 /// bulk comes from the Qt catalog; these are the ones the Qt dialogs did
 /// not have, kept here so both interfaces stay in step.
 static EXTRA_ZH_CN: &[(&str, &str)] = &[
+    ("Copying, moving or pasting onto an existing item asks whether to overwrite it, save the new item under a free name (Rename) or cancel before anything is written.", "复制、移动或粘贴时若目标已存在，会先询问是覆盖、以空闲名称保存新项目（重命名）还是取消；取消时不会写入任何内容。"),
     ("Send Feedback...", "发送反馈..."),
     ("Recent Archives", "最近压缩包"),
     ("Welcome to zipbox", "欢迎使用 zipbox"),
