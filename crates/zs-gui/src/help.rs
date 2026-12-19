@@ -516,90 +516,121 @@ pub fn show_about(parent: &gtk::ApplicationWindow) {
         .transient_for(parent)
         .modal(true)
         .title(t("About zipbox"))
-        .default_width(680)
+        .default_width(480)
+        .resizable(false)
         .build();
 
-    let outer = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    outer.set_margin_top(16);
-    outer.set_margin_bottom(16);
-    outer.set_margin_start(16);
-    outer.set_margin_end(16);
+    let outer = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    outer.set_margin_top(24);
+    outer.set_margin_bottom(20);
+    outer.set_margin_start(24);
+    outer.set_margin_end(24);
+
+    let header = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    header.set_halign(gtk::Align::Center);
+
+    let icon = {
+        let theme = gtk::IconTheme::for_display(&gtk::prelude::WidgetExt::display(parent));
+        if theme.has_icon("zipbox") {
+            gtk::Image::from_icon_name("zipbox")
+        } else {
+            gtk::Image::from_icon_name("package-x-generic")
+        }
+    };
+    icon.set_pixel_size(72);
+    icon.set_halign(gtk::Align::Center);
+    header.append(&icon);
 
     let title = gtk::Label::new(None);
     title.set_markup(&format!(
-        "<big><b>zipbox {}</b></big>",
+        "<span size=\"x-large\" weight=\"bold\">zipbox {}</span>",
         env!("CARGO_PKG_VERSION")
     ));
-    title.set_xalign(0.0);
-    outer.append(&title);
+    title.set_halign(gtk::Align::Center);
+    title.set_margin_top(6);
+    header.append(&title);
 
-    for text in [
-        "A 7-Zip File Manager for Linux, built with GTK4 and Rust.",
-        "Compression is done by the official 7-Zip command line tool.",
-    ] {
-        let label = gtk::Label::new(Some(&t(text)));
-        label.set_xalign(0.0);
-        label.set_wrap(true);
-        outer.append(&label);
-    }
+    let tagline = gtk::Label::new(Some(&t(
+        "A 7-Zip File Manager for Linux, built with GTK4 and Rust.\nCompression is done by the official 7-Zip command line tool.",
+    )));
+    tagline.set_justify(gtk::Justification::Center);
+    tagline.set_wrap(true);
+    tagline.set_halign(gtk::Align::Center);
+    tagline.add_css_class("dim-label");
+    header.append(&tagline);
+    outer.append(&header);
 
     outer.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
 
+    let engine_box = gtk::Box::new(gtk::Orientation::Vertical, 3);
+    let engine_heading = gtk::Label::new(Some(&t("7-Zip engine")));
+    engine_heading.set_halign(gtk::Align::Center);
+    engine_heading.add_css_class("dim-label");
+    engine_box.append(&engine_heading);
     match zs_engine::job::Engine::detect() {
         Ok(engine) => {
             let version = engine.version().unwrap_or_else(|_| t("unknown"));
-            let line = format!(
-                "{}: {} ({})",
-                t("7-Zip engine"),
-                engine.path().display(),
-                version
-            );
+            let line = format!("{} ({})", engine.path().display(), version);
             let label = gtk::Label::new(Some(&line));
-            label.set_xalign(0.0);
+            label.set_halign(gtk::Align::Center);
+            label.set_justify(gtk::Justification::Center);
             label.set_wrap(true);
             label.set_selectable(true);
             label.add_css_class("monospace");
-            outer.append(&label);
+            engine_box.append(&label);
         }
         Err(_) => {
             let label = gtk::Label::new(Some(&t("7-Zip engine not found")));
-            label.set_xalign(0.0);
+            label.set_halign(gtk::Align::Center);
             label.set_wrap(true);
-            outer.append(&label);
+            engine_box.append(&label);
         }
     }
+    outer.append(&engine_box);
 
-    for text in [
-        "7-Zip is created by Igor Pavlov.",
-        "Licensed under the MIT license.",
-    ] {
-        let label = gtk::Label::new(Some(&t(text)));
-        label.set_xalign(0.0);
-        label.set_wrap(true);
-        outer.append(&label);
-    }
-
+    let links = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    links.set_halign(gtk::Align::Center);
     for page in [
         "https://gitee.com/syukugai/zipbox",
         "https://github.com/syukugai/zipbox",
     ] {
         let home = gtk::LinkButton::with_label(page, page);
-        home.set_halign(gtk::Align::Start);
-        outer.append(&home);
+        home.set_halign(gtk::Align::Center);
+        links.append(&home);
     }
-
     let contact = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    contact.set_halign(gtk::Align::Center);
+    contact.set_margin_top(6);
     let contact_label = gtk::Label::new(Some(&t("Contact:")));
-    contact_label.set_xalign(0.0);
+    contact_label.add_css_class("dim-label");
     contact.append(&contact_label);
     contact.append(&gtk::LinkButton::with_label(
         "mailto:syukugai@hotmail.com",
         "syukugai@hotmail.com",
     ));
-    outer.append(&contact);
+    links.append(&contact);
+    outer.append(&links);
+
+    outer.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+
+    let credits = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    credits.set_halign(gtk::Align::Center);
+    for text in [
+        "7-Zip is created by Igor Pavlov.",
+        "Licensed under the MIT license.",
+    ] {
+        let label = gtk::Label::new(Some(&t(text)));
+        label.set_halign(gtk::Align::Center);
+        label.set_justify(gtk::Justification::Center);
+        label.set_wrap(true);
+        label.add_css_class("dim-label");
+        credits.append(&label);
+    }
+    outer.append(&credits);
 
     let ok = gtk::Button::with_label(&t("OK"));
     ok.set_halign(gtk::Align::End);
+    ok.set_margin_top(2);
     ok.add_css_class("suggested-action");
     {
         let window = window.clone();
@@ -611,6 +642,7 @@ pub fn show_about(parent: &gtk::ApplicationWindow) {
     window.set_default_widget(Some(&ok));
     escape_closes(&window);
     window.present();
+    ok.grab_focus();
 }
 
 /// Esc closes the window, like the close button.
