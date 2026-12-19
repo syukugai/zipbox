@@ -4,6 +4,12 @@
 //! missing falls back to English.
 
 pub static KO: &[(&str, &str)] = &[
+    ("Interface Tour", "인터페이스 둘러보기"),
+    ("Main window: two panels, path bars, menus, toolbars and status bars.", "메인 창: 두 패널, 경로 표시줄, 메뉴, 도구 모음, 상태 표시줄."),
+    ("Drag and drop: right-drag local files or folders to choose Copy here or Move here; Shift-drag moves them.", "끌어다 놓기: 로컬 파일이나 폴더를 마우스 오른쪽 버튼으로 끌어 여기에 복사 또는 여기로 이동을 선택합니다. Shift로 끌면 이동합니다."),
+    ("Archives: open and browse an archive inside a panel; extract, test or edit its entries.", "압축 파일: 패널에서 압축 파일을 열어 탐색하고 항목을 풀거나 테스트하거나 편집합니다."),
+    ("File operations: copying onto an existing file asks Overwrite, Rename or Cancel before writing.", "파일 작업: 기존 파일 위에 복사하면 쓰기 전에 덮어쓰기, 이름 바꾸기 또는 취소를 묻습니다."),
+    ("Options: file manager menus, 7-Zip engine, folders, editor, settings and language; Settings clears the recent archives list.", "옵션: 파일 관리자 메뉴, 7-Zip 엔진, 폴더, 편집기, 설정, 언어. 설정에서 최근 사용한 압축 파일을 지울 수 있습니다."),
     ("In Nautilus (GNOME Files) and Dolphin the zipbox submenu appears when you right-click files, folders or archives; install or remove it under Tools > Options > File manager. Archives get Open archive, Extract Here, Extract to Folder, Extract files... and Test archive.", "Nautilus(GNOME 파일)와 Dolphin에서 파일, 폴더 또는 압축 파일을 마우스 오른쪽 버튼으로 클릭하면 zipbox 하위 메뉴가 나타납니다. 도구 > 옵션 > 파일 관리자에서 설치하거나 제거할 수 있습니다. 압축 파일에는 압축 파일 열기, 여기에 압축 풀기, 폴더에 압축 풀기, 파일 압축 풀기..., 압축 파일 테스트가 표시됩니다."),
     ("Any file or folder can be packed with Add to Archive..., Add to \".7z\" or Add to \".zip\"; the quick entries name the archive after the first selected item and skip the dialog.", "모든 파일이나 폴더는 압축 파일에 추가..., \".7z\"에 추가, \".zip\"에 추가로 압축할 수 있습니다. 빠른 항목은 첫 번째 선택 항목 이름으로 압축 파일을 만들고 대화상자를 건너뜁니다."),
     ("For a single file the CRC SHA submenu calculates checksums, writes a SHA-256 file (file.sha256) or tests a checksum file alongside it. When a menu action hits an existing target it asks whether to overwrite, rename or skip, and lists skipped files at the end.", "단일 파일의 경우 CRC SHA 하위 메뉴에서 체크섬을 계산하고, SHA-256 파일(file.sha256)을 쓰거나 옆의 체크섬 파일을 검사합니다. 작업이 기존 대상을 만나면 덮어쓰기, 이름 바꾸기 또는 건너뛰기를 묻고 마지막에 건너뛴 파일을 나열합니다."),

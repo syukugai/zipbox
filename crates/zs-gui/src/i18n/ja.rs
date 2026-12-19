@@ -4,6 +4,12 @@
 //! missing falls back to English.
 
 pub static JA: &[(&str, &str)] = &[
+    ("Interface Tour", "インターフェースツアー"),
+    ("Main window: two panels, path bars, menus, toolbars and status bars.", "メインウィンドウ：2 つのパネル、パスバー、メニュー、ツールバー、ステータスバー。"),
+    ("Drag and drop: right-drag local files or folders to choose Copy here or Move here; Shift-drag moves them.", "ドラッグ＆ドロップ：ローカルのファイルやフォルダーを右ドラッグして「ここにコピー」または「ここに移動」を選択。Shift ドラッグでは移動します。"),
+    ("Archives: open and browse an archive inside a panel; extract, test or edit its entries.", "書庫：パネル内で書庫を開いて閲覧し、項目を展開、テスト、編集できます。"),
+    ("File operations: copying onto an existing file asks Overwrite, Rename or Cancel before writing.", "ファイル操作：既存のファイルへコピーするとき、書き込む前に上書き、名前変更、キャンセルを確認します。"),
+    ("Options: file manager menus, 7-Zip engine, folders, editor, settings and language; Settings clears the recent archives list.", "オプション：ファイルマネージャーのメニュー、7-Zip エンジン、フォルダー、エディター、設定、言語。設定で最近使用した書庫を消去できます。"),
     ("In Nautilus (GNOME Files) and Dolphin the zipbox submenu appears when you right-click files, folders or archives; install or remove it under Tools > Options > File manager. Archives get Open archive, Extract Here, Extract to Folder, Extract files... and Test archive.", "Nautilus (GNOME ファイル) と Dolphin では、ファイル、フォルダー、書庫を右クリックすると zipbox サブメニューが表示されます。ツール > オプション > ファイルマネージャーでインストールまたは削除できます。書庫には書庫を開く、ここに展開、フォルダーに展開、ファイルを展開…、書庫のテストが表示されます。"),
     ("Any file or folder can be packed with Add to Archive..., Add to \".7z\" or Add to \".zip\"; the quick entries name the archive after the first selected item and skip the dialog.", "任意のファイルやフォルダーは「書庫に追加…」「.7z に追加」「.zip に追加」で圧縮できます。クイック項目は最初に選択した項目から書庫名を付け、ダイアログを省略します。"),
     ("For a single file the CRC SHA submenu calculates checksums, writes a SHA-256 file (file.sha256) or tests a checksum file alongside it. When a menu action hits an existing target it asks whether to overwrite, rename or skip, and lists skipped files at the end.", "単一ファイルでは CRC SHA サブメニューからチェックサム計算、SHA-256 ファイル (file.sha256) の書き出し、隣接するチェックサムファイルの検証ができます。既存の対象に当たった場合は上書き、名前変更、スキップを確認し、スキップしたファイルを最後に一覧表示します。"),

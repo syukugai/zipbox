@@ -4,6 +4,12 @@
 //! and the terminology of the Hong Kong interface; keep the keys in
 //! step with `mod.rs` when source strings change.
 pub static ZH_HK: &[(&str, &str)] = &[
+    ("Interface Tour", "介面導覽"),
+    ("Main window: two panels, path bars, menus, toolbars and status bars.", "主視窗：雙面板、路徑列、功能表、工具列和狀態列。"),
+    ("Drag and drop: right-drag local files or folders to choose Copy here or Move here; Shift-drag moves them.", "拖放：以滑鼠右鍵拖曳本機檔案或資料夾可選擇「複製到此處」或「移動到此處」；按住 Shift 拖曳則移動。"),
+    ("Archives: open and browse an archive inside a panel; extract, test or edit its entries.", "壓縮檔：在面板中開啟並瀏覽壓縮檔，可解壓縮、測試或編輯其中的項目。"),
+    ("File operations: copying onto an existing file asks Overwrite, Rename or Cancel before writing.", "檔案操作：複製到已存在的檔案時會先詢問覆寫、重新命名或取消，然後再寫入。"),
+    ("Options: file manager menus, 7-Zip engine, folders, editor, settings and language; Settings clears the recent archives list.", "選項：檔案管理員功能表、7-Zip 引擎、目錄、編輯器、設定和語言；其中的設定可清除最近開啟的壓縮檔記錄。"),
     ("In Nautilus (GNOME Files) and Dolphin the zipbox submenu appears when you right-click files, folders or archives; install or remove it under Tools > Options > File manager. Archives get Open archive, Extract Here, Extract to Folder, Extract files... and Test archive.", "在 Nautilus（GNOME 檔案）和 Dolphin 中右鍵按一下檔案、資料夾或壓縮檔會出現 zipbox 子選單；可在 工具 > 選項 > 檔案管理員 安裝或移除。壓縮檔會顯示開啟壓縮檔、解壓縮到目前資料夾、解壓縮到資料夾、解壓縮檔案... 和測試壓縮檔。"),
     ("Any file or folder can be packed with Add to Archive..., Add to \".7z\" or Add to \".zip\"; the quick entries name the archive after the first selected item and skip the dialog.", "任何檔案或資料夾都可用 加入壓縮檔...、加入“.7z”或加入“.zip”壓縮；快速項目會以第一個選取項目命名壓縮檔並跳過對話框。"),
     ("For a single file the CRC SHA submenu calculates checksums, writes a SHA-256 file (file.sha256) or tests a checksum file alongside it. When a menu action hits an existing target it asks whether to overwrite, rename or skip, and lists skipped files at the end.", "對單一檔案，CRC SHA 子選單可計算校驗值、寫入 SHA-256 檔案（file.sha256）或校驗旁邊的校驗檔案。選單操作遇到已存在目標時會詢問覆寫、重新命名或略過，並在最後列出略過的檔案。"),
