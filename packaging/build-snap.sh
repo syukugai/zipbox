@@ -74,6 +74,10 @@ install -m 644 "$ROOT/packaging/com.github.syukugai.ZipBox.metainfo.xml" \
 install -m 644 "$ROOT/packaging/zipbox.1" \
     "$STAGE/usr/share/man/man1/zipbox.1"
 
+mkdir -p "$STAGE/usr/share/doc/zipbox"
+install -m 644 "$ROOT/docs/PRIVACY.md" \
+    "$STAGE/usr/share/doc/zipbox/PRIVACY.md"
+
 # -- snapcraft project ---------------------------------------------------
 echo "==> snapcraft project"
 cp -r "$ROOT/snap" "$PROJECT/snap"

@@ -11,6 +11,7 @@ The snap is what lets zipbox appear in the Ubuntu App Center: on Ubuntu
 | `usr/lib/zipbox/7zz` | the bundled 7-Zip engine, also exposed as `7zz` |
 | `usr/share/applications/zipbox.desktop` | the desktop entry and archive MIME types |
 | `usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml` | AppStream metadata |
+| `usr/share/doc/zipbox/PRIVACY.md` | bilingual privacy policy |
 | `usr/share/icons/hicolor/scalable/apps/zipbox.svg` | the icon |
 | `usr/bin/curl`, `usr/bin/xdg-open` | the update check and the desktop hand-off |
 

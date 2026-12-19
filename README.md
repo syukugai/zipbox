@@ -370,7 +370,7 @@ crates/zs-gui/        GTK4 界面（Relm4）：面板、菜单、对话框、任
   src/menu.rs         菜单、动作、快捷键表
   src/dialogs.rs      各类对话框（选项、属性、查看器…）
   src/cli.rs          命令行动作
-docs/                 实现依据（7-Zip 26.05 规格）、功能对照表、CI、snap 说明与截图
+docs/                 实现依据（7-Zip 26.05 规格）、功能对照表、CI、snap 说明、隐私政策与截图
 packaging/            deb / snap / 文件管理器菜单 / 图标 / AppStream 元数据
 snap/                 snapcraft.yaml 与商店图标
 ci/                   本地与 CI 共用的检查、GUI 冒烟脚本
@@ -390,6 +390,10 @@ GUI 冒烟单独跑 `bash ci/gui-smoke.sh`（Xvfb + AT-SPI + 截图），基准�
 - 问题与建议：<https://gitee.com/syukugai/zipbox/issues>（国内）或 <https://github.com/syukugai/zipbox/issues>（海外）
 - 应用内：`帮助 > 发送反馈...` 会生成一份环境报告（版本/安装方式/架构/系统/桌面/7-Zip/日志路径），可一键复制后粘贴到 issue；窗口里同时提供 Gitee 与 GitHub 两个问题入口。
 - 也可直接邮件联系：<mailto:syukugai@hotmail.com>
+
+## 隐私 / Privacy
+
+zipbox 不收集或上传用户文件、路径、使用统计或遥测数据；更新检查与反馈功能涉及的联网说明见 [docs/PRIVACY.md](docs/PRIVACY.md)。
 
 ## 许可 / License
 

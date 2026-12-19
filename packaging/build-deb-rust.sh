@@ -96,6 +96,7 @@ install -m 755 "$ROOT/packaging/shell/refresh-file-managers.sh" \
     "$STAGE/usr/lib/zipbox/refresh-file-managers.sh"
 
 gzip -9n -c "$ROOT/README.md" > "$STAGE/usr/share/doc/zipbox/README.md.gz"
+gzip -9n -c "$ROOT/docs/PRIVACY.md" > "$STAGE/usr/share/doc/zipbox/PRIVACY.md.gz"
 gzip -9n -c "$ROOT/packaging/zipbox.1" > "$STAGE/usr/share/man/man1/zipbox.1.gz"
 install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/zipbox/copyright"
 

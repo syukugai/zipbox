@@ -53,6 +53,9 @@ install -m 644 "$ROOT/packaging/zipbox.desktop" \
 install -d "$APPDIR/usr/share/metainfo"
 install -m 644 "$ROOT/packaging/com.github.syukugai.ZipBox.metainfo.xml" \
     "$APPDIR/usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml"
+install -d "$APPDIR/usr/share/doc/zipbox"
+install -m 644 "$ROOT/docs/PRIVACY.md" \
+    "$APPDIR/usr/share/doc/zipbox/PRIVACY.md"
 
 # appimagetool wants a PNG in the AppDir root for .DirIcon; render the
 # SVG when an SVG tool is installed.

@@ -82,6 +82,7 @@ parts:
       usr/share/icons/hicolor/scalable/apps/zipbox.svg: usr/share/icons/hicolor/scalable/apps/zipbox.svg
       usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml: usr/share/metainfo/com.github.syukugai.ZipBox.metainfo.xml
       usr/share/man/man1/zipbox.1: usr/share/man/man1/zipbox.1
+      usr/share/doc/zipbox/PRIVACY.md: usr/share/doc/zipbox/PRIVACY.md
 
   # The update check reads the release feed with curl; xdg-open hands
   # files and links to the desktop.
