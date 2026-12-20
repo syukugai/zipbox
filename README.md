@@ -10,6 +10,20 @@ compression engine is the official 7-Zip command line tool.
 > 仓库里 `src/`、`CMakeLists.txt` 是旧的 Qt 实现，仅作历史保留（`v1.0.0`）。
 > 当前版本全部在 `crates/` 下。
 
+## 为什么做 zipbox / Why zipbox
+
+在 Linux 上处理加密的 7z 压缩包往往需要手敲 `7z` 命令，输入密码、选择输出目录、
+处理重名覆盖都很繁琐。zipbox 把这些操作放进熟悉的双栏图形界面，底层仍然使用
+官方 7-Zip 引擎，支持 AES-256 加密、加密文件名，以及嵌套在其他压缩包里的加密
+归档，无需记忆命令行参数。
+
+On Linux, working with encrypted 7z archives often means typing `7z` commands by
+hand — entering passwords, choosing output folders and handling overwrites is
+tedious. zipbox brings these tasks into a familiar two-panel graphical interface
+while still using the official 7-Zip engine, with AES-256 encryption, encrypted
+file names and encrypted archives nested inside other archives. No command-line
+parameters to remember.
+
 ## 功能 / Features
 
 **文件管理**

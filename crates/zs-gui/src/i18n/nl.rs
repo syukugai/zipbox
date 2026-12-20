@@ -33,6 +33,7 @@ pub static NL: &[(&str, &str)] = &[
     ("Send Feedback...", "Feedback verzenden..."),
     ("Recent Archives", "Recente archieven"),
     ("Welcome to zipbox", "Welkom bij zipbox"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox is gemaakt voor Linux-gebruikers die het beu zijn om 7z-opdrachten met de hand te typen: open een versleuteld archief, voer het wachtwoord in en pak het uit in een vertrouwd grafisch venster. De officiële 7-Zip-engine regelt AES-256-versleuteling, versleutelde bestandsnamen en versleutelde archieven binnen andere archieven."),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Open een archief via Bestand > Openen... (Ctrl+O) of sleep het naar het venster. F5 kopieert en F6 verplaatst naar het andere deelvenster; Help (F1) legt de sneltoetsen uit."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "De snap-sandbox kan dit pad niet lezen. Verbind externe schijven met: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "De snap-sandbox staat alleen uw persoonlijke map en aangesloten externe schijven toe."),

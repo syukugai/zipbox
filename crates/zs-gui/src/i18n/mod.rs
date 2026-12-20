@@ -239,6 +239,7 @@ static EXTRA_ZH_CN: &[(&str, &str)] = &[
     ("Send Feedback...", "发送反馈..."),
     ("Recent Archives", "最近压缩包"),
     ("Welcome to zipbox", "欢迎使用 zipbox"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox 是为不想再手动输入 7z 命令的 Linux 用户而做：打开加密压缩包、输入密码，并在熟悉的图形界面中解压。官方 7-Zip 引擎支持 AES-256 加密、加密文件名，以及嵌套在其他压缩包中的加密压缩包。"),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "用「文件 > 打开...」(Ctrl+O) 打开压缩包，或把压缩包拖到窗口中。F5 复制、F6 移到另一面板；F1 帮助里有快捷键说明。"),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap 沙箱无法读取此路径。请先连接外接盘权限：sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap 沙箱只允许访问主目录，以及连接 removable-media 后的外接盘。"),

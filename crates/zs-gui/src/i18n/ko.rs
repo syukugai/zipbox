@@ -33,6 +33,7 @@ pub static KO: &[(&str, &str)] = &[
     ("Send Feedback...", "피드백 보내기..."),
     ("Recent Archives", "최근 사용한 압축 파일"),
     ("Welcome to zipbox", "zipbox에 오신 것을 환영합니다"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox는 7z 명령어를 직접 입력하는 번거로움을 덜어 주기 위해 Linux 사용자를 위해 만들었습니다. 암호화된 압축 파일을 열고 비밀번호를 입력한 뒤 익숙한 그래픽 창에서 압축을 풉니다. AES-256 암호화, 암호화된 파일 이름, 다른 압축 파일 안에 든 암호화 압축 파일은 공식 7-Zip 엔진이 처리합니다."),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "파일 > 열기...(Ctrl+O)로 압축 파일을 열거나 창으로 끌어다 놓으세요. F5는 복사, F6은 다른 패널로 이동이며, F1 도움말에서 단축키를 설명합니다."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap 샌드박스가 이 경로를 읽을 수 없습니다. 외부 드라이브를 연결하세요: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap 샌드박스는 홈 폴더와 연결된 외부 드라이브만 허용합니다."),

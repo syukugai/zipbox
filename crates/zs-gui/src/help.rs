@@ -150,6 +150,12 @@ fn quick_start() -> Page {
          Windows. The panel with the keyboard focus is the active one, and every \
          command works on it.",
     );
+    page.body(
+        "zipbox was made for Linux users tired of typing 7z commands: open an \
+         encrypted archive, enter its password and extract it in a familiar \
+         graphical window. The official 7-Zip engine handles AES-256 encryption, \
+         encrypted file names and encrypted archives nested inside other archives.",
+    );
 
     page.heading("Getting around");
     page.bullet(

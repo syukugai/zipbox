@@ -33,6 +33,7 @@ pub static JA: &[(&str, &str)] = &[
     ("Send Feedback...", "フィードバックを送信..."),
     ("Recent Archives", "最近使用した書庫"),
     ("Welcome to zipbox", "zipbox へようこそ"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox は、7z コマンドを手入力する手間から Linux ユーザーを解放するために作りました。暗号化された書庫を開き、パスワードを入力し、見慣れたグラフィカルなウィンドウで展開できます。AES-256 暗号化、暗号化されたファイル名、ほかの書庫の中にある暗号化書庫は公式の 7-Zip エンジンが処理します。"),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "「ファイル > 開く...」(Ctrl+O) で書庫を開くか、ウィンドウにドラッグしてください。F5 でコピー、F6 で移動、F1 のヘルプでショートカットを確認できます。"),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap サンドボックスはこのパスを読み取れません。外付けドライブを接続してください: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap サンドボックスでは、ホームフォルダーと接続済みの外付けドライブのみ利用できます。"),

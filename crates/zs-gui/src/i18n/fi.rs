@@ -33,6 +33,7 @@ pub static FI: &[(&str, &str)] = &[
     ("Send Feedback...", "Lähetä palautetta..."),
     ("Recent Archives", "Viimeisimmät arkistot"),
     ("Welcome to zipbox", "Tervetuloa zipboxiin"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox syntyi Linux-käyttäjille, jotka ovat kyllästyneet kirjoittamaan 7z-komentoja käsin: avaa salattu arkisto, syötä salasana ja pura se tutussa graafisessa ikkunassa. Virallinen 7-Zip-moottori hoitaa AES-256-salauksen, salatut tiedostonimet ja toisten arkistojen sisällä olevat salatut arkistot."),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Avaa arkisto valikosta Tiedosto > Avaa... (Ctrl+O) tai vedä se ikkunaan. F5 kopioi ja F6 siirtää toiseen paneeliin; Ohje (F1) selittää pikakomennot."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap-hiekkalaatikko ei voi lukea tätä polkua. Yhdistä ulkoiset asemat komennolla: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap-hiekkalaatikko sallii vain kotikansion ja yhdistetyt ulkoiset asemat."),

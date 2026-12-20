@@ -33,6 +33,7 @@ pub static VI: &[(&str, &str)] = &[
     ("Send Feedback...", "Gửi phản hồi..."),
     ("Recent Archives", "Tệp lưu trữ gần đây"),
     ("Welcome to zipbox", "Chào mừng bạn đến với zipbox"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox được tạo ra cho người dùng Linux đã mệt mỏi vì phải gõ lệnh 7z: hãy mở tệp lưu trữ được mã hóa, nhập mật khẩu và giải nén trong cửa sổ đồ họa quen thuộc. Bộ máy 7-Zip chính thức xử lý mã hóa AES-256, tên tệp được mã hóa và các tệp lưu trữ được mã hóa nằm trong tệp lưu trữ khác."),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Mở tệp lưu trữ bằng Tệp > Mở... (Ctrl+O) hoặc kéo nó vào cửa sổ. F5 sao chép và F6 di chuyển sang bảng khác; Trợ giúp (F1) giải thích các phím tắt."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Hộp cát snap không thể đọc đường dẫn này. Kết nối ổ đĩa ngoài bằng: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Hộp cát snap chỉ cho phép thư mục cá nhân và ổ đĩa ngoài đã kết nối."),

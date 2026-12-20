@@ -33,6 +33,7 @@ pub static SV: &[(&str, &str)] = &[
     ("Send Feedback...", "Skicka feedback..."),
     ("Recent Archives", "Senaste arkiven"),
     ("Welcome to zipbox", "Välkommen till zipbox"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox skapades för Linuxanvändare som är trötta på att skriva 7z-kommandon för hand: öppna ett krypterat arkiv, ange lösenordet och packa upp det i ett välbekant grafiskt fönster. Den officiella 7-Zip-motorn hanterar AES-256-kryptering, krypterade filnamn och krypterade arkiv inuti andra arkiv."),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Öppna ett arkiv via Arkiv > Öppna... (Ctrl+O) eller dra det till fönstret. F5 kopierar och F6 flyttar till den andra panelen; Hjälp (F1) förklarar kortkommandona."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Snap-sandlådan kan inte läsa denna sökväg. Anslut externa enheter med: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Snap-sandlådan tillåter endast din hemkatalog och anslutna externa enheter."),

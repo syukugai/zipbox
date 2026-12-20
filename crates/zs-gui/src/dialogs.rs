@@ -133,6 +133,14 @@ pub fn show_welcome_dialog(parent: &gtk4::ApplicationWindow, sender: ComponentSe
     title.set_xalign(0.0);
     outer.append(&title);
 
+    let why = gtk4::Label::new(Some(&t(
+        "zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.",
+    )));
+    why.set_xalign(0.0);
+    why.set_wrap(true);
+    why.set_max_width_chars(60);
+    outer.append(&why);
+
     let body = gtk4::Label::new(Some(&t(
         "Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.",
     )));

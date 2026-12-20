@@ -5,6 +5,11 @@ description: |
   zipbox is a two-panel archive manager in the style of the 7-Zip File
   Manager for Windows, built with GTK4 and Rust.
 
+  zipbox was made for Linux users tired of typing 7z commands by hand:
+  open an encrypted archive, enter its password and extract it in a familiar
+  graphical window. The official 7-Zip engine handles AES-256 encryption,
+  encrypted file names and encrypted archives nested inside other archives.
+
   Browse archives like folders, create new ones, add and extract files,
   and test or repair damaged archives. Every operation runs through the
   official 7-Zip command line tool, which ships inside the snap, so

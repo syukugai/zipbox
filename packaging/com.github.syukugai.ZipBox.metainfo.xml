@@ -13,6 +13,13 @@
       zipbox is a two-panel archive manager in the style of the 7-Zip File
       Manager for Windows, built with GTK4 and Rust.
     </p>
+    <p>
+      zipbox was made for Linux users tired of typing 7z commands by hand:
+      open an encrypted archive, enter its password and extract it in a
+      familiar graphical window. The official 7-Zip engine handles AES-256
+      encryption, encrypted file names and encrypted archives nested inside
+      other archives.
+    </p>
     <p>Main features:</p>
     <ul>
       <li>Two folders side by side, with copy, move and delete between them</li>
@@ -26,6 +33,11 @@
     <p xml:lang="zh_CN">
       zipbox 是参照 Windows 版 7-Zip 文件管理器制作的双栏压缩包管理器，
       用 GTK4 与 Rust 编写。
+    </p>
+    <p xml:lang="zh_CN">
+      zipbox 是为不想再手动输入 7z 命令的 Linux 用户而做：打开加密压缩包、
+      输入密码，并在熟悉的图形界面中解压。官方 7-Zip 引擎支持 AES-256 加密、
+      加密文件名，以及嵌套在其他压缩包中的加密压缩包。
     </p>
     <p xml:lang="zh_CN">主要功能：</p>
     <ul xml:lang="zh_CN">

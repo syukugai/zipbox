@@ -33,6 +33,7 @@ pub static RU: &[(&str, &str)] = &[
     ("Send Feedback...", "Отправить отзыв..."),
     ("Recent Archives", "Недавние архивы"),
     ("Welcome to zipbox", "Добро пожаловать в zipbox"),
+    ("zipbox was made for Linux users tired of typing 7z commands: open an encrypted archive, enter its password and extract it in a familiar graphical window. The official 7-Zip engine handles AES-256 encryption, encrypted file names and encrypted archives nested inside other archives.", "zipbox создан для пользователей Linux, уставших вводить команды 7z вручную: откройте зашифрованный архив, введите пароль и распакуйте его в привычном графическом окне. Официальный движок 7-Zip отвечает за шифрование AES-256, зашифрованные имена файлов и зашифрованные архивы внутри других архивов."),
     ("Open an archive with File > Open... (Ctrl+O) or drag it onto the window. F5 copies and F6 moves to the other panel; Help (F1) explains the shortcuts.", "Откройте архив через «Файл > Открыть...» (Ctrl+O) или перетащите его в окно. F5 копирует, F6 перемещает на другую панель; справка (F1) описывает горячие клавиши."),
     ("Snap sandbox cannot read this path. Connect external drives with: sudo snap connect zipbox:removable-media", "Песочница snap не может прочитать этот путь. Подключите внешние диски командой: sudo snap connect zipbox:removable-media"),
     ("The snap sandbox only allows your home folder and connected external drives.", "Песочница snap разрешает только домашнюю папку и подключённые внешние диски."),
