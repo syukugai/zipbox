@@ -70,6 +70,18 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.7.4" date="2026-12-24">
+      <description>
+        <p>Archives now browse hierarchically like folders: only the entries of the current archive folder are shown, nested paths get folder rows, and a double-click enters one level.</p>
+        <p>Right-click menus distinguish files, folders, blank space and the parent row: files offer Cut and Copy, folders offer Paste into that folder, and blank space offers Paste plus Create Folder and Create File.</p>
+        <p>Each panel has its own hidden-files switch at the bottom next to the view buttons, the last opened archive is restored on start, and the archive engine resolves full entry paths for extract, delete, rename, view, edit, properties and Create Folder.</p>
+        <p>The bilingual privacy policy is included in the packages and README, and the project background and help text were expanded in all interface languages.</p>
+        <p xml:lang="zh_CN">压缩包现在像文件夹一样按层级浏览：只显示当前归档目录的直接子项，隐含子路径生成文件夹行，双击一次只进入一层。</p>
+        <p xml:lang="zh_CN">右键菜单区分文件、文件夹、空白处和上一级：文件提供剪切/复制，文件夹提供粘贴到该文件夹，空白处提供粘贴以及新建文件夹/新建文件。</p>
+        <p xml:lang="zh_CN">每个面板底部视图按钮旁新增独立的显示隐藏文件开关；启动时恢复上次打开的压缩包；归档内的解压、删除、重命名、查看/编辑、属性和新建文件夹均按完整条目前缀解析。</p>
+        <p xml:lang="zh_CN">中英双语隐私政策纳入各平台安装包与 README，开发缘由与应用内帮助同步补充并补齐全部界面语言翻译。</p>
+      </description>
+    </release>
     <release version="2.7.3" date="2026-12-19">
       <description>
         <p>Local copy, move, delete, split, combine and drag-and-drop operations now run in the background with a progress window showing the current file, speed, elapsed and remaining time, Pause, Resume, Cancel and a FIFO waiting queue.</p>
