@@ -18,18 +18,41 @@ static RIGHT_DRAG: AtomicBool = AtomicBool::new(false);
 /// the row under the pointer is dragged even before the list has
 /// selected it.
 pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDrag) {
-    // Remember the row under the pointer for the context menu.
+    // Remember the row under the pointer and select it as soon as the
+    // right button goes down, like the file managers do.  The menu itself
+    // opens on release, after the row is already selected.
     let row = item.clone();
     let hit = drag.hit.clone();
+    let selection_for_press = drag.selection.clone();
     let click = gtk::GestureClick::new();
     click.set_button(3);
     click.connect_pressed(move |_, _, _, _| {
         let position = row.position();
-        hit.set(if position == u32::MAX {
-            None
-        } else {
-            Some(position)
-        });
+        if position == u32::MAX {
+            hit.set(None);
+            return;
+        }
+        let Some(entry) = selection_for_press
+            .item(position)
+            .and_downcast::<FileItem>()
+        else {
+            hit.set(None);
+            return;
+        };
+        if entry.is_parent() {
+            // ".." navigates; it is not an entry the menu acts on.
+            hit.set(None);
+            selection_for_press.unselect_all();
+            return;
+        }
+        if !selection_for_press.is_selected(position) {
+            // A right press on a row outside the selection acts on that
+            // row alone; a row already part of a multi-selection keeps
+            // the other selected rows.
+            selection_for_press.unselect_all();
+            selection_for_press.select_item(position, false);
+        }
+        hit.set(Some(position));
     });
     target.add_controller(click);
 
@@ -2200,6 +2223,17 @@ pub(super) fn build_panel(
         }
         let right = gtk::GestureClick::new();
         right.set_button(3);
+        // The row cells select on press; a press that did not land on a
+        // row is blank space and clears the selection right away.
+        {
+            let hit = hit.clone();
+            let selection = selection.clone();
+            right.connect_pressed(move |_, _, _, _| {
+                if hit.get().is_none() {
+                    selection.unselect_all();
+                }
+            });
+        }
         // Open on release: a right drag claims the sequence first and
         // turns the release into a Copy here / Move here prompt.
         right.connect_released(move |_, _, x, y| {
@@ -2226,19 +2260,13 @@ pub(super) fn build_panel(
                         } else {
                             menu::ContextTarget::File
                         };
-                        if !selection.is_selected(position) {
-                            // A right-click on a row outside the selection
-                            // acts on that row alone.
-                            selection.unselect_all();
-                            selection.select_item(position, false);
-                        }
                     }
                 } else {
                     selection.unselect_all();
                 }
             } else {
-                // Blank space: nothing stays selected, so Copy/Cut never
-                // act on a row from before, and Paste goes to this panel.
+                // Blank space: the press already cleared the selection so
+                // Copy/Cut never act on a row from before.
                 selection.unselect_all();
             }
             // The quick verbs name a single row; with several selected

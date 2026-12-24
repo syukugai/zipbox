@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -356,6 +357,73 @@ def pointer_click(
         x11.XCloseDisplay(display)
 
 
+def pointer_button(x: int, y: int, button: int, pressed: bool) -> None:
+    """Hold or release one pointer button at a place on the X display."""
+    import ctypes
+    import ctypes.util
+
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11"))
+    xtst = ctypes.CDLL(ctypes.util.find_library("Xtst"))
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XFlush.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xtst.XTestFakeMotionEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    xtst.XTestFakeButtonEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("cannot open the X display for a click")
+    try:
+        xtst.XTestFakeMotionEvent(display, -1, x, y, 0)
+        x11.XFlush(display)
+        time.sleep(0.12)
+        xtst.XTestFakeButtonEvent(display, button, 1 if pressed else 0, 0)
+        x11.XFlush(display)
+        time.sleep(0.2)
+    finally:
+        x11.XCloseDisplay(display)
+
+
+def press_escape() -> None:
+    """Send Escape through XTest to close a popup menu."""
+    import ctypes
+    import ctypes.util
+
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11"))
+    xtst = ctypes.CDLL(ctypes.util.find_library("Xtst"))
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XFlush.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xtst.XTestFakeKeyEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        return
+    try:
+        xtst.XTestFakeKeyEvent(display, 9, 1, 0)
+        xtst.XTestFakeKeyEvent(display, 9, 0, 0)
+        x11.XFlush(display)
+        time.sleep(0.5)
+    finally:
+        x11.XCloseDisplay(display)
+
+
 def drag(
     source: tuple[int, int],
     dest: tuple[int, int],
@@ -675,6 +743,94 @@ def hidden_toggle_case(binary: Path, home: Path, seven: str) -> list[str]:
             errors.append("hidden-toggle: left switch did not hide hidden files again")
     finally:
         stop(process, log)
+    return errors
+
+
+def right_click_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Right press selects at once; release opens the menu for that target."""
+    errors = []
+    work = home.parent / "right-click"
+    work.mkdir(parents=True)
+
+    def start_fixture(name: str):
+        base = work / name
+        left = base / "left"
+        right = base / "right"
+        scenario_home = base / "home"
+        left.mkdir(parents=True)
+        right.mkdir()
+        scenario_home.mkdir()
+        (left / "a.txt").write_text("a", encoding="utf-8")
+        (right / "dest").mkdir()
+        config = (
+            "# zipbox settings\n"
+            f'left_folder = "{left}"\n'
+            f'right_folder = "{right}"\n'
+        )
+        process, log = launch(binary, None, scenario_home, seven, None, config)
+        if wait_frame("zipbox", process=process) is None:
+            stop(process, log)
+            return None
+        if not wait_for_text("zipbox", ["a.txt", "dest/"], process=process):
+            stop(process, log)
+            return None
+        time.sleep(0.5)
+        return process, log
+
+    def selected_count(process) -> int:
+        tree = tree_text(wait_frame("zipbox", process=process))
+        return sum(
+            int(first)
+            for first, _ in re.findall(r"(\d+) / (\d+) object\(s\) selected", tree)
+        )
+
+    def menu_count(process) -> int:
+        frame = wait_frame("zipbox", process=process)
+        return len(find_nodes(frame, lambda node: node.get_role_name() == "menu"))
+
+    def wait_until(check, timeout: float = 5.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if check():
+                return True
+            time.sleep(0.1)
+        return False
+
+    def check_target(name: str, x: int, y: int, preselect: bool) -> None:
+        started = start_fixture(name)
+        if started is None:
+            errors.append(f"right-click: {name} fixture did not start")
+            return
+        process, log = started
+        try:
+            if selected_count(process) != 0:
+                errors.append(f"right-click: {name}: unexpected initial selection")
+            if preselect:
+                pointer_click(300, 270)
+                if not wait_until(lambda: selected_count(process) == 1):
+                    errors.append(f"right-click: {name}: preselect failed")
+            # A right press selects (or, on blank space, clears) before
+            # the button is released.
+            pointer_button(x, y, 3, True)
+            wanted = 0 if name == "blank" else 1
+            if not wait_until(lambda: selected_count(process) == wanted):
+                errors.append(
+                    f"right-click: {name}: right press did not update the selection"
+                )
+            if menu_count(process) != 0:
+                errors.append(f"right-click: {name}: menu opened before release")
+            pointer_button(x, y, 3, False)
+            if not wait_until(lambda: menu_count(process) == 1):
+                errors.append(f"right-click: {name}: menu did not open on release")
+        finally:
+            stop(process, log)
+
+    # Blank space clears a selection made earlier and opens its menu on
+    # release.  Separate runs keep one open menu from grabbing the next
+    # press in the headless X server.
+    check_target("blank", 300, 520, preselect=True)
+    check_target("file", 300, 270, preselect=False)
+    check_target("folder", 900, 270, preselect=False)
     return errors
 
 
@@ -1511,6 +1667,7 @@ def main() -> int:
             ("hierarchy", hierarchy_case),
             ("restore-archive", restore_archive_case),
             ("hidden-toggle", hidden_toggle_case),
+            ("right-click", right_click_case),
             ("clipboard-context", clipboard_context_case),
             ("cut", cut_case),
             ("queue", queue_case),
@@ -1543,7 +1700,7 @@ def main() -> int:
         return 1
     print(
         "PASS: password, missing-volume, hierarchy, restore archive, "
-        "hidden toggle, folder-row paste, "
+        "hidden toggle, right click, folder-row paste, "
         "archive cut, task queue, local conflicts, drag copy/move "
         "(Shift and right button), clear recent archives, file manager "
         "menus and feedback"
