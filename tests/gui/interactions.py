@@ -616,6 +616,68 @@ def restore_archive_case(binary: Path, home: Path, seven: str) -> list[str]:
     return errors
 
 
+def hidden_toggle_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Each panel has its own hidden-files switch at its bottom."""
+    errors = []
+    work = home.parent / "hidden-toggle"
+    work.mkdir(parents=True)
+    scenario_home = work / "home"
+    scenario_home.mkdir()
+    left = work / "left"
+    right = work / "right"
+    left.mkdir()
+    right.mkdir()
+    (left / "visible.txt").write_text("visible")
+    (left / ".left-secret").write_text("secret")
+    (right / ".right-secret").write_text("secret")
+    config = (
+        "# zipbox settings\n"
+        f'left_folder = "{left}"\n'
+        f'right_folder = "{right}"\n'
+        "show_hidden = false\n"
+    )
+    process, log = launch(binary, None, scenario_home, seven, None, config)
+    try:
+        if wait_frame("zipbox", process=process) is None:
+            return ["hidden-toggle: no main window"]
+        if not wait_for_text("zipbox", ["visible.txt"], process=process):
+            return ["hidden-toggle: fixture is missing"]
+        frame = wait_frame("zipbox", process=process)
+        tree = tree_text(frame)
+        if ".left-secret" in tree or ".right-secret" in tree:
+            errors.append("hidden-toggle: hidden files showed before the switch")
+        toggles = find_nodes(
+            frame,
+            lambda node: node.get_role_name() == "toggle button"
+            and node.get_name() == "Show Hidden Files",
+        )
+        if len(toggles) != 2:
+            errors.append(
+                f"hidden-toggle: expected one switch per panel, got {len(toggles)}"
+            )
+            return errors
+        toggles[0].do_action(0)
+        if not wait_for_text("zipbox", [".left-secret"], process=process):
+            errors.append("hidden-toggle: left panel did not reveal hidden files")
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            if ".right-secret" in tree_text(wait_frame("zipbox", process=process)):
+                errors.append("hidden-toggle: left switch changed the right panel")
+                break
+            time.sleep(0.1)
+        toggles[0].do_action(0)
+        deadline = time.monotonic() + 4.0
+        while time.monotonic() < deadline:
+            if ".left-secret" not in tree_text(wait_frame("zipbox", process=process)):
+                break
+            time.sleep(0.1)
+        else:
+            errors.append("hidden-toggle: left switch did not hide hidden files again")
+    finally:
+        stop(process, log)
+    return errors
+
+
 def clipboard_context_case(binary: Path, home: Path, seven: str) -> list[str]:
     """Paste from the folder row menu targets that folder."""
     errors = []
@@ -1448,6 +1510,7 @@ def main() -> int:
             ("volume", volume_case),
             ("hierarchy", hierarchy_case),
             ("restore-archive", restore_archive_case),
+            ("hidden-toggle", hidden_toggle_case),
             ("clipboard-context", clipboard_context_case),
             ("cut", cut_case),
             ("queue", queue_case),
@@ -1480,7 +1543,7 @@ def main() -> int:
         return 1
     print(
         "PASS: password, missing-volume, hierarchy, restore archive, "
-        "folder-row paste, "
+        "hidden toggle, folder-row paste, "
         "archive cut, task queue, local conflicts, drag copy/move "
         "(Shift and right button), clear recent archives, file manager "
         "menus and feedback"

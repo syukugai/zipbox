@@ -463,12 +463,9 @@ pub const FILE_BUTTONS: &[(&str, &str)] = &[
 ];
 
 /// The view switches closing the toolbar.  The icon and detail views are
-/// switched by the small control floating over each list.
-pub const VIEW_BUTTONS: &[(&str, &str)] = &[
-    ("refresh", "Refresh"),
-    ("show-hidden", "Show Hidden Files"),
-    ("two-panels", "2 Panels"),
-];
+/// switched by the small control at the bottom of each panel, next to the
+/// hidden-files switch.
+pub const VIEW_BUTTONS: &[(&str, &str)] = &[("refresh", "Refresh"), ("two-panels", "2 Panels")];
 
 // ---------------------------------------------------------------------------
 // menu model

@@ -1011,7 +1011,6 @@ pub(super) fn toolbar_icon(action: &str) -> &'static str {
         "delete" => "edit-delete-symbolic",
         "properties" => "dialog-information-symbolic",
         "two-panels" => "view-dual-symbolic",
-        "show-hidden" => "view-reveal-symbolic",
         _ => "dialog-information-symbolic",
     }
 }
@@ -1033,13 +1032,13 @@ pub(super) fn toolbar_button(
     content.append(&image);
     content.append(&text);
 
-    // The panel and hidden-files switches are toggles that show their
-    // state.  Their actions take a value - the state to set - so a
-    // button cannot activate one by name with no value and have it mean
-    // "flip": the button sends the command, and the view below keeps its
-    // face in step with the model.
+    // The panel switch is a toggle that shows its state.  Its action
+    // takes a value - the state to set - so a button cannot activate it
+    // by name with no value and have it mean "flip": the button sends
+    // the command, and the view below keeps its face in step with the
+    // model.
     let button: gtk::Button = match action {
-        "two-panels" | "show-hidden" => {
+        "two-panels" => {
             let toggle = gtk::ToggleButton::new();
             {
                 let sender = sender.clone();
@@ -1823,10 +1822,27 @@ pub(super) fn build_panel(
         }
         let _ = cr.fill();
     });
+    // The hidden-files switch belongs to this panel, next to the view
+    // buttons, instead of sitting in the shared toolbar and speaking for
+    // whichever panel is active.
+    let hidden_toggle = gtk::ToggleButton::new();
+    hidden_toggle.set_child(Some(&icon_widget("view-reveal-symbolic")));
+    hidden_toggle.set_tooltip_text(Some(&t("Show Hidden Files")));
+    hidden_toggle.update_property(&[gtk::accessible::Property::Label(&t("Show Hidden Files"))]);
+    hidden_toggle.add_css_class("flat");
+    hidden_toggle.set_size_request(20, 20);
+    hidden_toggle.set_focus_on_click(false);
+    {
+        let sender = sender.clone();
+        hidden_toggle.connect_clicked(move |button| {
+            sender.input(Msg::PanelShowHidden(side, button.is_active()));
+        });
+    }
     let view_large = make_view_button(icon_widget("view-grid-symbolic"), &t("Large Icons"), 0);
     let view_small = make_view_button(icon_widget("view-app-grid-symbolic"), &t("Small Icons"), 1);
     let view_list = make_view_button(list_icon.upcast(), &t("List"), 2);
     let view_details = make_view_button(icon_widget("view-list-symbolic"), &t("Details"), 3);
+    view_switch.append(&hidden_toggle);
     view_switch.append(&view_large);
     view_switch.append(&view_small);
     view_switch.append(&view_list);
@@ -2261,6 +2277,7 @@ pub(super) fn build_panel(
         view,
         grid,
         stack,
+        hidden_toggle,
         view_large,
         view_small,
         view_list,

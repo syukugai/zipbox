@@ -325,8 +325,8 @@ struct Panel {
     listing_folder: Option<PathBuf>,
     /// A change came while the listing was running: list again after it.
     stale: bool,
-    /// Whether this panel shows its hidden files - the button of the
-    /// toolbar speaks for the panel in use.
+    /// Whether this panel shows its hidden files - the switch at the
+    /// bottom of the panel speaks for this panel.
     show_hidden: bool,
     /// Sort key: 0 name, 1 type, 2 date, 3 size, 4 unsorted.
     sort_key: u8,
@@ -451,6 +451,8 @@ pub enum Msg {
     SetViewMode(u8),
     /// The view switch over one panel's list: 0 large icons, 3 details.
     PanelViewMode(Side, u8),
+    /// The hidden-files switch at the bottom of one panel.
+    PanelShowHidden(Side, bool),
     /// The user clicked a column header: the new key and direction.
     ColumnSorted(u8, bool),
     /// One of the Edit menu selection commands.
@@ -615,6 +617,8 @@ struct PanelWidgets {
     grid: gtk::GridView,
     /// Switches between the list and the icon views.
     stack: gtk::Stack,
+    /// The small hidden-files switch at the bottom of the panel.
+    hidden_toggle: gtk::ToggleButton,
     /// The small view switch floating over the lower right corner.
     view_large: gtk::ToggleButton,
     view_small: gtk::ToggleButton,

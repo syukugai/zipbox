@@ -555,6 +555,15 @@ impl Component for AppModel {
                 *self.focus_request.borrow_mut() = Some(FocusTarget::List(side));
             }
 
+            Msg::PanelShowHidden(side, show) => {
+                // The hidden-files switch sits in the panel's own status
+                // bar, so it changes that panel and makes it active.
+                self.active = side;
+                self.panel_mut(side).show_hidden = show;
+                self.reload(side, &sender);
+                *self.focus_request.borrow_mut() = Some(FocusTarget::List(side));
+            }
+
             Msg::ColumnSorted(key, ascending) => {
                 let panel = self.panel_mut(self.active);
                 panel.sort_key = key;
@@ -2698,7 +2707,13 @@ impl Component for AppModel {
         // same state.
         apply_view_mode(&widgets.left, self.left.view_mode);
         apply_view_mode(&widgets.right, self.right.view_mode);
-        // The floating switch shows the mode of its own panel.
+        // The switches at the bottom of each panel show that panel's
+        // own state.
+        widgets.left.hidden_toggle.set_active(self.left.show_hidden);
+        widgets
+            .right
+            .hidden_toggle
+            .set_active(self.right.show_hidden);
         widgets.left.view_large.set_active(self.left.view_mode == 0);
         widgets.left.view_small.set_active(self.left.view_mode == 1);
         widgets.left.view_list.set_active(self.left.view_mode == 2);
@@ -2774,7 +2789,6 @@ impl Component for AppModel {
             if let Some(toggle) = button.button.downcast_ref::<gtk::ToggleButton>() {
                 toggle.set_active(match button.action {
                     "two-panels" => self.two_panels,
-                    "show-hidden" => self.active().show_hidden,
                     _ => false,
                 });
             }
