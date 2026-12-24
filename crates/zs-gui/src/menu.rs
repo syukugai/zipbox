@@ -702,6 +702,17 @@ pub fn context_menu(
     if !clipboard.is_empty() {
         section(&menu, &clipboard);
     }
+    if target == ContextTarget::Background {
+        // A right click on blank space is where a file manager creates
+        // new entries in the folder the panel shows.
+        section(
+            &menu,
+            &[
+                item(&t("Create Folder"), "new-folder"),
+                item(&t("Create File"), "new-file"),
+            ],
+        );
+    }
     section(
         &menu,
         &[
@@ -1243,6 +1254,10 @@ mod tests {
         assert!(names.contains(&"win.clip-paste"), "{names:?}");
         assert!(!names.contains(&"win.clip-cut"), "{names:?}");
         assert!(!names.contains(&"win.clip-copy"), "{names:?}");
+        assert!(names.contains(&"win.new-folder"), "{names:?}");
+        assert!(names.contains(&"win.new-file"), "{names:?}");
+        assert!(!file.iter().any(|(action, _)| action == "win.new-folder"));
+        assert!(!folder.iter().any(|(action, _)| action == "win.new-folder"));
     }
 
     #[test]
