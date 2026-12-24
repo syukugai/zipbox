@@ -26,6 +26,7 @@ import sys
 import tempfile
 import traceback
 import time
+import zipfile
 from pathlib import Path
 
 try:
@@ -222,14 +223,15 @@ def app_bus_name(process, bus, timeout: float = 5.0) -> str:
         time.sleep(0.1)
 
 
-def activate(process, action: str) -> None:
+def activate(process, action: str, target: str | None = None) -> None:
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    parameters = [GLib.Variant("s", target)] if target is not None else []
     bus.call_sync(
         app_bus_name(process, bus),
         "/com/github/syukugai/ZipBox/window/1",
         "org.gtk.Actions",
         "Activate",
-        GLib.Variant("(sava{sv})", (action, [], {})),
+        GLib.Variant("(sava{sv})", (action, parameters, {})),
         None,
         Gio.DBusCallFlags.NONE,
         -1,
@@ -299,6 +301,59 @@ def click(x: int, y: int) -> None:
     Atspi.generate_mouse_event(x, y, "b1d")
     Atspi.generate_mouse_event(x, y, "b1u")
     time.sleep(0.15)
+
+
+def pointer_click(
+    x: int, y: int, clicks: int = 1, button: int = 1
+) -> None:
+    """A real pointer click through XTest.
+
+    AT-SPI's helper is tuned for its own double-click shorthand and can
+    deliver a row activation more than once; moving the pointer and
+    pressing the button is what the window really receives.
+    """
+    import ctypes
+    import ctypes.util
+
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11"))
+    xtst = ctypes.CDLL(ctypes.util.find_library("Xtst"))
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XFlush.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xtst.XTestFakeMotionEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    xtst.XTestFakeButtonEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("cannot open the X display for a click")
+    try:
+        # Earlier AT-SPI clicks can leave a synthetic button pressed;
+        # clear those before pressing a button ourselves.
+        for stale in (1, 2, 3):
+            xtst.XTestFakeButtonEvent(display, stale, 0, 0)
+        xtst.XTestFakeMotionEvent(display, -1, x, y, 0)
+        x11.XFlush(display)
+        time.sleep(0.15)
+        for _ in range(clicks):
+            xtst.XTestFakeButtonEvent(display, button, 1, 0)
+            x11.XFlush(display)
+            time.sleep(0.03)
+            xtst.XTestFakeButtonEvent(display, button, 0, 0)
+            x11.XFlush(display)
+            time.sleep(0.06)
+    finally:
+        x11.XCloseDisplay(display)
 
 
 def drag(
@@ -454,6 +509,132 @@ def volume_case(binary: Path, base: Path, seven: str) -> list[str]:
             errors.append("volume: the dialog does not name the missing file")
         if "Open Archive" not in text:
             errors.append("volume: the dialog has no manual chooser")
+    finally:
+        stop(process, log)
+    return errors
+
+
+def hierarchy_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Archive rows are folded to the current folder like a directory."""
+    errors = []
+    work = home.parent / "hierarchy"
+    work.mkdir(parents=True)
+    archive = home / "nested.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(".secret.txt", "secret")
+        zf.writestr(".hidden/inside.txt", "hidden")
+        zf.writestr("root.txt", "root")
+        zf.writestr("docs/manual.txt", "manual")
+        zf.writestr("docs/guide/intro.txt", "intro")
+    process, log = launch(binary, archive, home, seven)
+    try:
+        if wait_frame("zipbox", process=process) is None:
+            return ["hierarchy: no main window"]
+        if not wait_for_text(
+            "zipbox", ["docs/", "root.txt"], process=process
+        ):
+            return ["hierarchy: the archive root is not folded to one level"]
+        tree = tree_text(wait_frame("zipbox", process=process))
+        for absent in (
+            "manual.txt",
+            "guide/",
+            "intro.txt",
+            ".secret.txt",
+            ".hidden/",
+        ):
+            if absent in tree:
+                errors.append(f"hierarchy: {absent} is visible at the archive root")
+
+        # Rows are sorted folders first: "..", docs/, root.txt.  A
+        # double click enters docs and shows only its children.
+        time.sleep(0.5)
+        pointer_click(300, 270, clicks=2)
+        if not wait_for_text(
+            "zipbox", ["manual.txt", "guide/"], process=process
+        ):
+            errors.append("hierarchy: the folder did not open")
+        else:
+            tree = tree_text(wait_frame("zipbox", process=process))
+            if "root.txt" in tree:
+                errors.append("hierarchy: the parent file stayed in the folder")
+            if "intro.txt" in tree:
+                errors.append("hierarchy: a grandchild is visible in docs")
+
+            # "..", guide/, manual.txt: enter guide.
+            time.sleep(0.3)
+            pointer_click(300, 270, clicks=2)
+            if not wait_for_text("zipbox", ["intro.txt"], process=process):
+                errors.append("hierarchy: the nested folder did not open")
+            else:
+                tree = tree_text(wait_frame("zipbox", process=process))
+                if "manual.txt" in tree:
+                    errors.append("hierarchy: the sibling stayed in guide")
+                activate(process, "up")
+                if not wait_for_text(
+                    "zipbox", ["manual.txt", "guide/"], process=process
+                ):
+                    errors.append("hierarchy: Up did not return to docs")
+                activate(process, "up")
+                if not wait_for_text(
+                    "zipbox", ["docs/", "root.txt"], process=process
+                ):
+                    errors.append("hierarchy: Up did not return to the archive root")
+    finally:
+        stop(process, log)
+    return errors
+
+
+def clipboard_context_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """Paste from the folder row menu targets that folder."""
+    errors = []
+    work = home.parent / "clipboard-context"
+    left = work / "left"
+    right = work / "right"
+    scenario_home = work / "home"
+    left.mkdir(parents=True)
+    right.mkdir()
+    scenario_home.mkdir()
+    (left / "a.txt").write_text("new-a", encoding="utf-8")
+    (left / "b.txt").write_text("new-b", encoding="utf-8")
+    dest = right / "dest"
+    dest.mkdir()
+    config = (
+        "# zipbox settings\n"
+        f'left_folder = "{left}"\n'
+        f'right_folder = "{right}"\n'
+    )
+    process, log = launch(binary, None, scenario_home, seven, None, config)
+    try:
+        if wait_frame("zipbox", process=process) is None:
+            return ["clipboard-context: no main window"]
+        if not wait_for_text("zipbox", ["a.txt", "b.txt", "dest/"]):
+            return ["clipboard-context: the fixture is not listed"]
+        time.sleep(0.5)
+        # Left rows: "..", a.txt, b.txt.  Copy a.txt into the right
+        # panel's dest folder through the parameterized row action.
+        pointer_click(300, 270)
+        activate(process, "clip-copy")
+        if not wait_label("zipbox", "Copied 1 item(s) to the clipboard."):
+            errors.append("clipboard-context: copy did not reach the clipboard")
+        # Clicking the folder row in the right panel makes that panel
+        # active; the row's Paste action names that folder as target.
+        pointer_click(900, 270)
+        activate(process, "clip-paste-into", "dest")
+        if not wait_file_text(dest / "a.txt", "new-a"):
+            errors.append("clipboard-context: copy did not land in dest")
+        if not wait_file_text(left / "a.txt", "new-a"):
+            errors.append("clipboard-context: copy removed the source")
+
+        pointer_click(300, 288)
+        activate(process, "clip-cut")
+        if not wait_label("zipbox", "Cut 1 item(s) to the clipboard."):
+            errors.append("clipboard-context: cut did not reach the clipboard")
+        pointer_click(900, 270)
+        activate(process, "clip-paste-into", "dest")
+        if not wait_file_text(dest / "b.txt", "new-b"):
+            errors.append("clipboard-context: cut did not land in dest")
+        if not wait_file_missing(left / "b.txt"):
+            errors.append("clipboard-context: cut left the source behind")
     finally:
         stop(process, log)
     return errors
@@ -1233,6 +1414,8 @@ def main() -> int:
         for name, run in [
             ("password", password_case),
             ("volume", volume_case),
+            ("hierarchy", hierarchy_case),
+            ("clipboard-context", clipboard_context_case),
             ("cut", cut_case),
             ("queue", queue_case),
             ("conflict", lambda b, h, s: conflict_case(b, h.parent, s)),
@@ -1263,9 +1446,10 @@ def main() -> int:
             print(f"  - {error}", file=sys.stderr)
         return 1
     print(
-        "PASS: password, missing-volume, archive cut, task queue, "
-        "local conflicts, drag copy/move (Shift and right button), "
-        "clear recent archives, file manager menus and feedback"
+        "PASS: password, missing-volume, hierarchy, folder-row paste, "
+        "archive cut, task queue, local conflicts, drag copy/move "
+        "(Shift and right button), clear recent archives, file manager "
+        "menus and feedback"
     )
     return 0
 

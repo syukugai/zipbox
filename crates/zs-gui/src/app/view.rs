@@ -688,8 +688,7 @@ pub(super) fn fill_panel(
 
 pub(super) fn archive_entry_row(entry: ArchiveEntry, inner: &str) -> LocalEntry {
     // Inside a subfolder the row shows the name relative to it, while
-    // `path` stays the full entry path the engine uses.  The archive
-    // root keeps full paths, because the list is flat.
+    // `path` stays the full entry path the engine uses.
     let name = if inner.is_empty() {
         entry.path.clone()
     } else {
@@ -722,6 +721,86 @@ pub(super) fn archive_entry_row(entry: ArchiveEntry, inner: &str) -> LocalEntry 
         encrypted: entry.encrypted,
         comment: entry.comment.clone(),
     }
+}
+
+/// Adds the direct children of `inner` from one streaming chunk of an
+/// archive listing.  Nested paths are represented by a folder row, even
+/// when the archive stores no separate directory entry for it; `seen`
+/// maps the names already in `rows` to their index so later chunks merge
+/// into the same folder.  Returns how many rows were added.
+pub(super) fn add_archive_chunk(
+    rows: &mut Vec<LocalEntry>,
+    seen: &mut std::collections::HashMap<String, usize>,
+    entries: impl IntoIterator<Item = ArchiveEntry>,
+    inner: &str,
+    show_hidden: bool,
+) -> usize {
+    let before = rows.len();
+    let prefix = if inner.is_empty() {
+        String::new()
+    } else {
+        format!("{inner}/")
+    };
+    for entry in entries {
+        if entry.path.is_empty() || entry.path == inner {
+            continue;
+        }
+        let rest = if prefix.is_empty() {
+            entry.path.clone()
+        } else {
+            match entry.path.strip_prefix(&prefix) {
+                Some(rest) => rest.to_string(),
+                None => continue,
+            }
+        };
+        if rest.is_empty() {
+            continue;
+        }
+        let (child, nested) = match rest.split_once('/') {
+            Some((child, _)) => (child.to_string(), true),
+            None => (rest, false),
+        };
+        if child.is_empty()
+            || (!show_hidden && (child.starts_with('.') || jobs::hidden_path(&entry.path)))
+        {
+            continue;
+        }
+        if nested {
+            if !seen.contains_key(&child) {
+                let path = if inner.is_empty() {
+                    child.clone()
+                } else {
+                    format!("{inner}/{child}")
+                };
+                let index = rows.len();
+                seen.insert(child.clone(), index);
+                rows.push(LocalEntry {
+                    name: child,
+                    path: PathBuf::from(path),
+                    size: 0,
+                    is_dir: true,
+                    is_parent: false,
+                    kind: t("Folder"),
+                    modified_raw: 0,
+                    method: String::new(),
+                    crc: String::new(),
+                    encrypted: false,
+                    comment: String::new(),
+                });
+            }
+        } else {
+            let row = archive_entry_row(entry, inner);
+            if let Some(&index) = seen.get(&row.name) {
+                rows[index] = row;
+            } else {
+                let name = row.name.clone();
+                let index = rows.len();
+                seen.insert(name, index);
+                rows.push(row);
+            }
+        }
+    }
+    rows.len() - before
 }
 
 pub(super) fn is_archive_name(name: &str) -> bool {
@@ -1112,6 +1191,22 @@ pub(super) fn build(
         actions.push((*name, add_action(root, sender, name, *command, true)));
     }
 
+    // Context-menu Paste into the folder row under the pointer.  The row
+    // name is the action's string parameter; its enabled state follows
+    // the ordinary Paste command.
+    let paste_into_action = {
+        let action = gio::SimpleAction::new("clip-paste-into", Some(gtk4::glib::VariantTy::STRING));
+        let sender = sender.clone();
+        action.connect_activate(move |_, parameter| {
+            if let Some(name) = parameter.and_then(|value| value.get::<String>()) {
+                sender.input(Msg::ClipPaste { into: Some(name) });
+            }
+        });
+        action.set_enabled(false);
+        root.add_action(&action);
+        action
+    };
+
     // ---- bookmark keys -------------------------------------------------
     // Alt+0..9 opens a Favorites slot, Alt+Shift+0..9 sets one.  These
     // are matched on the physical key: a shortcut matches the symbol of
@@ -1450,6 +1545,7 @@ pub(super) fn build(
         toolbar,
         toolbar_buttons,
         actions,
+        paste_into_action,
         recent: bars.recent,
         recent_section: bars.recent_section,
         recent_rendered: String::new(),
@@ -1835,95 +1931,57 @@ pub(super) fn build_panel(
         });
     }
     {
-        // Double click opens a row.  The row is remembered as the
-        // selection changes: the second press of a double click clears the
-        // selection before the click is delivered.
-        let current = std::rc::Rc::new(std::cell::RefCell::new(None::<(String, bool)>));
-        {
-            let current = current.clone();
-            let sender = sender.clone();
-            selection.connect_selection_changed(move |selection, _, _| {
-                let mut names = Vec::new();
-                // `current` remembers the row under the pointer for the
-                // double click (the parent entry included), while the
-                // model's focused row skips "..": Rename, Copy To and
-                // Move To must never reach the folder above.
-                let mut current_row: Option<(String, bool)> = None;
-                let mut focused: Option<(String, bool)> = None;
-                let bitset = selection.selection();
-                // `init_first` returns the iterator and its first value.
-                if let Some((mut iter, first)) = gtk4::BitsetIter::init_first(&bitset) {
-                    for position in std::iter::once(first).chain(iter.by_ref()) {
-                        if let Some(item) = selection.item(position).and_downcast::<FileItem>() {
-                            if !item.is_parent() {
-                                names.push(item.name());
-                            }
-                            if current_row.is_none() {
-                                current_row = Some((item.name(), item.is_dir()));
-                            }
-                            if focused.is_none() && !item.is_parent() {
-                                focused = Some((item.name(), item.is_dir()));
-                            }
+        // The selection drives the model's selected/focused names.  The
+        // model's focused row skips "..": Rename, Copy To and Move To
+        // must never reach the folder above.
+        let sender = sender.clone();
+        selection.connect_selection_changed(move |selection, _, _| {
+            let mut names = Vec::new();
+            let mut focused: Option<(String, bool)> = None;
+            let bitset = selection.selection();
+            // `init_first` returns the iterator and its first value.
+            if let Some((mut iter, first)) = gtk4::BitsetIter::init_first(&bitset) {
+                for position in std::iter::once(first).chain(iter.by_ref()) {
+                    if let Some(item) = selection.item(position).and_downcast::<FileItem>() {
+                        if !item.is_parent() {
+                            names.push(item.name());
+                        }
+                        if focused.is_none() && !item.is_parent() {
+                            focused = Some((item.name(), item.is_dir()));
                         }
                     }
                 }
-                *current.borrow_mut() = current_row;
-                sender.input(Msg::SelectionChanged(
-                    side,
-                    names,
-                    focused.map(|(name, _)| name),
-                ));
-            });
-        }
+            }
+            sender.input(Msg::SelectionChanged(
+                side,
+                names,
+                focused.map(|(name, _)| name),
+            ));
+        });
+    }
 
-        {
-            let sender = sender.clone();
-            let store = store.clone();
-            view.connect_activate(move |_, position| {
-                if let Some(item) = store.item(position).and_downcast::<FileItem>() {
-                    sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
-                }
-            });
-        }
-        {
-            // The icon views activate the same way the list does.
-            let sender = sender.clone();
-            let store = store.clone();
-            grid.connect_activate(move |_, position| {
-                if let Some(item) = store.item(position).and_downcast::<FileItem>() {
-                    sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
-                }
-            });
-        }
-
-        let last_click = std::rc::Rc::new(std::cell::RefCell::new(
-            Option::<(std::time::Instant, f64, f64)>::None,
-        ));
+    {
+        // The view's own activation is what GTK fires on a double click
+        // or Enter, and it gives the position of the row.  A second
+        // release-time gesture here would open the row once per event and
+        // can land on the first row of the folder the first one opened.
         let sender = sender.clone();
-        let click = gtk::GestureClick::new();
-        click.set_button(1);
-        click.connect_released(move |_, _presses, x, y| {
-            const DOUBLE_CLICK_MS: u128 = 500;
-            const DOUBLE_CLICK_DISTANCE: f64 = 6.0;
-
-            let now = std::time::Instant::now();
-            let mut previous = last_click.borrow_mut();
-            let is_double = previous
-                .as_ref()
-                .map(|(when, px, py)| {
-                    now.duration_since(*when).as_millis() < DOUBLE_CLICK_MS
-                        && (x - *px).hypot(y - *py) < DOUBLE_CLICK_DISTANCE
-                })
-                .unwrap_or(false);
-            *previous = Some((now, x, y));
-
-            if is_double {
-                if let Some((name, is_dir)) = current.borrow().clone() {
-                    sender.input(Msg::ActivateRow(side, name, is_dir));
-                }
+        let store = store.clone();
+        view.connect_activate(move |_, position| {
+            if let Some(item) = store.item(position).and_downcast::<FileItem>() {
+                sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
             }
         });
-        view.add_controller(click);
+    }
+    {
+        // The icon views activate the same way the list does.
+        let sender = sender.clone();
+        let store = store.clone();
+        grid.connect_activate(move |_, position| {
+            if let Some(item) = store.item(position).and_downcast::<FileItem>() {
+                sender.input(Msg::ActivateRow(side, item.name(), item.is_dir()));
+            }
+        });
     }
     {
         // List keys.  They live on the list rather than in the application
@@ -2094,12 +2152,18 @@ pub(super) fn build_panel(
     // popover parented to the GtkStack trips GTK's disposal into an
     // endless walk of the children - closing the window left the
     // process spinning at full CPU instead of exiting.
-    let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu(None, true)));
+    let context = gtk::PopoverMenu::from_model(Some(&menu::context_menu(
+        None,
+        true,
+        menu::ContextTarget::Background,
+        None,
+    )));
     context.set_parent(&container);
     {
         let sender = sender.clone();
         let hit = hit.clone();
         let selection = selection.clone();
+        let origin = drag_origin.clone();
         // A weak handle on purpose: the closure of a controller must
         // not hold the popover strongly - the window disposal then
         // walks in circles and the process spins after the close
@@ -2107,6 +2171,17 @@ pub(super) fn build_panel(
         let context = context.downgrade();
         let for_rect = stack.clone();
         let for_parent = container.clone();
+        // Clear the remembered row before the row cells see the press:
+        // a right-click on blank space or the ".." row must not reuse
+        // the row of an earlier drag or menu.
+        {
+            let hit = hit.clone();
+            let clear = gtk::GestureClick::new();
+            clear.set_button(3);
+            clear.set_propagation_phase(gtk4::PropagationPhase::Capture);
+            clear.connect_pressed(move |_, _, _, _| hit.set(None));
+            stack.add_controller(clear);
+        }
         let right = gtk::GestureClick::new();
         right.set_button(3);
         // Open on release: a right drag claims the sequence first and
@@ -2118,25 +2193,53 @@ pub(super) fn build_panel(
             sender.input(Msg::SetActive(side));
             // The quick verbs carry the name of the row the press landed
             // on, so they read like the shell extension's entries.
+            let clicked = hit.get();
+            hit.set(None);
             let mut name = None;
-            if let Some(position) = hit.get() {
-                hit.set(None);
+            let mut target = menu::ContextTarget::Background;
+            if let Some(position) = clicked {
                 if let Some(item) = selection.item(position).and_downcast::<FileItem>() {
-                    if !item.is_parent() {
+                    if item.is_parent() {
+                        // ".." is navigation, not an entry: act like the
+                        // blank area and clear the selection.
+                        selection.unselect_all();
+                    } else {
                         name = Some(item.name());
+                        target = if item.is_dir() {
+                            menu::ContextTarget::Folder
+                        } else {
+                            menu::ContextTarget::File
+                        };
+                        if !selection.is_selected(position) {
+                            // A right-click on a row outside the selection
+                            // acts on that row alone.
+                            selection.unselect_all();
+                            selection.select_item(position, false);
+                        }
                     }
-                }
-                if !selection.is_selected(position) {
-                    // A right-click on a row outside the selection acts
-                    // on that row alone.
+                } else {
                     selection.unselect_all();
-                    selection.select_item(position, false);
                 }
+            } else {
+                // Blank space: nothing stays selected, so Copy/Cut never
+                // act on a row from before, and Paste goes to this panel.
+                selection.unselect_all();
             }
             // The quick verbs name a single row; with several selected
             // they act on all of them, so they keep the generic labels.
             let single = selection.selection().size() == 1;
-            context.set_menu_model(Some(&menu::context_menu(name.as_deref(), single)));
+            // A local folder row is the destination of Paste; inside an
+            // archive the open archive stays the destination.
+            let paste_into = match target {
+                menu::ContextTarget::Folder if origin.borrow().is_none() => name.clone(),
+                _ => None,
+            };
+            context.set_menu_model(Some(&menu::context_menu(
+                name.as_deref(),
+                single,
+                target,
+                paste_into.as_deref(),
+            )));
             // The popover hangs on the panel box; the press point is in
             // the list below it.
             let (x, y) = for_rect
@@ -2353,7 +2456,92 @@ mod tests {
         assert_eq!(row.name, "manual.txt");
         assert_eq!(row.path, PathBuf::from("docs/manual.txt"));
 
-        let root = archive_entry_row(entry, "");
-        assert_eq!(root.name, "docs/manual.txt");
+        let manual = ArchiveEntry {
+            path: "manual.txt".to_string(),
+            size: 3,
+            ..ArchiveEntry::default()
+        };
+        let root = archive_entry_row(manual, "");
+        assert_eq!(root.name, "manual.txt");
+        assert_eq!(root.path, PathBuf::from("manual.txt"));
+    }
+
+    #[test]
+    fn archive_rows_show_only_the_current_level() {
+        let entries = vec![
+            ArchiveEntry {
+                path: "a.txt".to_string(),
+                size: 1,
+                ..ArchiveEntry::default()
+            },
+            ArchiveEntry {
+                path: "docs".to_string(),
+                is_dir: true,
+                ..ArchiveEntry::default()
+            },
+            ArchiveEntry {
+                path: "docs/manual.txt".to_string(),
+                size: 2,
+                ..ArchiveEntry::default()
+            },
+            ArchiveEntry {
+                path: "empty/deep/file.txt".to_string(),
+                size: 3,
+                ..ArchiveEntry::default()
+            },
+        ];
+        let mut rows = Vec::new();
+        let mut seen = std::collections::HashMap::new();
+        add_archive_chunk(&mut rows, &mut seen, entries.clone(), "", false);
+        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, ["a.txt", "docs", "empty"]);
+        assert!(rows.iter().find(|row| row.name == "docs").unwrap().is_dir);
+        assert_eq!(
+            rows.iter().find(|row| row.name == "empty").unwrap().path,
+            PathBuf::from("empty")
+        );
+
+        // Inside docs only its direct child is shown, with the full
+        // entry path kept for the engine.
+        let mut inner_rows = Vec::new();
+        let mut inner_seen = std::collections::HashMap::new();
+        add_archive_chunk(&mut inner_rows, &mut inner_seen, entries, "docs", false);
+        assert_eq!(inner_rows.len(), 1);
+        assert_eq!(inner_rows[0].name, "manual.txt");
+        assert_eq!(inner_rows[0].path, PathBuf::from("docs/manual.txt"));
+    }
+
+    #[test]
+    fn archive_folders_merge_with_explicit_directory_entries() {
+        let mut rows = Vec::new();
+        let mut seen = std::collections::HashMap::new();
+        add_archive_chunk(
+            &mut rows,
+            &mut seen,
+            vec![ArchiveEntry {
+                path: "docs/manual.txt".to_string(),
+                size: 2,
+                ..ArchiveEntry::default()
+            }],
+            "",
+            false,
+        );
+        add_archive_chunk(
+            &mut rows,
+            &mut seen,
+            vec![ArchiveEntry {
+                path: "docs".to_string(),
+                name: "docs".to_string(),
+                is_dir: true,
+                comment: "explicit".to_string(),
+                ..ArchiveEntry::default()
+            }],
+            "",
+            false,
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "docs");
+        assert!(rows[0].is_dir);
+        assert_eq!(rows[0].comment, "explicit");
     }
 }

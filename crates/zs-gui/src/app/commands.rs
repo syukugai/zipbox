@@ -582,7 +582,7 @@ impl Component for AppModel {
                 Command::Comment => sender.input(Msg::ShowComment),
                 Command::ClipCopy => sender.input(Msg::ClipCopy { cut: false }),
                 Command::ClipCut => sender.input(Msg::ClipCopy { cut: true }),
-                Command::ClipPaste => sender.input(Msg::ClipPaste),
+                Command::ClipPaste => sender.input(Msg::ClipPaste { into: None }),
                 Command::OpenInside => {
                     let panel = self.active();
                     if panel.is_archive() {
@@ -956,7 +956,7 @@ impl Component for AppModel {
                     .unwrap_or_else(|| panel.folder.join("extracted"));
 
                 let mut request = ExtractRequest::new(&archive, &target);
-                request.items = panel.selected.clone();
+                request.items = panel.archive_entry_paths(&panel.selected);
                 request.password = panel.password.clone();
                 request.overwrite = OverwriteMode::AutoRenameExisting;
                 request.work_dir = self.work_dir_path();
@@ -975,7 +975,10 @@ impl Component for AppModel {
                 // Inside an open archive the selection says which entries
                 // to unpack; in a folder the selection names the archives.
                 let (archives, items) = match &panel.archive {
-                    Some(archive) => (vec![archive.clone()], panel.selected.clone()),
+                    Some(archive) => (
+                        vec![archive.clone()],
+                        panel.archive_entry_paths(&panel.selected),
+                    ),
                     None => (
                         panel
                             .selected
@@ -1324,7 +1327,11 @@ impl Component for AppModel {
                         return;
                     }
                     let archive = panel.archive.clone();
-                    let items = panel.selected.clone();
+                    let items = panel.archive_entry_paths(&panel.selected);
+                    if items.is_empty() {
+                        self.set_status(t("Select something to delete"));
+                        return;
+                    }
                     let folder = panel.folder.clone();
                     let password = panel.password.clone();
                     let count = items.len().to_string();
@@ -1443,8 +1450,9 @@ impl Component for AppModel {
                             self.set_status(t("7-Zip engine not found"));
                             return;
                         };
-                        // The rows are full paths inside the archive; the
-                        // new name replaces the last component.
+                        let old = panel.archive_entry_path(&old).unwrap_or(old);
+                        // The new name replaces the last component of the
+                        // full entry path inside the archive.
                         let new_item = match old.rfind('/') {
                             Some(index) => {
                                 format!(
@@ -1585,7 +1593,7 @@ impl Component for AppModel {
                 });
             }
 
-            Msg::ClipPaste => {
+            Msg::ClipPaste { into } => {
                 let Some((items, cut)) = self.clipboard.clone() else {
                     return;
                 };
@@ -1593,6 +1601,24 @@ impl Component for AppModel {
                     return;
                 }
                 let side = self.active;
+                if self.panel(side).is_nested() {
+                    self.set_status(t("Nested archives are read-only"));
+                    return;
+                }
+                // A context-menu Paste names the local folder row under
+                // the pointer; everything else targets the panel's folder
+                // or open archive.
+                let destination = match into.as_deref() {
+                    Some(name) if !self.panel(side).is_archive() => {
+                        let candidate = self.panel(side).folder.join(name);
+                        if !candidate.is_dir() {
+                            return;
+                        }
+                        Some(candidate)
+                    }
+                    Some(_) => return,
+                    None => None,
+                };
                 if cut {
                     let panel = self.panel(side);
                     if panel.is_archive() {
@@ -1670,8 +1696,8 @@ impl Component for AppModel {
                         ));
                         return;
                     }
-                    let folder = panel.folder.clone();
-                    let mut changed = vec![folder.clone()];
+                    let folder = destination.unwrap_or_else(|| panel.folder.clone());
+                    let mut changed = vec![panel.folder.clone(), folder.clone()];
                     for file in &files {
                         if let Some(parent) = file.parent() {
                             changed.push(parent.to_path_buf());
@@ -1697,10 +1723,12 @@ impl Component for AppModel {
                 }
                 // Paste without cut is the drop path: it already handles
                 // folders, archives, extraction and the nested refusal.
+                // A folder row becomes the drop target, blank space joins
+                // the folder the panel shows.
                 sender.input(Msg::Dropped {
                     side,
                     items,
-                    onto: None,
+                    onto: into.map(DropOnto::Folder),
                     mode: DropMode::Copy,
                 });
             }
@@ -1818,6 +1846,9 @@ impl Component for AppModel {
                             self.set_status(t("7-Zip engine not found"));
                             return;
                         };
+                        let Some(entry) = panel.archive_entry_path(&name) else {
+                            return;
+                        };
                         let password = panel.password.clone();
                         let work_dir = self.work_dir_path();
                         self.cancel =
@@ -1838,7 +1869,7 @@ impl Component for AppModel {
                                 };
                                 let request = zs_engine::ExtractRequest {
                                     archive,
-                                    items: vec![name.clone()],
+                                    items: vec![entry.clone()],
                                     output_dir: temp.clone(),
                                     overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
                                     restore_paths: true,
@@ -1853,7 +1884,7 @@ impl Component for AppModel {
                                         extract: false,
                                     };
                                 }
-                                let path = temp.join(&name);
+                                let path = temp.join(&entry);
                                 match std::fs::read(&path) {
                                     Ok(bytes) => JobResult::Viewed {
                                         title: name,
@@ -2297,17 +2328,24 @@ impl Component for AppModel {
                 };
 
                 // 7-Zip stores a folder as an empty directory entry.
+                // Inside a subfolder of the archive the entry carries
+                // that folder's path too.
+                let target = if panel.inner.is_empty() {
+                    name
+                } else {
+                    format!("{}/{}", panel.inner, name)
+                };
                 let staging =
                     std::env::temp_dir().join(format!("zipbox-{}-folder", std::process::id()));
                 let _ = std::fs::remove_dir_all(&staging);
-                if std::fs::create_dir_all(staging.join(&name)).is_err() {
+                if std::fs::create_dir_all(staging.join(&target)).is_err() {
                     self.set_status(t("Cannot create a temporary folder"));
                     return;
                 }
 
                 let mut request = CompressRequest::new(&archive);
                 request.append = true;
-                request.items = vec![name];
+                request.items = vec![target];
                 request.working_dir = Some(staging);
                 request.level = 0;
                 request.password = panel.password.clone();

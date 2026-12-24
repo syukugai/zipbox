@@ -330,7 +330,7 @@ fn walk_flat(
 /// lower-cased keys are built once per row: comparing two lower-cased
 /// strings per step allocates twice per comparison, which keeps a big
 /// flat view sorting for minutes.
-fn sort_entries(entries: &mut Vec<LocalEntry>) {
+pub(crate) fn sort_entries(entries: &mut Vec<LocalEntry>) {
     let mut keyed: Vec<(bool, String, LocalEntry)> = std::mem::take(entries)
         .into_iter()
         .map(|entry| {

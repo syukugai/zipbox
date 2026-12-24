@@ -570,6 +570,14 @@ fn item(label: &str, action: &str) -> gio::MenuItem {
     entry
 }
 
+/// A menu entry whose action takes a parameter, such as Paste into the
+/// folder row under the pointer.
+fn item_with_target(label: &str, action: &str, target: &str) -> gio::MenuItem {
+    let entry = item(label, action);
+    entry.set_attribute_value("target", Some(&target.to_variant()));
+    entry
+}
+
 /// A menu entry with a key of its own to show: the Favorites slots are
 /// matched on the physical key, so the text comes from the slot number.
 fn keyed(label: &str, action: &str, key: &str) -> gio::MenuItem {
@@ -600,11 +608,27 @@ fn section(menu: &gio::Menu, entries: &[gio::MenuItem]) {
     menu.append_section(None, &group);
 }
 
+/// What a right-click in the file list landed on.  The blank area and
+/// the ".." row both count as the folder background: they clear the
+/// selection and offer only folder-level commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContextTarget {
+    Background,
+    File,
+    Folder,
+}
+
 /// The menu that button 3 pops over the file lists: what the menus do
 /// with the selection, at the pointer.  `name` is the row the press
 /// landed on; the quick verbs carry its name the way the Windows shell
-/// extension does.
-pub fn context_menu(name: Option<&str>, single: bool) -> gio::Menu {
+/// extension does.  `paste_into` names the local folder row the menu
+/// should paste into, when the press landed on a folder.
+pub fn context_menu(
+    name: Option<&str>,
+    single: bool,
+    target: ContextTarget,
+    paste_into: Option<&str>,
+) -> gio::Menu {
     let menu = gio::Menu::new();
     // The quick verbs name the row the press landed on.  With several
     // rows selected they act on the whole selection, so the generic
@@ -655,6 +679,29 @@ pub fn context_menu(name: Option<&str>, single: bool) -> gio::Menu {
             item(&t("Edit"), "edit"),
         ],
     );
+    // Copy and Cut need a row; Paste needs a folder target: the clicked
+    // folder row, or the folder shown by the panel for blank space.
+    let mut clipboard = Vec::new();
+    if target != ContextTarget::Background {
+        clipboard.push(item(&t("Cut"), "clip-cut"));
+        clipboard.push(item(&t("Copy"), "clip-copy"));
+    }
+    match target {
+        ContextTarget::Background => {
+            clipboard.push(item(&t("Paste"), "clip-paste"));
+        }
+        ContextTarget::Folder => {
+            if let Some(folder) = paste_into {
+                clipboard.push(item_with_target(&t("Paste"), "clip-paste-into", folder));
+            } else {
+                clipboard.push(item(&t("Paste"), "clip-paste"));
+            }
+        }
+        ContextTarget::File => {}
+    }
+    if !clipboard.is_empty() {
+        section(&menu, &clipboard);
+    }
     section(
         &menu,
         &[
@@ -1128,6 +1175,74 @@ mod tests {
             .and_then(|value| value.get::<String>())
             .unwrap();
         assert_eq!(hidden, "action-disabled");
+    }
+
+    fn context_actions(
+        model: &impl IsA<gio::MenuModel>,
+        actions: &mut Vec<(String, Option<String>)>,
+    ) {
+        let model = model.as_ref();
+        for index in 0..model.n_items() {
+            if let Some(link) = model.item_link(index, "section") {
+                context_actions(&link, actions);
+                continue;
+            }
+            if let Some(link) = model.item_link(index, "submenu") {
+                context_actions(&link, actions);
+                continue;
+            }
+            let Some(action) = model
+                .item_attribute_value(index, "action", None)
+                .and_then(|value| value.get::<String>())
+            else {
+                continue;
+            };
+            let target = model
+                .item_attribute_value(index, "target", None)
+                .and_then(|value| value.get::<String>());
+            actions.push((action, target));
+        }
+    }
+
+    #[test]
+    fn context_menu_clipboard_follows_the_clicked_kind() {
+        let mut file = Vec::new();
+        context_actions(
+            &context_menu(Some("a.txt"), true, ContextTarget::File, None),
+            &mut file,
+        );
+        let names: Vec<&str> = file.iter().map(|(action, _)| action.as_str()).collect();
+        assert!(names.contains(&"win.clip-cut"), "{names:?}");
+        assert!(names.contains(&"win.clip-copy"), "{names:?}");
+        assert!(
+            !names.iter().any(|name| name.contains("paste")),
+            "{names:?}"
+        );
+
+        let mut folder = Vec::new();
+        context_actions(
+            &context_menu(Some("docs"), true, ContextTarget::Folder, Some("docs")),
+            &mut folder,
+        );
+        let paste = folder
+            .iter()
+            .find(|(action, _)| action == "win.clip-paste-into")
+            .expect("folder menu has no paste-into entry");
+        assert_eq!(paste.1.as_deref(), Some("docs"));
+        assert!(folder.iter().any(|(action, _)| action == "win.clip-cut"));
+
+        let mut background = Vec::new();
+        context_actions(
+            &context_menu(None, false, ContextTarget::Background, None),
+            &mut background,
+        );
+        let names: Vec<&str> = background
+            .iter()
+            .map(|(action, _)| action.as_str())
+            .collect();
+        assert!(names.contains(&"win.clip-paste"), "{names:?}");
+        assert!(!names.contains(&"win.clip-cut"), "{names:?}");
+        assert!(!names.contains(&"win.clip-copy"), "{names:?}");
     }
 
     #[test]

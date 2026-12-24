@@ -28,7 +28,7 @@ mod view;
 use commands::open_editor;
 
 pub(crate) use view::relaunch;
-use view::{archive_entry_row, is_archive_name, show_password_dialog};
+use view::{add_archive_chunk, is_archive_name, show_password_dialog};
 
 /// The selection commands of the Edit menu.  They run against the list
 /// store of the active panel in `update_view`, which is the one place
@@ -309,6 +309,10 @@ struct Panel {
     selected: Vec<String>,
     focused: Option<String>,
     rows: Vec<LocalEntry>,
+    /// Direct-child names already added from the streaming archive
+    /// listing, with their row index, so a folder synthesized by a
+    /// nested path merges with the archive's own directory entry.
+    archive_seen: std::collections::HashMap<String, usize>,
     /// Bumped whenever `rows` is replaced, so the view can tell whether
     /// it has to rebuild its store: rebuilding moves the cursor back to
     /// the first row.
@@ -344,6 +348,22 @@ impl Panel {
     /// True when the archive was opened from inside another archive.
     fn is_nested(&self) -> bool {
         !self.nested.is_empty()
+    }
+
+    /// The full entry path inside the archive of the row with this name.
+    fn archive_entry_path(&self, name: &str) -> Option<String> {
+        self.rows
+            .iter()
+            .find(|row| row.name == name)
+            .map(|row| row.path.display().to_string())
+    }
+
+    /// The full entry paths of the selected rows, for the engine.
+    fn archive_entry_paths(&self, names: &[String]) -> Vec<String> {
+        names
+            .iter()
+            .filter_map(|name| self.archive_entry_path(name))
+            .collect()
     }
 
     fn path_text(&self) -> String {
@@ -499,8 +519,11 @@ pub enum Msg {
     ClipCopy {
         cut: bool,
     },
-    /// Edit ▸ Paste.
-    ClipPaste,
+    /// Edit ▸ Paste: into the panel's folder, or into the named folder
+    /// row from the context menu.
+    ClipPaste {
+        into: Option<String>,
+    },
     /// File ▸ Comment: show the comment of the focused archive entry.
     ShowComment,
     /// Pause or resume the running engine process.
@@ -642,6 +665,9 @@ pub struct AppWidgets {
     toolbar: gtk::Box,
     toolbar_buttons: Vec<ToolbarButton>,
     actions: Vec<(&'static str, gio::SimpleAction)>,
+    /// Context-menu Paste into the folder row under the pointer: the
+    /// action takes the row name as its string parameter.
+    paste_into_action: gio::SimpleAction,
     /// The Favorites slot section and the paths it was last filled with.
     favorites: gio::Menu,
     favorites_rendered: String,
@@ -841,6 +867,7 @@ impl AppModel {
             {
                 let panel = self.panel_mut(side);
                 panel.rows.clear();
+                panel.archive_seen.clear();
                 panel.version += 1;
                 panel.appended.set(0);
             }
@@ -1283,13 +1310,16 @@ impl AppModel {
                     self.set_status(t("7-Zip engine not found"));
                     return;
                 };
+                // The row names are relative to the folder on screen;
+                // the engine wants full entry paths inside the archive.
+                let items = panel.archive_entry_paths(&names);
                 let password = panel.password.clone();
                 let work_dir = self.work_dir_path();
                 let delete_work_dir = work_dir.clone();
                 self.cancel = Some(jobs::spawn(notifier(sender), move |progress, cancel| {
                     let request = zs_engine::ExtractRequest {
                         archive: archive.clone(),
-                        items: names.clone(),
+                        items: items.clone(),
                         output_dir: target.clone(),
                         overwrite: zs_engine::OverwriteMode::AutoRenameExtracting,
                         restore_paths: true,
@@ -1311,7 +1341,7 @@ impl AppModel {
                         changed.extend(crate::jobs::archive_changed(&archive));
                         let request = zs_engine::SimpleRequest {
                             archive,
-                            items: names.clone(),
+                            items: items.clone(),
                             password,
                             work_dir: delete_work_dir,
                             ..Default::default()
@@ -1327,7 +1357,7 @@ impl AppModel {
                     JobResult::Done {
                         message: tr_format(
                             "Extracted %1 item(s) to %2",
-                            &[&names.len().to_string(), &target.display().to_string()],
+                            &[&items.len().to_string(), &target.display().to_string()],
                         ),
                         changed,
                     }
@@ -1478,7 +1508,10 @@ impl AppModel {
         rows.push((t("Name"), name.clone()));
         match panel.archive.clone() {
             Some(archive) => {
-                rows.push((t("Path"), format!("{}/{}", archive.display(), name)));
+                let entry = panel
+                    .archive_entry_path(&name)
+                    .unwrap_or_else(|| name.clone());
+                rows.push((t("Path"), format!("{}/{}", archive.display(), entry)));
                 if let Some(row) = panel.rows.iter().find(|row| row.name == name) {
                     rows.push((t("Type"), row.kind.clone()));
                     rows.push((t("Size"), format_size(row.size)));
@@ -1638,19 +1671,19 @@ impl AppModel {
                 }
                 if panel.listed.as_deref() != Some(path.as_path()) {
                     panel.rows.clear();
+                    panel.archive_seen.clear();
                     panel.version += 1;
                     panel.listed = Some(path.clone());
                     panel.archive = Some(path.clone());
                 }
                 let inner = panel.inner.clone();
-                let new_rows: Vec<LocalEntry> = entries
-                    .into_iter()
-                    .filter(|entry| inner.is_empty() || entry.path != inner)
-                    .filter(|entry| show_hidden || !jobs::hidden_path(&entry.path))
-                    .map(|entry| archive_entry_row(entry, &inner))
-                    .collect();
-                let added = new_rows.len();
-                panel.rows.extend(new_rows);
+                let added = add_archive_chunk(
+                    &mut panel.rows,
+                    &mut panel.archive_seen,
+                    entries,
+                    &inner,
+                    show_hidden,
+                );
                 panel.appended.set(panel.appended.get() + added);
             }
 
@@ -1660,6 +1693,8 @@ impl AppModel {
                 panel.listing = None;
                 panel.listed = Some(path.clone());
                 panel.archive = Some(path.clone());
+                panel.archive_seen.clear();
+                jobs::sort_entries(&mut panel.rows);
                 panel.version += 1;
                 panel.appended.set(0);
                 select_after_listing(panel, same, None);
@@ -2248,6 +2283,9 @@ fn update_actions(model: &AppModel, widgets: &AppWidgets) {
             action.set_state(&state);
         }
     }
+    widgets
+        .paste_into_action
+        .set_enabled(model.command_enabled(Command::ClipPaste));
 }
 
 impl AppModel {
