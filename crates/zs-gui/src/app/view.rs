@@ -6,18 +6,58 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// Windows Explorer asks Copy here / Move here after such a drop.
 static RIGHT_DRAG: AtomicBool = AtomicBool::new(false);
 
+/// Whether a menu action ran while the context menu was open, and whether
+/// Escape closed it.  The popover consumes outside pointer presses and
+/// reports them as `closed`; these flags tell a real outside press from a
+/// chosen item or Escape.
+static CONTEXT_MENU_ACTION: AtomicBool = AtomicBool::new(false);
+static CONTEXT_MENU_ESCAPED: AtomicBool = AtomicBool::new(false);
+
 // ---------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------
 
 /// One cell of the icon views: the icon with the name under it when the
 /// buttons are large, beside it when they are small.
+/// The model row position of the first cell widget in `widget`'s parent
+/// chain, if any.  `wire_row` stores a weak handle to the cell's list
+/// item on the cell widget so a pick after a popover closes can find the
+/// row under the pointer.
+fn row_position_at(widget: &gtk::Widget) -> Option<u32> {
+    let mut current = Some(widget.clone());
+    while let Some(widget) = current {
+        // SAFETY: only `wire_row` stores this key, always with the same
+        // `glib::WeakRef<gtk::ListItem>` type, and the pointer stays
+        // valid while the widget does.
+        if let Some(value) =
+            unsafe { widget.data::<gtk4::glib::WeakRef<gtk::ListItem>>("zipbox-row") }
+        {
+            let weak = unsafe { value.as_ref() };
+            if let Some(item) = weak.upgrade() {
+                let position = item.position();
+                if position != u32::MAX {
+                    return Some(position);
+                }
+            }
+        }
+        current = widget.parent();
+    }
+    None
+}
+
 /// The right-click menu and the drag of one row.  `target` is the cell
 /// widget of the row: the child inside hugs its words, the cell covers
 /// the column, and a press beside the words must grab the row too - so
 /// the row under the pointer is dragged even before the list has
 /// selected it.
 pub(super) fn wire_row(item: &gtk::ListItem, target: &gtk::Widget, drag: &RowDrag) {
+    // Remember the row behind this cell for click-through after a
+    // context menu closes.
+    // SAFETY: the key is private to this module and always holds the
+    // same weak list-item type.
+    unsafe {
+        target.set_data("zipbox-row", item.downgrade());
+    }
     // Remember the row under the pointer and select it as soon as the
     // right button goes down, like the file managers do.  The menu itself
     // opens on release, after the row is already selected.
@@ -1162,6 +1202,7 @@ pub(super) fn add_action(
 
     let sender = sender.clone();
     action.connect_activate(move |_action, _parameter| {
+        CONTEXT_MENU_ACTION.store(true, Ordering::SeqCst);
         // The model owns the state: a check command flips what the model
         // holds and `update_view` copies the result back onto the action,
         // so the menu check mark, the panel and the key twin all follow
@@ -1220,6 +1261,7 @@ pub(super) fn build(
         let action = gio::SimpleAction::new("clip-paste-into", Some(gtk4::glib::VariantTy::STRING));
         let sender = sender.clone();
         action.connect_activate(move |_, parameter| {
+            CONTEXT_MENU_ACTION.store(true, Ordering::SeqCst);
             if let Some(name) = parameter.and_then(|value| value.get::<String>()) {
                 sender.input(Msg::ClipPaste { into: Some(name) });
             }
@@ -2199,6 +2241,118 @@ pub(super) fn build_panel(
     )));
     context.set_parent(&container);
     {
+        // Escape is handled by the popover itself; note it so `closed`
+        // below does not mistake it for an outside click.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape {
+                CONTEXT_MENU_ESCAPED.store(true, Ordering::SeqCst);
+            }
+            gtk4::glib::Propagation::Proceed
+        });
+        context.add_controller(keys);
+    }
+    {
+        // An outside click closes the popover and is consumed by it.  After
+        // it closes, pick the row under the pointer and apply that click to
+        // the selection, so one click on another file both dismisses the
+        // menu and selects it while clearing the old selection.
+        let stack = stack.clone();
+        let selection = selection.clone();
+        let view = view.downgrade();
+        context.connect_closed(move |_| {
+            let action = CONTEXT_MENU_ACTION.swap(false, Ordering::SeqCst);
+            let escaped = CONTEXT_MENU_ESCAPED.swap(false, Ordering::SeqCst);
+            if action || escaped {
+                return;
+            }
+            let Some(display) = gtk4::gdk::Display::default() else {
+                return;
+            };
+            let Some(pointer) = display.default_seat().and_then(|seat| seat.pointer()) else {
+                return;
+            };
+            let (surface, x, y) = pointer.surface_at_position();
+            let Some(surface) = surface else {
+                return;
+            };
+            let Some(root) = stack
+                .root()
+                .and_then(|root| root.downcast::<gtk::Window>().ok())
+            else {
+                return;
+            };
+            let Some(main_surface) = root.surface() else {
+                return;
+            };
+            if surface != main_surface {
+                return;
+            }
+            let modifiers = pointer.modifier_state();
+            let Some(point) =
+                root.compute_point(&stack, &gtk4::graphene::Point::new(x as f32, y as f32))
+            else {
+                return;
+            };
+            let (pick_x, pick_y) = (point.x() as f64, point.y() as f64);
+            let stack_for_idle = stack.clone();
+            let selection_for_idle = selection.clone();
+            let view_for_idle = view.clone();
+            gtk4::glib::idle_add_local_once(move || {
+                let stack = stack_for_idle;
+                let selection = selection_for_idle;
+                let view = view_for_idle;
+                let Some(picked) = stack.pick(pick_x, pick_y, gtk::PickFlags::DEFAULT) else {
+                    return;
+                };
+                if let Some(view) = view.upgrade() {
+                    if view.is_mapped() {
+                        view.grab_focus();
+                    }
+                }
+                let control = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
+                let shift = modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+                let Some(position) = row_position_at(&picked) else {
+                    if !control && !shift {
+                        selection.unselect_all();
+                    }
+                    return;
+                };
+                let Some(entry) = selection.item(position).and_downcast::<FileItem>() else {
+                    return;
+                };
+                if entry.is_parent() {
+                    if !control && !shift {
+                        selection.unselect_all();
+                    }
+                    return;
+                }
+                if control {
+                    if selection.is_selected(position) {
+                        selection.unselect_item(position);
+                    } else {
+                        selection.select_item(position, false);
+                    }
+                } else if shift {
+                    let mut selected = Vec::new();
+                    let bitset = selection.selection();
+                    if let Some((mut iter, first)) = gtk4::BitsetIter::init_first(&bitset) {
+                        selected.push(first);
+                        selected.extend(iter.by_ref());
+                    }
+                    let anchor = selected.first().copied().unwrap_or(position);
+                    for position in anchor.min(position)..=anchor.max(position) {
+                        selection.select_item(position, false);
+                    }
+                } else {
+                    selection.unselect_all();
+                    selection.select_item(position, false);
+                }
+            });
+        });
+    }
+    {
         let sender = sender.clone();
         let hit = hit.clone();
         let selection = selection.clone();
@@ -2291,6 +2445,8 @@ pub(super) fn build_panel(
                 .map(|point| (point.x() as i32, point.y() as i32))
                 .unwrap_or((x as i32, y as i32));
             context.set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x, y, 0, 0)));
+            CONTEXT_MENU_ACTION.store(false, Ordering::SeqCst);
+            CONTEXT_MENU_ESCAPED.store(false, Ordering::SeqCst);
             context.popup();
         });
         stack.add_controller(right);

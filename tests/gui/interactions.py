@@ -424,6 +424,47 @@ def press_escape() -> None:
         x11.XCloseDisplay(display)
 
 
+def click_with_modifier(x: int, y: int, modifier: str) -> None:
+    """Left click while holding Ctrl or Shift through XTest."""
+    import ctypes
+    import ctypes.util
+
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11"))
+    xtst = ctypes.CDLL(ctypes.util.find_library("Xtst"))
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XStringToKeysym.restype = ctypes.c_ulong
+    x11.XStringToKeysym.argtypes = [ctypes.c_char_p]
+    x11.XKeysymToKeycode.restype = ctypes.c_uint
+    x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x11.XFlush.argtypes = [ctypes.c_void_p]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xtst.XTestFakeKeyEvent.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.c_int,
+        ctypes.c_ulong,
+    ]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("cannot open the X display for a click")
+    names = {"ctrl": b"Control_L", "shift": b"Shift_L"}
+    keysym = x11.XStringToKeysym(names[modifier])
+    keycode = x11.XKeysymToKeycode(display, keysym)
+    try:
+        if keycode:
+            xtst.XTestFakeKeyEvent(display, keycode, 1, 0)
+            x11.XFlush(display)
+            time.sleep(0.05)
+        pointer_click(x, y)
+        if keycode:
+            xtst.XTestFakeKeyEvent(display, keycode, 0, 0)
+            x11.XFlush(display)
+            time.sleep(0.1)
+    finally:
+        x11.XCloseDisplay(display)
+
+
 def drag(
     source: tuple[int, int],
     dest: tuple[int, int],
@@ -741,6 +782,106 @@ def hidden_toggle_case(binary: Path, home: Path, seven: str) -> list[str]:
             time.sleep(0.1)
         else:
             errors.append("hidden-toggle: left switch did not hide hidden files again")
+    finally:
+        stop(process, log)
+    return errors
+
+
+def selection_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """One click selects one row; Ctrl and Shift left clicks add rows."""
+    errors = []
+    work = home.parent / "selection"
+    left = work / "left"
+    right = work / "right"
+    scenario_home = work / "home"
+    left.mkdir(parents=True)
+    right.mkdir()
+    scenario_home.mkdir()
+    for name in ("a.txt", "b.txt", "c.txt"):
+        (left / name).write_text(name, encoding="utf-8")
+    config = (
+        "# zipbox settings\n"
+        f'left_folder = "{left}"\n'
+        f'right_folder = "{right}"\n'
+    )
+    process, log = launch(binary, None, scenario_home, seven, None, config)
+
+    def selected() -> set[str]:
+        frame = wait_frame("zipbox", process=process)
+        if frame is None:
+            return set()
+        chosen = set()
+        for row in find_nodes(frame, lambda node: node.get_role_name() == "table row"):
+            try:
+                name = row.get_name() or ""
+                if ".txt" in name and row.get_state_set().contains(
+                    Atspi.StateType.SELECTED
+                ):
+                    chosen.add(name.split()[0])
+            except Exception:  # noqa: BLE001
+                continue
+        return chosen
+
+    def menu_count() -> int:
+        frame = wait_frame("zipbox", process=process)
+        return len(find_nodes(frame, lambda node: node.get_role_name() == "menu"))
+
+    def wait_until(check, timeout: float = 5.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if check():
+                return True
+            time.sleep(0.1)
+        return False
+
+    try:
+        if wait_frame("zipbox", process=process) is None:
+            return ["selection: no main window"]
+        if not wait_for_text(
+            "zipbox", ["a.txt", "b.txt", "c.txt"], process=process
+        ):
+            return ["selection: fixture is missing"]
+        time.sleep(0.5)
+        # Rows: a around y270, b around y300, c around y338.
+        pointer_click(300, 270)
+        if not wait_until(lambda: selected() == {"a.txt"}):
+            errors.append("selection: one click did not select a.txt")
+        pointer_click(300, 300)
+        if not wait_until(lambda: selected() == {"b.txt"}):
+            errors.append("selection: one click did not replace selection with b.txt")
+        click_with_modifier(300, 270, "ctrl")
+        if not wait_until(lambda: selected() == {"a.txt", "b.txt"}):
+            errors.append("selection: Ctrl+click did not add a.txt")
+        click_with_modifier(300, 270, "ctrl")
+        if not wait_until(lambda: selected() == {"b.txt"}):
+            errors.append("selection: Ctrl+click did not toggle a.txt off")
+        pointer_click(300, 270)
+        if not wait_until(lambda: selected() == {"a.txt"}):
+            errors.append("selection: plain click after Ctrl did not select only a.txt")
+        click_with_modifier(300, 300, "shift")
+        if not wait_until(
+            lambda: {"a.txt", "b.txt"}.issubset(selected())
+        ):
+            errors.append("selection: Shift+click did not add b.txt")
+        pointer_click(300, 338)
+        if not wait_until(lambda: selected() == {"c.txt"}):
+            errors.append("selection: plain click did not replace a multi-selection")
+
+        # Clicking another row while a context menu is open both closes
+        # the menu and selects the clicked row in one press.
+        pointer_click(300, 300, button=3)
+        if not wait_until(lambda: menu_count() == 1 and selected() == {"b.txt"}):
+            errors.append("selection: context menu did not open on b.txt")
+        pointer_click(300, 270)
+        if not wait_until(lambda: menu_count() == 0 and selected() == {"a.txt"}):
+            errors.append("selection: left click through menu did not select a.txt once")
+
+        pointer_click(300, 300, button=3)
+        if not wait_until(lambda: menu_count() == 1 and selected() == {"b.txt"}):
+            errors.append("selection: second context menu did not open on b.txt")
+        pointer_click(300, 270, button=3)
+        if not wait_until(lambda: selected() == {"a.txt"}):
+            errors.append("selection: right click through menu did not select a.txt once")
     finally:
         stop(process, log)
     return errors
@@ -1668,6 +1809,7 @@ def main() -> int:
             ("restore-archive", restore_archive_case),
             ("hidden-toggle", hidden_toggle_case),
             ("right-click", right_click_case),
+            ("selection", selection_case),
             ("clipboard-context", clipboard_context_case),
             ("cut", cut_case),
             ("queue", queue_case),
@@ -1700,7 +1842,7 @@ def main() -> int:
         return 1
     print(
         "PASS: password, missing-volume, hierarchy, restore archive, "
-        "hidden toggle, right click, folder-row paste, "
+        "hidden toggle, right click, selection, folder-row paste, "
         "archive cut, task queue, local conflicts, drag copy/move "
         "(Shift and right button), clear recent archives, file manager "
         "menus and feedback"
