@@ -584,6 +584,38 @@ def hierarchy_case(binary: Path, home: Path, seven: str) -> list[str]:
     return errors
 
 
+def restore_archive_case(binary: Path, home: Path, seven: str) -> list[str]:
+    """An archive saved as a panel path opens as an archive again."""
+    errors = []
+    work = home.parent / "restore-archive"
+    work.mkdir(parents=True)
+    scenario_home = work / "home"
+    scenario_home.mkdir()
+    left_archive = work / "left.zip"
+    right_archive = work / "right.zip"
+    with zipfile.ZipFile(left_archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("left.txt", "left")
+    with zipfile.ZipFile(right_archive, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("right.txt", "right")
+    config = (
+        "# zipbox settings\n"
+        f'left_folder = "{left_archive}"\n'
+        f'right_folder = "{right_archive}"\n'
+    )
+    process, log = launch(binary, None, scenario_home, seven, None, config)
+    try:
+        if wait_frame("zipbox", process=process) is None:
+            return ["restore-archive: no main window"]
+        if not wait_for_text("zipbox", ["left.txt", "right.txt"], process=process):
+            return ["restore-archive: saved archives did not open"]
+        tree = tree_text(wait_frame("zipbox", process=process))
+        if "left.txt" not in tree or "right.txt" not in tree:
+            errors.append("restore-archive: archive entries are missing")
+    finally:
+        stop(process, log)
+    return errors
+
+
 def clipboard_context_case(binary: Path, home: Path, seven: str) -> list[str]:
     """Paste from the folder row menu targets that folder."""
     errors = []
@@ -1415,6 +1447,7 @@ def main() -> int:
             ("password", password_case),
             ("volume", volume_case),
             ("hierarchy", hierarchy_case),
+            ("restore-archive", restore_archive_case),
             ("clipboard-context", clipboard_context_case),
             ("cut", cut_case),
             ("queue", queue_case),
@@ -1446,7 +1479,8 @@ def main() -> int:
             print(f"  - {error}", file=sys.stderr)
         return 1
     print(
-        "PASS: password, missing-volume, hierarchy, folder-row paste, "
+        "PASS: password, missing-volume, hierarchy, restore archive, "
+        "folder-row paste, "
         "archive cut, task queue, local conflicts, drag copy/move "
         "(Shift and right button), clear recent archives, file manager "
         "menus and feedback"

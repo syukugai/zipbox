@@ -90,16 +90,30 @@ impl Component for AppModel {
                 home
             }
         };
-        model.left.folder = if config.left_folder.is_empty() {
+        let configured_left = if config.left_folder.is_empty() {
             default_folder.clone()
         } else {
             PathBuf::from(&config.left_folder)
         };
-        model.right.folder = if config.right_folder.is_empty() {
+        let configured_right = if config.right_folder.is_empty() {
             default_folder
         } else {
             PathBuf::from(&config.right_folder)
         };
+        // The settings remember an open archive by its file path.  Open it
+        // again on start instead of trying to list the archive as a folder.
+        let left_archive = configured_left.is_file().then(|| configured_left.clone());
+        let right_archive = configured_right.is_file().then(|| configured_right.clone());
+        model.left.folder = left_archive
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(Path::to_path_buf)
+            .unwrap_or(configured_left);
+        model.right.folder = right_archive
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(Path::to_path_buf)
+            .unwrap_or(configured_right);
         model.active = if config.active == 1 {
             Side::Right
         } else {
@@ -134,16 +148,34 @@ impl Component for AppModel {
         crate::file_item::set_timestamp_utc(config.timestamp_utc);
 
         let widgets = build(&root, &sender, engine);
-        sender.input(Msg::Refresh(Side::Left));
-        sender.input(Msg::Refresh(Side::Right));
-
-        // Open whatever the command line named.
+        let restore = |side: Side, archive: &Option<PathBuf>| {
+            if let Some(path) = archive {
+                sender.input(Msg::OpenArchive(side, path.clone()));
+            } else {
+                sender.input(Msg::Refresh(side));
+            }
+        };
+        // The right panel first: restoring or opening an archive makes
+        // its side active, so the command-line path or the configured
+        // active panel has to come after it.
+        restore(Side::Right, &right_archive);
+        let mut left_from_command_line = false;
         if let Some(path) = initial {
             if path.is_dir() {
                 sender.input(Msg::Navigate(Side::Left, path));
+                left_from_command_line = true;
             } else if path.exists() {
                 sender.input(Msg::OpenArchive(Side::Left, path));
+                left_from_command_line = true;
             }
+        }
+        if !left_from_command_line {
+            restore(Side::Left, &left_archive);
+            sender.input(Msg::SetActive(if config.active == 1 {
+                Side::Right
+            } else {
+                Side::Left
+            }));
         }
 
         if first_run {
